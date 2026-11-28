@@ -29,6 +29,19 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 
 ---
 
+## 📦 What it includes
+
+| Area | What it holds |
+|---|---|
+| `index.html` | The summary page: a card per dashboard and the alerts |
+| `styles.css`, `common.js`, `i18n.js` | What every page shares: themes (light and dark), menu, settings, formats and charts, and every text in English and Spanish |
+| `groceries/` | The groceries dashboard: its page, its script and `prices.json`, the price history that n8n writes |
+| `.github/` | The checks workflow, the script that validates `prices.json`, the labeler, Dependabot and the code owners |
+| `assets/` | `draw-images.ps1`, which draws the cover, the icon and the social preview |
+| `robots.txt`, `favicon.svg` | Asks search engines not to index the site; the site icon |
+
+---
+
 ## 🧭 How it works
 
 ```mermaid
@@ -74,6 +87,19 @@ private repo. Whatever is published stays in the history even if it is deleted l
 each new piece of data is decided before it is added.
 
 The pages ask search engines not to index them, but anyone with the address can see them.
+
+---
+
+## ⚙️ Configuration
+
+| Setting | Where | Values |
+|---|---|---|
+| `embed` | Address of a page | `?embed=1` hides the menu; `?embed=0` undoes it |
+| `lang`, `theme`, `mode`, `width` | Address of a page, with `embed` | `en` or `es`; `cool` or `warm`; `auto`, `light` or `dark`; `narrow` or `full`. They fix that frame only, without saving |
+| Saved settings | The browser (`localStorage`) | The visitor's choices, per browser |
+| `moilolon-lang`, `moilolon-theme` | Cookies of `.moilolon.com` | Language and mode shared with the other moilolon.com sites; they win over the saved settings |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_MOISES` | Secret and variable of the `telegram` environment | Only for the checks workflow, to report a failure on `main` on Telegram |
+| A web server | Local use | The browser cannot read the JSON files from `file://` (see Getting started) |
 
 ---
 
