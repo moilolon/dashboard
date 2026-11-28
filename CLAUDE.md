@@ -54,16 +54,8 @@ change to the data's shape changes the validator in the same PR.
 
 ## Git
 
-- **Commits:** conventional, `type(scope): description` (the scope is optional), imperative and
-  lowercase, one line of at most 72 characters with no trailing period (`feature(groceries): add the price chart`).
-  Types: `feature`, `bugfix`, `hotfix`, `refactor`, `docs`, `style`, `test`, `chore`. A body only when the why is not obvious: a blank line, then lines wrapped at
-  72. No `Co-Authored-By` or other attribution.
-- **Data commits are not ours:** `Prices: N changes` commits come from n8n, which writes
-  `groceries/prices.json`. Never edit that file by hand.
-- **Branches:** `<type>/<short-description>`, lowercase kebab-case, off `main`, with the same types.
-- **Pull requests:** title `type: Description`; body with *What changes*, *Why* and *How to check it*;
-  assigned to `moilolon` (the labeler workflow does it if missing, and Dependabot's come assigned).
-  Merged by squash, with the PR title and body as the commit.
+The full workflow (commits, branches and pull requests) is in `.claude/rules/git-workflow.md`.
+
 - **`gh`:** always as `GH_TOKEN=$(gh auth token --user moilolon) gh …`, command by command. gh's
   active account is the work one, which must not act on this repo; do not switch it. `git`
   already uses `moilolon` through the `includeIf` of `C:/Developer/PERSONAL/`.
