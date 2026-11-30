@@ -1,5 +1,6 @@
 {
   "name": "dashboard",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "description": "Dashboards of home data, served with Vercel"
 }
