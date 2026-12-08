@@ -39,8 +39,7 @@ In this repo:
 - **Checks:** the job `checks` (`CLAUDE.md`, *Checks*).
 - **Proof:** the preview Vercel deploys for the pull request, opened in both languages, both
   themes (`cool`, `warm`) and in light and dark by whoever built it.
-- **Waits for the owner**, beyond the common rule: a change to the shape of the data, since its
-  writer has to change with it.
+- **Waits for the owner:** nothing beyond the common rule.
 
 ## 5. Spikes
 
