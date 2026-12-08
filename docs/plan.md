@@ -9,8 +9,8 @@ it. What is built is what `main` holds; this file is the plan for the rest.
 
 1. Static pages with hand-written SVG charts: no libraries and no build.
 2. The repo is public and holds only what the stores already show (`CLAUDE.md`, *The data*).
-3. `groceries/prices.json` is written by n8n, never by hand and never by a phase. A change to its
-   shape changes the validator in the same pull request.
+3. No phase touches `groceries/prices.json`: who writes it is in `.claude/rules/git-workflow.md`,
+   *This repo*, and what a change to its shape takes in `CLAUDE.md`, *Checks*.
 4. Every text is in English and Spanish (`i18n.js`).
 5. Git as `.claude/rules/git-workflow.md` says.
 
@@ -26,11 +26,10 @@ A phase that finds one of these facts wrong, or a new one, corrects this list in
 
 ## 3. Shape
 
-Where everything is: `CLAUDE.md`, *Structure*. A phase that adds a dashboard adds its folder, and
-lines in shared files: its entry in `MENU` (`common.js`), its texts (`i18n.js`), its card
-(`index.html`) and its row in the README table. Two such phases conflict only in those lines and
-both are kept. A phase that rewrites `common.js` or `styles.css` says so in its **Files** and runs
-alone.
+Where everything is: `CLAUDE.md`, *Structure*. A phase that adds a dashboard adds what *Adding a
+dashboard* lists there: its folder, and lines in shared files. Two such phases conflict only in
+those lines and both are kept. The shared files a phase may have to rewrite are `common.js` and
+`styles.css`: what that takes is in `.claude/rules/orchestration.md`, *A phase*.
 
 ## 4. How a phase is proven and merged
 
@@ -40,8 +39,7 @@ In this repo:
 - **Checks:** the job `checks` (`CLAUDE.md`, *Checks*).
 - **Proof:** the preview Vercel deploys for the pull request, opened in both languages, both
   themes (`cool`, `warm`) and in light and dark by whoever built it.
-- **Waits for the owner**, beyond the common rule: a change to the shape of the data, since its
-  writer has to change with it.
+- **Waits for the owner:** nothing beyond the common rule.
 
 ## 5. Spikes
 
