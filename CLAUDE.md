@@ -16,9 +16,18 @@ spikes and phases (`.claude/rules/orchestration.md` has the roles and the proces
   shared by every page.
 - Each dashboard is a folder with its `index.html`, its script and its JSON, loading
   `../styles.css`, `../i18n.js` and `../common.js`. Charts are hand-written SVG, no libraries.
-- `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws, from
-  shapes, the README cover (`cover.png`), the icon (`icon.png`, also the project's icon in
-  Orca) and the GitHub social preview (`social-preview.png`, uploaded by hand in Settings); redraw it when what it shows changes.
+- `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws the README
+  cover (`cover.png`), the icon (`icon.png`, also the project's icon in Orca) and the GitHub social
+  preview (`social-preview.png`, uploaded by hand in Settings). The window of the cover and the
+  preview holds a capture of the real interface (`assets/screenshots/cover.png`, through
+  `Draw-Screenshot`); the rest is drawn from shapes. Redraw it when what it shows changes.
+- **Captures:** `assets/screenshots.json` says what to capture (the folder is served as it is, since
+  the dashboards read their JSON over HTTP) and `assets/screenshots/` holds them: `cover.png` (the
+  groceries dashboard, narrow and dark) and the README gallery, `<view>-<light|dark>.png`. Repeat
+  them when the interface changes with `node C:/Developer/PERSONAL/workbench/capture.js . --apply`
+  from the repo root (Chrome needed), then redraw the images above. The addresses carry
+  `?embed=1&lang=en` to fix English, which only works in embed mode (so the menu is hidden); the
+  theme comes from `prefers-color-scheme`.
 - **Adding a dashboard:** its folder, its entry in `MENU` (`common.js`), its texts in both
   languages (`i18n.js`), its card in `index.html` and its row in the README table.
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,

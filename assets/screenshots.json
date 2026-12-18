@@ -1,0 +1,10 @@
+{
+  "serve": { "dir": "." },
+  "captures": [
+    { "name": "cover.png", "path": "/groceries/?embed=1&lang=en", "width": 520, "height": 700, "scale": 2, "theme": "dark", "wait": { "selector": "#basket svg", "ms": 3000 } },
+    { "name": "summary-light.png", "path": "/?embed=1&lang=en", "width": 1600, "height": 1000, "theme": "light", "wait": { "selector": "#groceries-lines div", "ms": 3000 } },
+    { "name": "summary-dark.png", "path": "/?embed=1&lang=en", "width": 1600, "height": 1000, "theme": "dark", "wait": { "selector": "#groceries-lines div", "ms": 3000 } },
+    { "name": "groceries-light.png", "path": "/groceries/?embed=1&lang=en", "width": 1600, "height": 1000, "theme": "light", "wait": { "selector": "#basket svg", "ms": 3000 } },
+    { "name": "groceries-dark.png", "path": "/groceries/?embed=1&lang=en", "width": 1600, "height": 1000, "theme": "dark", "wait": { "selector": "#basket svg", "ms": 3000 } }
+  ]
+}
