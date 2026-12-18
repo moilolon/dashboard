@@ -1,7 +1,7 @@
 ﻿# Draws the README cover (assets/cover.png, 1600x1000), the icon (assets/icon.png, 256x256, which
 # Orca shows as the project's icon) and the GitHub social preview (assets/social-preview.png,
 # 1280x640, uploaded by hand in Settings), all dark. The cover and the preview carry a capture of the
-# real interface (assets/screenshots/cover.png, taken with workbench's capture.js from
+# real interface (assets/screenshots/cover.png, taken with capture.js from
 # assets/screenshots.json); the rest is drawn from shapes.
 # Run from the repository root: powershell -NoProfile -File assets/draw-images.ps1
 Add-Type -AssemblyName System.Drawing

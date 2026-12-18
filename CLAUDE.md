@@ -23,12 +23,13 @@ spikes and phases (`.claude/rules/orchestration.md` has the roles and the proces
   `Draw-Screenshot`); the rest is drawn from shapes. Redraw it when what it shows changes.
 - **Captures:** `assets/screenshots.json` says what to capture (the folder is served as it is, since
   the dashboards read their JSON over HTTP) and `assets/screenshots/` holds them: `cover.png` (the
-  groceries dashboard, narrow and dark) and the README gallery, `<view>-<light|dark>.png`
-  (`groceries`, the top of the dashboard, and `products`, the list, reached with `scrollTo`). They
+  groceries dashboard, narrow and dark; its width and height are chosen so the cut at the bottom
+  falls between two rows of cards) and the README gallery, `<view>-<light|dark>.png` (`summary`,
+  `groceries`, the top of the dashboard, and `products`, the list, reached with `scrollTo`). They
   are the page as a visitor sees it, menu included, in English (`lang`; the page takes its language
   from `navigator.language`) and the theme comes from `prefers-color-scheme`. Repeat them when the
-  interface changes with `node C:/Developer/PERSONAL/workbench/capture.js . --apply` from the repo
-  root (Chrome needed), then redraw the images above.
+  interface changes with `capture.js --apply` from the repo root (Chrome needed; `capture.js` is in
+  moilolon's workbench repo and runs from its checkout), then redraw the images above.
 - **Adding a dashboard:** its folder, its entry in `MENU` (`common.js`), its texts in both
   languages (`i18n.js`), its card in `index.html` and its row in the README table.
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,

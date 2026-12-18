@@ -31,6 +31,15 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 
 ## 🖼️ A look
 
+**Summary.** The alerts of what changed in the last seven days, and a card per dashboard.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/summary-dark.png">
+  <img src="assets/screenshots/summary-light.png" alt="The summary page with its side menu: a line of alerts with the products whose price changed this week, and a card for the groceries dashboard with the basket cost and the changes of the last seven days" width="820">
+</picture>
+</p>
+
 **Groceries.** Figure tiles, the basket cost over time and the price changes per week.
 
 <p align="center">
