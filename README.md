@@ -10,7 +10,7 @@
 [![n8n](https://img.shields.io/badge/Data-n8n-EA4B71?style=for-the-badge&logo=n8n&logoColor=white)](https://n8n.io/)
 [![Home Assistant](https://img.shields.io/badge/Source-Home%20Assistant-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 
-<img src="assets/cover.png" alt="The name beside a dashboard with figure tiles, a price line per store and bars" width="820">
+<img src="assets/cover.png" alt="The name Dashboards beside a window with the groceries dashboard in its dark theme: figure tiles with the basket cost and its changes" width="820">
 
 </div>
 
@@ -29,6 +29,37 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 
 ---
 
+## 🖼️ A look
+
+**Summary.** The alerts of what changed in the last seven days, and a card per dashboard.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/summary-dark.png">
+  <img src="assets/screenshots/summary-light.png" alt="The summary page with its side menu: a line of alerts with the products whose price changed this week, and a card for the groceries dashboard with the basket cost and the changes of the last seven days" width="820">
+</picture>
+</p>
+
+**Groceries.** Figure tiles, the basket cost over time and the price changes per week.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/groceries-dark.png">
+  <img src="assets/screenshots/groceries-light.png" alt="The groceries dashboard with its side menu: figure tiles with the basket cost and its change, a line chart of the basket cost, stacked bars of price changes per week by store, and the first product cards" width="820">
+</picture>
+</p>
+
+**Products.** A card per product, with its offer at Mercadona, Alcampo, Gadis and Eroski and which one is cheapest.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/products-dark.png">
+  <img src="assets/screenshots/products-light.png" alt="The product list of the groceries dashboard: a grid of cards, each with the product photo, its cheapest price and its offers at each store compared" width="820">
+</picture>
+</p>
+
+---
+
 ## 📦 What it includes
 
 | Area | What it holds |
@@ -37,7 +68,7 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 | `styles.css`, `common.js`, `i18n.js` | What every page shares: themes (light and dark), menu, settings, formats and charts, and every text in English and Spanish |
 | `groceries/` | The groceries dashboard: its page, its script and `prices.json`, the price history that n8n writes |
 | `.github/` | The checks workflow, the script that validates `prices.json`, the labeler, Dependabot and the code owners |
-| `assets/` | `draw-images.ps1`, which draws the cover, the icon and the social preview |
+| `assets/` | `draw-images.ps1`, which draws the cover, the icon and the social preview; `screenshots.json` and `screenshots/`, the captures of the real interface |
 | `robots.txt`, `favicon.svg` | Asks search engines not to index the site; the site icon |
 
 ---

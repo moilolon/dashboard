@@ -1,6 +1,8 @@
 ﻿# Draws the README cover (assets/cover.png, 1600x1000), the icon (assets/icon.png, 256x256, which
 # Orca shows as the project's icon) and the GitHub social preview (assets/social-preview.png,
-# 1280x640, uploaded by hand in Settings), all dark and from shapes.
+# 1280x640, uploaded by hand in Settings), all dark. The cover and the preview carry a capture of the
+# real interface (assets/screenshots/cover.png, taken with capture.js from
+# assets/screenshots.json); the rest is drawn from shapes.
 # Run from the repository root: powershell -NoProfile -File assets/draw-images.ps1
 Add-Type -AssemblyName System.Drawing
 
@@ -182,38 +184,8 @@ $cover.Glyph = {
 
 $cover.Picture = {
   param($g)
-  # The dashboard: figure tiles, a price chart with a line per store, and the basket bars.
-  $stores = @('#7AA2F7', '#78C88C', '#E6B95A', '#EB6E6E')
-  for ($i = 0; $i -lt 3; $i++) {
-    Fill-Rounded $g $sheet (930 + $i * 178) 176 162 110 14
-    Fill-Rounded $g (Get-Color $stores[$i]) (950 + $i * 178) 200 70 12 6
-    Fill-Rounded $g (Get-Color '#ECEFF4') (950 + $i * 178) 232 110 26 8
-  }
-  Fill-Rounded $g $sheet 930 306 520 330 16
-  $series = @(
-    @(520, 520, 470, 470, 490, 430, 430, 400),
-    @(560, 540, 540, 510, 510, 520, 480, 480),
-    @(450, 450, 460, 420, 420, 410, 390, 360),
-    @(590, 580, 580, 560, 540, 540, 530, 500)
-  )
-  for ($s = 0; $s -lt $series.Count; $s++) {
-    $pen = New-Object System.Drawing.Pen((Get-Color $stores[$s]), 5)
-    $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-    $points = New-Object System.Collections.Generic.List[System.Drawing.PointF]
-    for ($i = 0; $i -lt $series[$s].Count; $i++) {
-      $x = 960 + $i * 64
-      if ($i -gt 0) { $points.Add((New-Object System.Drawing.PointF $x, $series[$s][$i - 1])) }
-      $points.Add((New-Object System.Drawing.PointF $x, $series[$s][$i]))
-    }
-    $g.DrawLines($pen, $points.ToArray())
-    $pen.Dispose()
-  }
-  Fill-Rounded $g $sheet 930 656 520 220 16
-  $basket = @(0.55, 0.75, 0.4, 0.9, 0.6, 0.7, 0.5)
-  for ($i = 0; $i -lt $basket.Count; $i++) {
-    $h = 150 * $basket[$i]
-    Fill-Rounded $g (Get-Color $stores[$i % 4]) (962 + $i * 68) (850 - $h) 40 $h 8
-  }
+  # The capture of the groceries dashboard, narrow and dark, inside the window (assets/screenshots/cover.png).
+  Draw-Screenshot $g
 }
 
 Save-Images $cover
