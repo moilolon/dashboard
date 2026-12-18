@@ -31,21 +31,21 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 
 ## 🖼️ A look
 
-**Summary.** The alerts of what changed in the last seven days, and a card per dashboard.
-
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/summary-dark.png">
-  <img src="assets/screenshots/summary-light.png" alt="The summary page: a line of alerts with the products whose price changed this week, and a card for the groceries dashboard with the basket cost and the changes of the last seven days" width="820">
-</picture>
-</p>
-
-**Groceries.** Figure tiles, the basket cost over time, the price changes per week and a card per product with its offer at each store.
+**Groceries.** Figure tiles, the basket cost over time and the price changes per week.
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/groceries-dark.png">
-  <img src="assets/screenshots/groceries-light.png" alt="The groceries dashboard: figure tiles with the basket cost and its change, a line chart of the basket cost, stacked bars of price changes per week by store, and product cards comparing prices at Mercadona, Alcampo, Gadis and Eroski" width="820">
+  <img src="assets/screenshots/groceries-light.png" alt="The groceries dashboard with its side menu: figure tiles with the basket cost and its change, a line chart of the basket cost, stacked bars of price changes per week by store, and the first product cards" width="820">
+</picture>
+</p>
+
+**Products.** A card per product, with its offer at Mercadona, Alcampo, Gadis and Eroski and which one is cheapest.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/products-dark.png">
+  <img src="assets/screenshots/products-light.png" alt="The product list of the groceries dashboard: a grid of cards, each with the product photo, its cheapest price and its offers at each store compared" width="820">
 </picture>
 </p>
 

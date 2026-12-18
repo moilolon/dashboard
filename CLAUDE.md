@@ -23,11 +23,12 @@ spikes and phases (`.claude/rules/orchestration.md` has the roles and the proces
   `Draw-Screenshot`); the rest is drawn from shapes. Redraw it when what it shows changes.
 - **Captures:** `assets/screenshots.json` says what to capture (the folder is served as it is, since
   the dashboards read their JSON over HTTP) and `assets/screenshots/` holds them: `cover.png` (the
-  groceries dashboard, narrow and dark) and the README gallery, `<view>-<light|dark>.png`. Repeat
-  them when the interface changes with `node C:/Developer/PERSONAL/workbench/capture.js . --apply`
-  from the repo root (Chrome needed), then redraw the images above. The addresses carry
-  `?embed=1&lang=en` to fix English, which only works in embed mode (so the menu is hidden); the
-  theme comes from `prefers-color-scheme`.
+  groceries dashboard, narrow and dark) and the README gallery, `<view>-<light|dark>.png`
+  (`groceries`, the top of the dashboard, and `products`, the list, reached with `scrollTo`). They
+  are the page as a visitor sees it, menu included, in English (`lang`; the page takes its language
+  from `navigator.language`) and the theme comes from `prefers-color-scheme`. Repeat them when the
+  interface changes with `node C:/Developer/PERSONAL/workbench/capture.js . --apply` from the repo
+  root (Chrome needed), then redraw the images above.
 - **Adding a dashboard:** its folder, its entry in `MENU` (`common.js`), its texts in both
   languages (`i18n.js`), its card in `index.html` and its row in the README table.
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
