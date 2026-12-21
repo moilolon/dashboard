@@ -17,21 +17,26 @@ const get = async (path: string) => {
 
 describe('the old addresses', { skip: existsSync('.next/BUILD_ID') ? false : 'no build in .next: run `npm run build` first' }, () => {
   before(async () => {
-    const taken = await fetch(BASE + '/').then(() => true, () => false);
+    // A timeout also counts as taken: something accepted the connection and never answered.
+    const taken = await fetch(BASE + '/', { signal: AbortSignal.timeout(2000) }).then(() => true, (error: Error) => error.name === 'TimeoutError');
     if (taken) {
-      throw new Error(`port ${PORT} is already taken: something else answers on ${BASE}/, and the test did not start its own server`);
+      throw new Error(`port ${PORT} is already taken: something else answers (or listens without answering) on ${BASE}/, and the test did not start its own server`);
     }
-    let exited = false;
+    let failure: string | undefined;
     server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(PORT)], { stdio: 'ignore', windowsHide: true });
-    server.on('exit', () => {
-      exited = true;
+    server.on('error', (error) => {
+      failure = `next start could not be spawned: ${error.message}`;
     });
-    for (let i = 0; i < 100; i++) {
-      if (exited) {
-        throw new Error('next start exited before it answered');
+    server.on('exit', (code, signal) => {
+      failure = `next start exited before it answered (code ${code}${signal ? `, signal ${signal}` : ''})`;
+    });
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      if (failure) {
+        throw new Error(failure);
       }
       try {
-        if ((await fetch(BASE + '/')).ok) {
+        if ((await fetch(BASE + '/', { signal: AbortSignal.timeout(1000) })).ok) {
           return;
         }
       } catch {
@@ -39,7 +44,7 @@ describe('the old addresses', { skip: existsSync('.next/BUILD_ID') ? false : 'no
       }
       await new Promise((done) => setTimeout(done, 200));
     }
-    throw new Error('next start did not answer');
+    throw new Error(failure ?? 'next start did not answer within 20 seconds');
   });
 
   after(() => {
