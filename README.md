@@ -25,7 +25,7 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 | | Dashboard | What it shows |
 |---|---|---|
 | 🏠 | [**Summary**](https://dashboard.moilolon.com/) | A card per dashboard with its figures, and alerts of what has changed |
-| 🛒 | [**Groceries**](https://dashboard.moilolon.com/groceries/) | What each product costs at Mercadona, Alcampo, Gadis and Eroski, which store is cheapest and how the prices change |
+| 🛒 | [**Groceries**](https://dashboard.moilolon.com/groceries/) | What each product costs at Mercadona and Gadis, which store is cheapest and how the prices change |
 
 ---
 
@@ -49,7 +49,7 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 </picture>
 </p>
 
-**Products.** A card per product, with its offer at Mercadona, Alcampo, Gadis and Eroski and which one is cheapest.
+**Products.** A card per product, with its offer at Mercadona and Gadis and which one is cheapest.
 
 <p align="center">
 <picture>
@@ -79,7 +79,7 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 flowchart LR
     HA["🏠 Home Assistant<br/>shopping list"]
     N8N["🔁 n8n<br/>on the NAS"]
-    STORES["🏪 Mercadona · Alcampo<br/>Gadis · Eroski"]
+    STORES["🏪 Mercadona · Gadis"]
 
     subgraph PRIV["🔒 asustor-flashstor-6 · private"]
         CAT["catalogue and offers"]
