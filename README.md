@@ -105,7 +105,9 @@ flowchart LR
   browser. Language and mode are shared with the other moilolon.com sites through two
   cookies of the domain.
 - **Embedding.** `?embed=1` hides the menu, to show a dashboard inside another page such
-  as a Home Assistant view; the same address can fix its language and mode.
+  as a Home Assistant view; the same address can fix its language and mode. Embedded, a link
+  to a store opens in the whole window, not in a new tab, so the page that embeds it has to
+  allow that (in Home Assistant, `allow_open_top_navigation: true` on the webpage card).
 
 ---
 
