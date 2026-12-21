@@ -17,8 +17,19 @@ const get = async (path: string) => {
 
 describe('the old addresses', { skip: existsSync('.next/BUILD_ID') ? false : 'no build in .next: run `npm run build` first' }, () => {
   before(async () => {
+    const taken = await fetch(BASE + '/').then(() => true, () => false);
+    if (taken) {
+      throw new Error(`port ${PORT} is already taken: something else answers on ${BASE}/, and the test did not start its own server`);
+    }
+    let exited = false;
     server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(PORT)], { stdio: 'ignore', windowsHide: true });
+    server.on('exit', () => {
+      exited = true;
+    });
     for (let i = 0; i < 100; i++) {
+      if (exited) {
+        throw new Error('next start exited before it answered');
+      }
       try {
         if ((await fetch(BASE + '/')).ok) {
           return;
