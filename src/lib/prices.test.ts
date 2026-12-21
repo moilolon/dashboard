@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { afterEach, describe, it } from 'node:test';
 import { GET } from '../app/groceries/prices.json/route.ts';
-import { loadPrices, PRICES_URL, preparePrices, type PricesFile, storeLink } from './prices.ts';
+import { loadPrices, PRICES_URL, preparePrices, type PricesFile, storeLink, storeLinkTarget } from './prices.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -91,5 +91,10 @@ describe('storeLink', () => {
     assert.equal(storeLink({ ...base, id: 'gadis:9', store: 'Gadis', article: 'Aceite de Oliva Virgen Extra' }), 'https://www.gadisline.com/aceite-de-oliva-virgen-extra');
     assert.equal(storeLink({ ...base, id: 'gadis:9', store: 'Gadis' }), '');
     assert.equal(storeLink({ ...base, id: 'other:1', store: 'Other' }), '');
+  });
+
+  it('opens in a new tab, and in the whole window when the page is embedded', () => {
+    assert.equal(storeLinkTarget(false), '_blank');
+    assert.equal(storeLinkTarget(true), '_top');
   });
 });

@@ -16,7 +16,7 @@
 // "article", "image" and "ref" may be missing: the card then shows what there is.
 
 import { barChart, type Group, lineChart, linesChart, sparkline } from './charts.ts';
-import { $, ago, applyTexts, change, day, esc, fmt, iso, keepTitle, minusDays, setup, t } from './format.ts';
+import { $, ago, applyTexts, change, day, esc, fmt, iso, keepTitle, minusDays, page, setup, t } from './format.ts';
 import { renderMenu } from './menu.ts';
 import {
   basketSeries,
@@ -31,6 +31,7 @@ import {
   STORE_CLASS,
   STORES,
   storeLink,
+  storeLinkTarget,
 } from './prices.ts';
 
 interface Row {
@@ -164,7 +165,7 @@ function offerLine(o: Offer, r: Row) {
       <span class="article">${[esc(o.article || ''), ref].filter(Boolean).join(' · ') || '—'}</span>
       ${gap || '<span></span>'}`;
   return link
-    ? `<li><a class="offer" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="${esc(t('groceries.openAt', { store: o.store }))}">${body}</a></li>`
+    ? `<li><a class="offer" href="${esc(link)}" target="${storeLinkTarget(page.embed)}" rel="noopener noreferrer" title="${esc(t('groceries.openAt', { store: o.store }))}">${body}</a></li>`
     : `<li><span class="offer">${body}</span></li>`;
 }
 

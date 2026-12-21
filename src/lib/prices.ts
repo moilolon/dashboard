@@ -126,6 +126,14 @@ export function storeLink(offer: Offer) {
   }
 }
 
+// Where a link to a store opens. The stores refuse to be shown inside a frame, so an embedded
+// page (?embed=1) cannot open them in itself, and an app that shows it in a frame, such as Home
+// Assistant's, drops the new tab a frame asks for: there the link takes the place of the whole
+// window, which the page that embeds it has to allow.
+export function storeLinkTarget(embed: boolean) {
+  return embed ? '_top' : '_blank';
+}
+
 // What a product cost on a date at its cheapest store then, for the amount that its
 // cheapest offer of today holds. Without that, a product would seem to change price
 // when the cheapest offer passes from a pack of six to a single one.

@@ -53,6 +53,8 @@ the process).
   (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table.
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
   `light`, `dark`) and `width` (`narrow`, `full`) fix that frame's settings without saving them.
+  Embedded, the links to the stores open in the whole window (`storeLinkTarget` in `prices.ts`):
+  the stores refuse a frame, and Home Assistant's app drops the new tab a frame asks for.
 - Language and mode are also kept in the domain cookies `moilolon-lang` and `moilolon-theme`,
   which win over the saved settings; automatic mode removes `moilolon-theme`.
 
