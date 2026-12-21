@@ -234,7 +234,7 @@ function change(before, now, relativeOnly = false) {
 
 // ---------------------------------------------------------------- Prices
 
-const STORES = [{ name: 'Mercadona', cls: 's1' }, { name: 'Alcampo', cls: 's2' }, { name: 'Gadis', cls: 's3' }, { name: 'Eroski', cls: 's4' }];
+const STORES = [{ name: 'Mercadona', cls: 's1' }, { name: 'Gadis', cls: 's3' }];
 const STORE_CLASS = Object.fromEntries(STORES.map((s) => [s.name, s.cls]));
 
 // The price of a product on a date: the one of the last point on or before it.
@@ -298,8 +298,6 @@ function storeLink(offer) {
   const code = encodeURIComponent(offer.id.slice(offer.id.indexOf(':') + 1));
   switch (offer.store) {
     case 'Mercadona': return `https://tienda.mercadona.es/product/${code}`;
-    case 'Alcampo': return `https://www.compraonline.alcampo.es/products/${code}`;
-    case 'Eroski': return `https://supermercado.eroski.es/es/productdetail/${code}-x/`;
     case 'Gadis': {
       const slug = String(offer.article || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       return slug ? `https://www.gadisline.com/${slug}` : '';
@@ -417,7 +415,7 @@ function placeTip(tip, left, top, frameWidth) {
 }
 
 // Stacked bars: one per group, with a segment per series.
-//   groups: [{ label, values: { Mercadona: 3, Alcampo: 1 } }]
+//   groups: [{ label, values: { Mercadona: 3, Gadis: 1 } }]
 //   series: [{ name: 'Mercadona', cls: 's1' }]
 function barChart(box, groups, series, options = {}) {
   box.innerHTML = '';
