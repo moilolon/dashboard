@@ -6,7 +6,7 @@
 
 [![Open the dashboards](https://img.shields.io/badge/Open%20the%20dashboards-dashboard.moilolon.com-1F6FEB?style=for-the-badge&logo=vercel&logoColor=white)](https://dashboard.moilolon.com/)
 
-[![No build](https://img.shields.io/badge/HTML%20%C2%B7%20CSS%20%C2%B7%20JS-no%20build-E34F26?style=for-the-badge&logo=html5&logoColor=white)](#-how-it-works)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](#-how-it-works)
 [![n8n](https://img.shields.io/badge/Data-n8n-EA4B71?style=for-the-badge&logo=n8n&logoColor=white)](https://n8n.io/)
 [![Home Assistant](https://img.shields.io/badge/Source-Home%20Assistant-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 
@@ -18,8 +18,8 @@
 
 ## ✨ What this is
 
-A static site with **dashboards that draw data from home**. There is no server and no
-build step: what is on `main` is the site. The data is not edited here by hand: n8n
+A Next.js site with **dashboards that draw data from home**. Its pages are made in the build,
+with no server code: what is on `main` is the site. The data is not edited here by hand: n8n
 writes it from the NAS at home, and each dashboard reads it when it loads.
 
 | | Dashboard | What it shows |
@@ -64,12 +64,12 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 
 | Area | What it holds |
 |---|---|
-| `index.html` | The summary page: a card per dashboard and the alerts |
-| `styles.css`, `common.js`, `i18n.js` | What every page shares: themes (light and dark), menu, settings, formats and charts, and every text in English and Spanish |
-| `groceries/` | The groceries dashboard: its page, its script and `prices.json`, the price history that n8n writes |
+| `src/app/` | The pages (the summary and groceries), their layout and the styles with the themes (light and dark) |
+| `src/lib/` | What the pages share: settings, menu, formats, charts and every text in English and Spanish, with its tests |
+| `groceries/prices.json` | The price history that n8n writes; the build serves it at `/groceries/prices.json` |
 | `.github/` | The checks workflow, the script that validates `prices.json`, the labeler, Dependabot and the code owners |
 | `assets/` | `draw-images.ps1`, which draws the cover, the icon and the social preview; `screenshots.json` and `screenshots/`, the captures of the real interface |
-| `robots.txt`, `favicon.svg` | Asks search engines not to index the site; the site icon |
+| `public/` | `robots.txt`, which asks search engines not to index the site, and `favicon.svg`, the site icon |
 
 ---
 
@@ -97,10 +97,10 @@ flowchart LR
     JSON --> WEB
 ```
 
-- **Publishing.** Vercel serves `main` as it is. Every commit is live in a few seconds,
-  including the ones n8n makes after each reading of the prices (`Prices: N changes`).
-- **One dashboard per folder**, with its page, its script and its data file. The charts
-  are hand-written SVG: no libraries to update.
+- **Publishing.** Vercel builds `main` and serves the result. Every commit is live in a
+  minute or so, including the ones n8n makes after each reading of the prices (`Prices: N changes`).
+- **One dashboard per page**, with its script and its data file. The charts are hand-written
+  SVG: no charting libraries to update.
 - **Settings** (language, theme, light or dark, menu, width) are saved in each visitor's
   browser. Language and mode are shared with the other moilolon.com sites through two
   cookies of the domain.
@@ -130,19 +130,20 @@ The pages ask search engines not to index them, but anyone with the address can 
 | Saved settings | The browser (`localStorage`) | The visitor's choices, per browser |
 | `moilolon-lang`, `moilolon-theme` | Cookies of `.moilolon.com` | Language and mode shared with the other moilolon.com sites; they win over the saved settings |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_MOISES` | Secret and variable of the `telegram` environment | Only for the checks workflow, to report a failure on `main` on Telegram |
-| A web server | Local use | The browser cannot read the JSON files from `file://` (see Getting started) |
+| `next dev` | Local use | The dashboards need the Next.js server to read `prices.json` (see Getting started) |
 
 ---
 
 ## 🚀 Getting started
 
-The browser needs a server to read the JSON files:
+You need Node.js 26. Install the dependencies and start the development server:
 
 ```bash
-python -m http.server 8765
+npm install
+npm run dev
 ```
 
-Then open `http://localhost:8765/`.
+Then open `http://localhost:3000/`. `npm run lint`, `npm test` and `npm run build` are the checks.
 
 ---
 

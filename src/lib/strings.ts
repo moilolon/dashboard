@@ -1,11 +1,14 @@
-// The texts of the site, in English and Spanish. common.js picks the language from
-// the settings and exposes t(key, values). A text is a string with {placeholders} or,
+// The texts of the site, in English and Spanish. settings.ts picks the language and
+// format.ts exposes t(key, values). A text is a string with {placeholders} or,
 // when it depends on a number, a function.
 //
 // Product names and categories are not here: they come with the data, as written in
 // the catalogue.
 
-const STRINGS = {
+export type Values = Record<string, string | number>;
+export type Text = string | ((values: Values) => string);
+
+export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
   en: {
     'menu.general': 'General',
     'menu.shopping': 'Shopping',

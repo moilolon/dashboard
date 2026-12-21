@@ -7,18 +7,21 @@ it. What is built is what `main` holds; this file is the plan for the rest.
 
 ## 1. Ground rules
 
-1. Static pages with hand-written SVG charts: no libraries and no build.
+1. Next.js pages (App Router, TypeScript) made in the build, with hand-written SVG charts: no
+   charting libraries.
 2. The repo is public and holds only what the stores already show (`CLAUDE.md`, *The data*).
 3. No phase touches `groceries/prices.json`: who writes it is in `.claude/rules/git-workflow.md`,
    *This repo*, and what a change to its shape takes in `CLAUDE.md`, *Checks*.
-4. Every text is in English and Spanish (`i18n.js`).
+4. Every text is in English and Spanish (`src/lib/strings.ts`).
 5. Git as `.claude/rules/git-workflow.md` says.
 
 ## 2. What the environment allows
 
 A phase that finds one of these facts wrong, or a new one, corrects this list in its pull request.
 
-- Vercel serves `main` as it is and deploys a preview of every pull request.
+- Vercel builds `main` (framework Next.js, fixed in `vercel.json`) and deploys a preview of every
+  pull request. Hobby runs one build at a time (`CLAUDE.md`, *The data*, says what that means for
+  n8n's commits).
 - n8n commits the prices straight to `main` as the `moilolon-datos` app, several times a day and
   outside any review: a branch falls behind `main`'s data quickly, and since no phase touches that
   file nothing conflicts.
@@ -27,9 +30,10 @@ A phase that finds one of these facts wrong, or a new one, corrects this list in
 ## 3. Shape
 
 Where everything is: `CLAUDE.md`, *Structure*. A phase that adds a dashboard adds what *Adding a
-dashboard* lists there: its folder, and lines in shared files. Two such phases conflict only in
-those lines and both are kept. The shared files a phase may have to rewrite are `common.js` and
-`styles.css`: what that takes is in `.claude/rules/orchestration.md`, *A phase*.
+dashboard* lists there: its page, its script, and lines in shared files. Two such phases conflict
+only in those lines and both are kept. The shared files a phase may have to rewrite are
+`src/lib/settings.ts`, `src/lib/format.ts` and `src/app/globals.css`: what that takes is in
+`.claude/rules/orchestration.md`, *A phase*.
 
 ## 4. How a phase is proven and merged
 

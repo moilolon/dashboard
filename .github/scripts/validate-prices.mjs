@@ -1,5 +1,5 @@
 // Checks groceries/prices.json against the shape the dashboard reads (CLAUDE.md, "The data").
-// n8n writes the file straight to main and Vercel serves main as it is, so a broken file
+// n8n writes the file straight to main and Vercel builds main without review, so a broken file
 // would reach the site unseen. Prints one line per error and exits 1 if there is any; with
 // --out <file> it also writes them there, for the Telegram message.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -8,9 +8,9 @@ const FILE = 'groceries/prices.json';
 const UNITS = ['ud', 'kg'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-// The stores the site knows: the names in STORES (common.js).
+// The stores the site knows: the names in STORES (src/lib/prices.ts).
 function stores() {
-  const line = readFileSync('common.js', 'utf8').split('\n').find((l) => l.startsWith('const STORES = '));
+  const line = readFileSync('src/lib/prices.ts', 'utf8').split('\n').find((l) => l.startsWith('export const STORES = '));
   return [...(line ?? '').matchAll(/name: '([^']+)'/g)].map((m) => m[1]);
 }
 
