@@ -1,5 +1,5 @@
 // Checks groceries/prices.json against the shape the dashboard reads (CLAUDE.md, "The data").
-// n8n writes the file straight to main and Vercel serves main as it is, so a broken file
+// n8n writes the file straight to main and Vercel builds main without review, so a broken file
 // would reach the site unseen. Prints one line per error and exits 1 if there is any; with
 // --out <file> it also writes them there, for the Telegram message.
 import { readFileSync, writeFileSync } from 'node:fs';

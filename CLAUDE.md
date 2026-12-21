@@ -5,8 +5,9 @@ in the build and served by Vercel from `main`.
 
 `README.md` is the cover for visitors, laid out like every moilolon repo: *What this is*, *How
 it works*, *Getting started* and the shared footer, with no folder tree, long code or roadmap.
-The details below are for Claude. `docs/plan.md` is the build plan: ground rules, shape, how a phase is proven and merged,
-spikes and phases (`.claude/rules/orchestration.md` has the roles and the process).
+The details below are for Claude. `docs/plan.md` is the build plan: ground rules, shape, how a
+phase is proven and merged, spikes and phases (`.claude/rules/orchestration.md` has the roles and
+the process).
 
 ## Structure
 
@@ -25,14 +26,21 @@ spikes and phases (`.claude/rules/orchestration.md` has the roles and the proces
   where the page reads it.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
-  Stylistic, the same as portfolio's.
+  Stylistic, the same as portfolio's. Two test files check the built site (the script of the
+  `<head>` and the old addresses, which starts `next start`): they are skipped without a build, so
+  run `npm run build` first, as the `checks` job does.
+- **`/index.html` and `/groceries/index.html` are kept:** while the site was a folder of HTML files
+  they answered with the page, and something outside links to them. `next.config.ts` rewrites them
+  to `/` and `/groceries/` (a rewrite, not a redirect, so the query string goes along and Vercel
+  needs no function); `addresses.test.ts` fails if they stop answering. A new dashboard that
+  replaces a folder with an `index.html` does the same.
 - `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws the README
   cover (`cover.png`), the icon (`icon.png`, also the project's icon in Orca) and the GitHub social
   preview (`social-preview.png`, uploaded by hand in Settings). The window of the cover and the
   preview holds a capture of the real interface (`assets/screenshots/cover.png`, through
   `Draw-Screenshot`); the rest is drawn from shapes. Redraw it when what it shows changes.
-- **Captures:** `assets/screenshots.json` says what to capture (the folder is served as it is, since
-  the web is built and started with a command, since the dashboards read their JSON over HTTP) and `assets/screenshots/` holds them: `cover.png` (the
+- **Captures:** `assets/screenshots.json` says what to capture (the site is built and started with
+  a command) and `assets/screenshots/` holds them: `cover.png` (the
   groceries dashboard, narrow and dark; its width and height are chosen so the cut at the bottom
   falls between two rows of cards) and the README gallery, `<view>-<light|dark>.png` (`summary`,
   `groceries`, the top of the dashboard, and `products`, the list, reached with `scrollTo`). They
@@ -61,8 +69,9 @@ holds until the next point.
   pack price otherwise. The basket is each product at its cheapest store.
 - Each line links to the article at its store, built in `storeLink`; Gadis has no address by
   code, so its link comes from `article`. A new store is a line in `STORES`, a case in
-  `storeLink` and its colour in `styles.css`.
-- Each commit of n8n is a build on Vercel, so the prices take a little longer to show.
+  `storeLink` and its colour in `src/app/globals.css`.
+- Each commit of n8n is a build on Vercel (about a minute, one at a time on Hobby), so the prices
+  take a little longer to show.
 - **Public repo:** only what the stores already show (name, code, photo, prices) plus the
   catalogue name, unit and category. Anything else stays in the private repo.
 
@@ -70,11 +79,11 @@ holds until the next point.
 
 `.github/workflows/checks.yml` (job `checks`) runs on every pull request and every push to
 `main`: `groceries/prices.json` has the shape above (`.github/scripts/validate-prices.mjs`: the
-key, a store in `STORES` (read from `src/lib/prices.ts`), the unit, `ref`, and dated prices in order and not after `updated`), and
-then lint, tests and build. n8n's commits skip review, so on `main` a failure also
-comes to Moisés on Telegram from the `notify` job (secret `TELEGRAM_BOT_TOKEN` and variable
-`TELEGRAM_CHAT_MOISES` of the `telegram` environment, as in asustor-flashstor-6). A
-change to the data's shape changes the validator in the same PR.
+key, a store in `STORES` (read from `src/lib/prices.ts`), the unit, `ref`, and dated prices in
+order and not after `updated`), and then lint, tests and build. n8n's commits skip review, so on
+`main` a failure also comes to Moisés on Telegram from the `notify` job (secret
+`TELEGRAM_BOT_TOKEN` and variable `TELEGRAM_CHAT_MOISES` of the `telegram` environment, as in
+asustor-flashstor-6). A change to the data's shape changes the validator in the same PR.
 
 ## Git
 

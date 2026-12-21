@@ -45,10 +45,12 @@ jobs:
 
       - run: npm ci
       - run: npm run lint
-      - run: npm test
 
       # The build is the type check, and it writes the pages and serves groceries/prices.json
       - run: npm run build
+
+      # After the build: one test runs the script of the <head> as it came out of it
+      - run: npm test
 
   # Only off pull requests, so a PR never touches the environment.
   notify:

@@ -12,7 +12,7 @@ it. What is built is what `main` holds; this file is the plan for the rest.
 2. The repo is public and holds only what the stores already show (`CLAUDE.md`, *The data*).
 3. No phase touches `groceries/prices.json`: who writes it is in `.claude/rules/git-workflow.md`,
    *This repo*, and what a change to its shape takes in `CLAUDE.md`, *Checks*.
-4. Every text is in English and Spanish (`i18n.js`).
+4. Every text is in English and Spanish (`src/lib/strings.ts`).
 5. Git as `.claude/rules/git-workflow.md` says.
 
 ## 2. What the environment allows
@@ -20,7 +20,8 @@ it. What is built is what `main` holds; this file is the plan for the rest.
 A phase that finds one of these facts wrong, or a new one, corrects this list in its pull request.
 
 - Vercel builds `main` (framework Next.js, fixed in `vercel.json`) and deploys a preview of every
-  pull request. Every commit of n8n is a build, and Hobby runs one build at a time.
+  pull request. Hobby runs one build at a time (`CLAUDE.md`, *The data*, says what that means for
+  n8n's commits).
 - n8n commits the prices straight to `main` as the `moilolon-datos` app, several times a day and
   outside any review: a branch falls behind `main`'s data quickly, and since no phase touches that
   file nothing conflicts.

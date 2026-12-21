@@ -56,6 +56,20 @@ export function applyTexts() {
   });
 }
 
+// Puts the title of the page in the language of the visitor and keeps it there: Next writes the
+// title of the metadata (in English) into <title> when it hydrates, which can happen after
+// the page has translated it.
+export function keepTitle(key: string) {
+  const wanted = t(key);
+  const apply = () => {
+    if (document.title !== wanted) {
+      document.title = wanted;
+    }
+  };
+  apply();
+  new MutationObserver(apply).observe(document.head, { childList: true, subtree: true, characterData: true });
+}
+
 export const day = (text: string) => new Date(text + 'T12:00:00');
 export const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 export const esc = (text: unknown) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[c]!);

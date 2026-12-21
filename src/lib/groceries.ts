@@ -16,7 +16,7 @@
 // "article", "image" and "ref" may be missing: the card then shows what there is.
 
 import { barChart, type Group, lineChart, linesChart, sparkline } from './charts.ts';
-import { $, ago, applyTexts, change, day, esc, fmt, iso, minusDays, setup, t } from './format.ts';
+import { $, ago, applyTexts, change, day, esc, fmt, iso, keepTitle, minusDays, setup, t } from './format.ts';
 import { renderMenu } from './menu.ts';
 import {
   basketSeries,
@@ -254,7 +254,7 @@ function buttonGroup<T>(id: string, key: 'days' | 'store', attribute: string, co
 export async function startGroceries() {
   setup();
   applyTexts();
-  document.title = t('groceries.pageTitle');
+  keepTitle('groceries.pageTitle');
   renderMenu('../', 'groceries');
   try {
     data = await loadPrices();
