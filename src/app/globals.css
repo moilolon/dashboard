@@ -1,7 +1,7 @@
 /* Styles shared by every dashboard. Colours are named by role (surface, text, series,
    status) and change in one place between light and dark. */
 
-/* Theme (cool or warm) and mode (auto, light or dark). common.js sets them on <html>
+/* Theme (cool or warm) and mode (auto, light or dark). settings.ts sets them on <html>
    as data-theme and data-mode, from the settings saved in the browser. */
 
 :root {

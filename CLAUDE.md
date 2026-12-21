@@ -1,7 +1,7 @@
 # Dashboards — Project Memory
 
-Static site of dashboards that draw data from home, served by Vercel from `main` with no build
-step.
+Site of dashboards that draw data from home: Next.js 16 (App Router, TypeScript), its pages made
+in the build and served by Vercel from `main`.
 
 `README.md` is the cover for visitors, laid out like every moilolon repo: *What this is*, *How
 it works*, *Getting started* and the shared footer, with no folder tree, long code or roadmap.
@@ -10,19 +10,29 @@ spikes and phases (`.claude/rules/orchestration.md` has the roles and the proces
 
 ## Structure
 
-- `index.html` is the summary: a card per dashboard and the alerts.
-- `styles.css` (themes, light and dark), `common.js` (menu, settings, formats, charts, the
-  `STORES` list and `storeLink`) and `i18n.js` (every text, by key, in English and Spanish) are
-  shared by every page.
-- Each dashboard is a folder with its `index.html`, its script and its JSON, loading
-  `../styles.css`, `../i18n.js` and `../common.js`. Charts are hand-written SVG, no libraries.
+- `src/app/page.tsx` is the summary: a card per dashboard and the alerts. `src/app/layout.tsx`
+  holds what every page shares: the styles, the script that applies the settings before the first
+  paint, and Vercel Web Analytics and Speed Insights.
+- `src/app/globals.css` (themes, light and dark) and `src/lib/` are shared by every page:
+  `settings.ts` (the settings and where they come from), `format.ts` (language, texts and
+  formats), `strings.ts` (every text, by key, in English and Spanish), `menu.ts`, `charts.ts`
+  (hand-written SVG, no libraries) and `prices.ts` (the data, the `STORES` list and `storeLink`).
+  The pages are drawn in the browser by `summary.ts` and `groceries.ts`, started by
+  `src/components/Boot.tsx`; the HTML of each page is in its `page.tsx`.
+- Each dashboard is a folder of `src/app/` with its `page.tsx` and a script in `src/lib/`; its JSON
+  stays where n8n writes it, at the root of the repo (`groceries/prices.json`), and
+  `src/app/groceries/prices.json/route.ts` serves it in the build on `/groceries/prices.json`,
+  where the page reads it.
+- `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
+- Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
+  Stylistic, the same as portfolio's.
 - `assets/draw-images.ps1` (`powershell -NoProfile -File assets/draw-images.ps1`) draws the README
   cover (`cover.png`), the icon (`icon.png`, also the project's icon in Orca) and the GitHub social
   preview (`social-preview.png`, uploaded by hand in Settings). The window of the cover and the
   preview holds a capture of the real interface (`assets/screenshots/cover.png`, through
   `Draw-Screenshot`); the rest is drawn from shapes. Redraw it when what it shows changes.
 - **Captures:** `assets/screenshots.json` says what to capture (the folder is served as it is, since
-  the dashboards read their JSON over HTTP) and `assets/screenshots/` holds them: `cover.png` (the
+  the web is built and started with a command, since the dashboards read their JSON over HTTP) and `assets/screenshots/` holds them: `cover.png` (the
   groceries dashboard, narrow and dark; its width and height are chosen so the cut at the bottom
   falls between two rows of cards) and the README gallery, `<view>-<light|dark>.png` (`summary`,
   `groceries`, the top of the dashboard, and `products`, the list, reached with `scrollTo`). They
@@ -30,8 +40,9 @@ spikes and phases (`.claude/rules/orchestration.md` has the roles and the proces
   from `navigator.language`) and the theme comes from `prefers-color-scheme`. Repeat them when the
   interface changes with `capture.js --apply` from the repo root (Chrome needed; `capture.js` is in
   moilolon's workbench repo and runs from its checkout), then redraw the images above.
-- **Adding a dashboard:** its folder, its entry in `MENU` (`common.js`), its texts in both
-  languages (`i18n.js`), its card in `index.html` and its row in the README table.
+- **Adding a dashboard:** its folder in `src/app/` with its `page.tsx`, its script in `src/lib/`
+  started from `Boot.tsx`, its entry in `MENU` (`menu.ts`), its texts in both languages
+  (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table.
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
   `light`, `dark`) and `width` (`narrow`, `full`) fix that frame's settings without saving them.
 - Language and mode are also kept in the domain cookies `moilolon-lang` and `moilolon-theme`,
@@ -51,15 +62,16 @@ holds until the next point.
 - Each line links to the article at its store, built in `storeLink`; Gadis has no address by
   code, so its link comes from `article`. A new store is a line in `STORES`, a case in
   `storeLink` and its colour in `styles.css`.
+- Each commit of n8n is a build on Vercel, so the prices take a little longer to show.
 - **Public repo:** only what the stores already show (name, code, photo, prices) plus the
   catalogue name, unit and category. Anything else stays in the private repo.
 
 ## Checks
 
 `.github/workflows/checks.yml` (job `checks`) runs on every pull request and every push to
-`main`: the scripts parse (`node --check`) and `groceries/prices.json` has the shape above
-(`.github/scripts/validate-prices.mjs`: the key, a store in `STORES`, the unit, `ref`, and dated
-prices in order and not after `updated`). n8n's commits skip review, so on `main` a failure also
+`main`: `groceries/prices.json` has the shape above (`.github/scripts/validate-prices.mjs`: the
+key, a store in `STORES` (read from `src/lib/prices.ts`), the unit, `ref`, and dated prices in order and not after `updated`), and
+then lint, tests and build. n8n's commits skip review, so on `main` a failure also
 comes to Moisés on Telegram from the `notify` job (secret `TELEGRAM_BOT_TOKEN` and variable
 `TELEGRAM_CHAT_MOISES` of the `telegram` environment, as in asustor-flashstor-6). A
 change to the data's shape changes the validator in the same PR.

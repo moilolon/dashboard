@@ -1,6 +1,7 @@
 {
   "serve": {
-    "dir": "."
+    "command": "npx next build --webpack && npx next start --port 3102",
+    "url": "http://localhost:3102"
   },
   "lang": "en",
   "captures": [

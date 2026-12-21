@@ -8,9 +8,9 @@ const FILE = 'groceries/prices.json';
 const UNITS = ['ud', 'kg'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-// The stores the site knows: the names in STORES (common.js).
+// The stores the site knows: the names in STORES (src/lib/prices.ts).
 function stores() {
-  const line = readFileSync('common.js', 'utf8').split('\n').find((l) => l.startsWith('const STORES = '));
+  const line = readFileSync('src/lib/prices.ts', 'utf8').split('\n').find((l) => l.startsWith('export const STORES = '));
   return [...(line ?? '').matchAll(/name: '([^']+)'/g)].map((m) => m[1]);
 }
 
