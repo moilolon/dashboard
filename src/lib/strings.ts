@@ -119,6 +119,7 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'messages.status.sent': 'Email sent',
     'messages.status.failed': 'Email failed',
     'messages.truncated': 'Showing the latest {shown} of {total} messages.',
+    'messages.latest': 'Showing the latest {shown} messages.',
   },
 
   es: {
@@ -231,5 +232,6 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'messages.status.sent': 'Aviso enviado',
     'messages.status.failed': 'Aviso fallido',
     'messages.truncated': 'Se muestran los {shown} mensajes más recientes de {total}.',
+    'messages.latest': 'Se muestran los {shown} mensajes más recientes.',
   },
 };

@@ -20,10 +20,10 @@ export const SHOWN = 200;
 const DEADLINE = 4000;
 
 /**
- * The newest first and how many there are in all, or `null` when they could not be read in
- * time: a failure is not an empty list.
+ * The newest first and how many there are in all (`null` when the database does not say), or
+ * `null` when they could not be read in time: a failure is not an empty list.
  */
-export async function readMessages(): Promise<{ messages: Message[]; total: number } | null> {
+export async function readMessages(): Promise<{ messages: Message[]; total: number | null } | null> {
   try {
     const client = await createClient();
     const { data, error, count } = await client
@@ -36,7 +36,8 @@ export async function readMessages(): Promise<{ messages: Message[]; total: numb
       console.error('contact_messages could not be read:', error.code, error.message);
       return null;
     }
-    return { messages: data as Message[], total: count ?? data.length };
+    // A count the database leaves out arrives as null, or as NaN for «*»
+    return { messages: data as Message[], total: Number.isFinite(count) ? count : null };
   } catch (error) {
     console.error('contact_messages could not be read:', error instanceof Error ? error.message : error);
     return null;

@@ -339,9 +339,9 @@ dialog .offers { margin: 10px 0; }
 p.card.empty, p.card.failure { margin: 0; padding: 14px; max-width: 860px; }
 p.card.failure { display: flex; align-items: center; gap: 8px; }
 
-/* The narrowest phones: less air in the bar, so that the owner's fits in two rows. data-menu is
+/* Narrow phones: less air in the bar, so that the owner's fits in two rows. data-menu is
    always set: the selectors need it to come after the rules of the menu at the top. */
-@media (max-width: 360px) {
+@media (max-width: 374px) {
   :root[data-menu] .menu { padding-left: 6px; padding-right: 6px; column-gap: 0; }
   :root[data-menu] .menu .brand { padding-left: 4px; padding-right: 4px; }
   :root[data-menu] .menu a.item, :root[data-menu] .menu button.item { gap: 4px; padding-left: 4px; padding-right: 4px; }

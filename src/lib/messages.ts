@@ -12,7 +12,8 @@ export function startMessages() {
     time.textContent = fmt.dateTime.format(new Date(time.dateTime));
   });
   document.querySelectorAll<HTMLElement>('.truncated').forEach((note) => {
-    note.textContent = t('messages.truncated', { shown: note.dataset.shown!, total: note.dataset.total! });
+    const { shown, total } = note.dataset;
+    note.textContent = total ? t('messages.truncated', { shown: shown!, total }) : t('messages.latest', { shown: shown! });
   });
   renderMenu('../', 'messages');
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { requireRole } from '@moilolon/auth';
 import Boot from '@/components/Boot';
-import { readMessages, type Message } from '@/lib/messages-data';
+import { readMessages, SHOWN, type Message } from '@/lib/messages-data';
 
 // Served per request and never kept: it reads the session of whoever asks
 export const dynamic = 'force-dynamic';
@@ -50,6 +50,8 @@ export default async function Messages() {
   await requireRole('owner');
   const read = await readMessages();
   const messages = read?.messages;
+  // Without a count, a full list may have left older ones out
+  const more = !!read && (read.total === null ? read.messages.length >= SHOWN : read.total > read.messages.length);
 
   return (
     <>
@@ -64,10 +66,12 @@ export default async function Messages() {
           </p>
         )}
         {messages?.length === 0 && <p className="card empty" data-i18n="messages.empty">No messages yet.</p>}
-        {read && read.total > read.messages.length && (
+        {more && (
           // The script of the page writes it again in the visitor's language
-          <p className="truncated" data-shown={read.messages.length} data-total={read.total}>
-            {`Showing the latest ${read.messages.length} of ${read.total} messages.`}
+          <p className="truncated" data-shown={read.messages.length} data-total={read.total ?? undefined}>
+            {read.total === null
+              ? `Showing the latest ${read.messages.length} messages.`
+              : `Showing the latest ${read.messages.length} of ${read.total} messages.`}
           </p>
         )}
         {!!messages?.length && (

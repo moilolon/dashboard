@@ -63,7 +63,8 @@ describe('/messages, as built', { skip }, () => {
   let server: ChildProcess | undefined;
   let key: CryptoKeyPair;
   let rows: unknown[] | null;
-  let total: number | undefined;
+  // What the database says there are: the rows it sends, unless set; '*' is no count
+  let total: number | '*' | undefined;
   // 'hang' never answers the read and 'drop' cuts its connection
   let fault: 'hang' | 'drop' | undefined;
   let refresh: (() => Promise<Record<string, unknown>>) | undefined;
@@ -246,6 +247,16 @@ describe('/messages, as built', { skip }, () => {
     assert.ok(!(await page(await owner())).body.includes('Showing the latest'));
   });
 
+  it('says so without a total when a full list comes with no count', async () => {
+    total = '*';
+    rows = Array.from({ length: 200 }, (_, i) => ({ ...ROW, id: String(i) }));
+    const { body } = await page(await owner());
+    assert.ok(body.includes('Showing the latest 200 messages.'));
+    assert.ok(!body.includes('of NaN'));
+    rows = [ROW];
+    assert.ok(!(await page(await owner())).body.includes('Showing the latest'));
+  });
+
   for (const [name, kind] of [['a Supabase that never answers', 'hang'], ['a dropped connection', 'drop']] as const) {
     it(`ends in the error state on ${name}, within the deadline`, async () => {
       fault = kind;
@@ -260,16 +271,17 @@ describe('/messages, as built', { skip }, () => {
 
   // The panel is translated in the browser: the script of the page, on the texts the server wrote
   for (const [lang, expected] of [
-    ['en', { title: 'Contact messages', status: 'Email sent', more: 'Showing the latest 1 of 9 messages.', tab: 'Messages · Dashboards', date: /20 Dec 2026/ }],
-    ['es', { title: 'Mensajes de contacto', status: 'Aviso enviado', more: 'Se muestran los 1 mensajes más recientes de 9.', tab: 'Mensajes · Dashboards', date: /20 dic 2026/ }],
+    ['en', { title: 'Contact messages', status: 'Email sent', more: 'Showing the latest 1 of 9 messages.', latest: 'Showing the latest 200 messages.', tab: 'Messages · Dashboards', date: /20 Dec 2026/ }],
+    ['es', { title: 'Mensajes de contacto', status: 'Aviso enviado', more: 'Se muestran los 1 mensajes más recientes de 9.', latest: 'Se muestran los 200 mensajes más recientes.', tab: 'Mensajes · Dashboards', date: /20 dic 2026/ }],
   ] as const) {
     it(`puts the panel in the visitor's language (${lang})`, async () => {
       total = 9;
       const { body } = await page(await owner());
       const texts = [...body.matchAll(/data-i18n="([^"]+)">([^<]*)</g)].map(([, i18n, textContent]) => ({ dataset: { i18n }, textContent }));
       const note = { dataset: { shown: '1', total: '9' }, textContent: '' };
+      const uncounted = { dataset: { shown: '200' }, textContent: '' };
       const time = { dateTime: ROW.created_at, textContent: '' };
-      const found: Record<string, unknown[]> = { '[data-i18n]': texts, '.truncated': [note], '.message time': [time] };
+      const found: Record<string, unknown[]> = { '[data-i18n]': texts, '.truncated': [note, uncounted], '.message time': [time] };
       const document = { documentElement: { dataset: {}, lang: '' }, cookie: `moilolon-lang=${lang}`, head: {}, title: '', querySelectorAll: (selector: string) => found[selector] ?? [], getElementById: () => null };
       const globals = { document, navigator: { language: 'en' }, location: { search: '' }, localStorage: { getItem: () => null }, sessionStorage: { getItem: () => null }, MutationObserver: class { observe() {} } };
       const before = Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
@@ -291,6 +303,7 @@ describe('/messages, as built', { skip }, () => {
       assert.equal(text('messages.title'), expected.title);
       assert.equal(text('messages.status.sent'), expected.status);
       assert.equal(note.textContent, expected.more);
+      assert.equal(uncounted.textContent, expected.latest);
       assert.equal(document.title, expected.tab);
       assert.match(time.textContent, expected.date);
     });
