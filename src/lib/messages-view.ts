@@ -1,0 +1,100 @@
+// What the messages panel works out from the messages on the page: the search and the filters,
+// the figures at the top, the messages of each week and the link that answers one.
+
+import { day, iso, minusDays } from './format.ts';
+
+export interface Item {
+  status: string;
+  // When it arrived, as the database gives it
+  created: string;
+  // What the search looks into, already folded (searchText)
+  text: string;
+}
+
+export interface Filters {
+  status: string;
+  period: '' | '7' | '30' | 'year';
+  text: string;
+}
+
+export const NO_FILTERS: Filters = { status: '', period: '', text: '' };
+
+/** Lower case and without accents. */
+export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+// The fields go on lines of their own: a search does not run from one into the next
+export const searchText = (fields: string[]) => fold(fields.join('\n'));
+
+// The day of the visitor on which it arrived
+export const dayOf = (created: string) => iso(new Date(created));
+
+export function inPeriod(created: string, period: Filters['period'], today: string) {
+  if (!period) {
+    return true;
+  }
+  return dayOf(created) >= (period === 'year' ? `${today.slice(0, 4)}-01-01` : minusDays(today, Number(period)));
+}
+
+export function matches(item: Item, filters: Filters, today: string) {
+  const text = fold(filters.text.trim());
+  return (!filters.status || item.status === filters.status)
+    && inPeriod(item.created, filters.period, today)
+    && (!text || item.text.includes(text));
+}
+
+/** A count that may fall short: `plus` says there can be more than `n`. */
+export interface Count {
+  n: number;
+  plus: boolean;
+}
+
+/**
+ * The figures of the messages on the page, newest first. `total` is what the database says there
+ * are (`null` when it does not say) and `more` that the page may have left older ones out.
+ */
+export function statistics(items: Item[], total: number | null, more: boolean, today: string) {
+  const recent = items.filter((item) => inPeriod(item.created, '30', today)).length;
+  const count = (status: string) => items.filter((item) => item.status === status).length;
+  return {
+    total: total === null ? { n: items.length, plus: more } : { n: total, plus: false },
+    // When even the oldest one here is that recent, those left out can be too
+    recent: { n: recent, plus: more && recent === items.length },
+    failed: count('failed'),
+    pending: count('pending'),
+    last: items[0]?.created ?? null,
+  };
+}
+
+// The Monday of the week of a date
+function monday(date: string) {
+  return minusDays(date, (day(date).getDay() + 6) % 7);
+}
+
+/** The messages of each week up to today's, from the oldest one: 8 weeks at least, 26 at most. */
+export function perWeek(items: Item[], today: string) {
+  const oldest = monday(items.reduce((min, item) => (dayOf(item.created) < min ? dayOf(item.created) : min), today));
+  const weeks = new Map<string, number>();
+  for (let start = monday(today); weeks.size < 8 || (weeks.size < 26 && start >= oldest); start = minusDays(start, 7)) {
+    weeks.set(start, 0);
+  }
+  items.forEach((item) => {
+    const start = monday(dayOf(item.created));
+    if (weeks.has(start)) {
+      weeks.set(start, weeks.get(start)! + 1);
+    }
+  });
+  return [...weeks].reverse().map(([start, count]) => ({ start, count }));
+}
+
+/**
+ * The address that answers a message, or `null` when what was written as email is not one
+ * address. Both parts are what a visitor typed: encoded, they cannot add recipients or headers.
+ */
+export function replyLink(email: string, subject: string) {
+  if (!/^[^\s@,;<>"]+@[^\s@,;<>"?&#%/\\]+$/.test(email)) {
+    return null;
+  }
+  // Half of a surrogate pair would make encodeURIComponent throw
+  const encode = (text: string) => encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\ufffd'));
+  return `mailto:${encode(email).replace('%40', '@')}?subject=${encode(`Re: ${subject}`)}`;
+}

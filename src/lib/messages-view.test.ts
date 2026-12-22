@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { type Filters, fold, inPeriod, type Item, matches, NO_FILTERS, perWeek, replyLink, searchText, statistics } from './messages-view.ts';
+
+// A Tuesday. Times are at noon, so the day is the same in any time zone
+const TODAY = '2026-12-22';
+const at = (date: string) => `${date}T12:00:00`;
+const item = (date: string, status = 'sent', fields = ['Ana', 'ana@example.com', 'Hello', 'A text']): Item => ({ status, created: at(date), text: searchText(fields) });
+const filtered = (items: Item[], filters: Partial<Filters>) => items.filter((i) => matches(i, { ...NO_FILTERS, ...filters }, TODAY));
+
+describe('the search', () => {
+  const lucia = item('2026-12-20', 'sent', ['Lucía Peña', 'lucia@ejemplo.es', 'Cotización', 'Quería preguntar por el diseño']);
+
+  it('looks in the name, the email, the subject and the text', () => {
+    for (const text of ['lucía', 'ejemplo.es', 'cotiz', 'preguntar']) {
+      assert.equal(filtered([lucia], { text }).length, 1, text);
+    }
+    assert.equal(filtered([lucia], { text: 'nothing' }).length, 0);
+  });
+
+  it('ignores case, accents and the spaces around', () => {
+    for (const text of ['LUCIA', 'pena', 'COTIZACIÓN', '  diseno ']) {
+      assert.equal(filtered([lucia], { text }).length, 1, text);
+    }
+    assert.equal(fold('Ñandú'), 'nandu');
+  });
+
+  it('does not run from one field into the next', () => {
+    assert.equal(filtered([lucia], { text: 'peña lucia' }).length, 0);
+  });
+});
+
+describe('the filters', () => {
+  const items = [
+    item('2026-12-22', 'pending'),
+    item('2026-12-15', 'failed'),
+    item('2026-12-14', 'sent'),
+    item('2026-11-22', 'sent'),
+    item('2026-11-21', 'failed'),
+    item('2026-01-01', 'sent'),
+    item('2025-12-31', 'sent'),
+  ];
+
+  it('keeps everything without filters', () => {
+    assert.equal(filtered(items, {}).length, items.length);
+  });
+
+  it('by state of the notification', () => {
+    assert.equal(filtered(items, { status: 'sent' }).length, 4);
+    assert.equal(filtered(items, { status: 'pending' }).length, 1);
+    assert.equal(filtered(items, { status: 'failed' }).length, 2);
+  });
+
+  it('by the last 7 days', () => {
+    assert.equal(filtered(items, { period: '7' }).length, 2);
+    assert.ok(inPeriod(at('2026-12-15'), '7', TODAY));
+    assert.ok(!inPeriod(at('2026-12-14'), '7', TODAY));
+  });
+
+  it('by the last 30 days', () => {
+    assert.equal(filtered(items, { period: '30' }).length, 4);
+  });
+
+  it('by this year', () => {
+    assert.equal(filtered(items, { period: 'year' }).length, 6);
+  });
+
+  it('all at once', () => {
+    assert.equal(filtered(items, { status: 'failed', period: '7', text: 'ana' }).length, 1);
+    assert.equal(filtered(items, { status: 'failed', period: '7', text: 'nobody' }).length, 0);
+  });
+});
+
+describe('the statistics', () => {
+  const items = [item('2026-12-22', 'pending'), item('2026-12-01', 'failed'), item('2026-10-01')];
+
+  it('counts the total, the last 30 days, the unsent and the last arrival', () => {
+    assert.deepEqual(statistics(items, 3, false, TODAY), {
+      total: { n: 3, plus: false },
+      recent: { n: 2, plus: false },
+      failed: 1,
+      pending: 1,
+      last: at('2026-12-22'),
+    });
+  });
+
+  it('with no messages', () => {
+    assert.deepEqual(statistics([], 0, false, TODAY), { total: { n: 0, plus: false }, recent: { n: 0, plus: false }, failed: 0, pending: 0, last: null });
+  });
+
+  it('takes the total of the database when some are left out', () => {
+    assert.deepEqual(statistics(items, 500, true, TODAY).total, { n: 500, plus: false });
+  });
+
+  it('with an unknown total, says there can be more only when some may be left out', () => {
+    assert.deepEqual(statistics(items, null, false, TODAY).total, { n: 3, plus: false });
+    assert.deepEqual(statistics(items, null, true, TODAY).total, { n: 3, plus: true });
+  });
+
+  it('says the last 30 days can be more when all those here are that recent', () => {
+    assert.deepEqual(statistics(items.slice(0, 2), 500, true, TODAY).recent, { n: 2, plus: true });
+    assert.deepEqual(statistics(items, 500, true, TODAY).recent, { n: 2, plus: false });
+  });
+});
+
+describe('the messages of each week', () => {
+  it('has 8 weeks at least, from Monday, ending in this one', () => {
+    const weeks = perWeek([item('2026-12-22'), item('2026-12-21'), item('2026-12-20')], TODAY);
+    assert.equal(weeks.length, 8);
+    assert.deepEqual(weeks.slice(-2), [{ start: '2026-12-14', count: 1 }, { start: '2026-12-21', count: 2 }]);
+  });
+
+  it('reaches the oldest message, up to 26 weeks', () => {
+    assert.equal(perWeek([item('2026-10-01')], TODAY)[0].start, '2026-09-28');
+    assert.equal(perWeek([item('2024-01-01')], TODAY).length, 26);
+  });
+});
+
+describe('the reply link', () => {
+  it('answers with Re: and the subject', () => {
+    assert.equal(replyLink('ana@example.com', 'Hello there'), 'mailto:ana@example.com?subject=Re%3A%20Hello%20there');
+  });
+
+  it('keeps what the visitor wrote from adding recipients or headers', () => {
+    assert.equal(replyLink('ana+web@example.com', 'a&bcc=eve@example.com\r\nx'), 'mailto:ana%2Bweb@example.com?subject=Re%3A%20a%26bcc%3Deve%40example.com%0D%0Ax');
+    assert.equal(replyLink('a?bcc=x@example.com', 's'), 'mailto:a%3Fbcc%3Dx@example.com?subject=Re%3A%20s');
+  });
+
+  it('has none when the email is not one address', () => {
+    for (const email of ['', 'ana', 'a@b.com,c@d.com', 'a@b.com?bcc=c', 'a b@c.com', '<a@b.com>']) {
+      assert.equal(replyLink(email, 's'), null, email);
+    }
+  });
+
+  it('does not fail on half a character', () => {
+    assert.match(replyLink('ana@example.com', '\ud800')!, /^mailto:/);
+  });
+});

@@ -154,9 +154,25 @@ describe('/messages, as built', { skip }, () => {
     assert.ok(body.includes('&lt;img src=x onerror=alert(1)&gt; see https://example.com/x'));
     assert.ok(body.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
     assert.ok(body.includes('&quot;&gt;&lt;b&gt;Ana&lt;/b&gt;'));
-    for (const raw of [HTML, '<script>alert(1)', '"><b>Ana', 'href="https://example.com', 'mailto:']) {
+    for (const raw of [HTML, '<script>alert(1)', '"><b>Ana', 'href="https://example.com']) {
       assert.ok(!body.includes(raw), raw);
     }
+  });
+
+  it('links the email to an answer, and only when it is one address', async () => {
+    assert.ok((await page(await owner())).body.includes('href="mailto:ana@example.com?subject=Re%3A%20%3Cscript%3Ealert(1)%3C%2Fscript%3E"'));
+    rows = [{ ...ROW, email: 'ana@example.com,eve@example.com' }];
+    assert.ok(!(await page(await owner())).body.includes('mailto:'));
+  });
+
+  it('gives the figures what the server knows: the total, and whether some are left out', async () => {
+    total = 9;
+    assert.match((await page(await owner())).body, /id="stats" data-total="9" data-more="true"/);
+    total = '*';
+    assert.match((await page(await owner())).body, /id="stats"><\/section>/);
+    rows = [];
+    total = 0;
+    assert.match((await page(await owner())).body, /id="stats" data-total="0"><\/section>/);
   });
 
   it('reads newest first with the publishable key and the visitor\'s own token', async () => {

@@ -1,19 +1,173 @@
 // The messages page comes written from the server (only the owner gets it): this puts its texts
-// and dates in the visitor's language and draws the menu.
+// and dates in the visitor's language, draws the menu and the figures, and searches and filters
+// the messages that are on the page. It asks for nothing else.
 
-import { applyTexts, fmt, keepTitle, setup, t } from './format.ts';
+import { barChart } from './charts.ts';
+import { $, ago, applyTexts, day, fmt, keepTitle, setup, t } from './format.ts';
 import { renderMenu } from './menu.ts';
+import { type Count, dayOf, type Filters, type Item, matches, NO_FILTERS, perWeek, searchText, statistics } from './messages-view.ts';
+
+interface Entry extends Item {
+  element: HTMLElement;
+  body: HTMLElement;
+  more: HTMLButtonElement;
+}
+
+const today = () => dayOf(new Date().toISOString());
+
+function readEntry(element: HTMLElement): Entry {
+  const text = (selector: string) => element.querySelector(selector)!.textContent ?? '';
+  return {
+    element,
+    body: element.querySelector<HTMLElement>('.body')!,
+    more: element.querySelector<HTMLButtonElement>('.more')!,
+    status: element.dataset.status!,
+    created: element.querySelector('time')!.dateTime,
+    text: searchText([text('.name'), text('.email'), text('h2'), text('.body')]),
+  };
+}
+
+function renderStats(box: HTMLElement, entries: Entry[]) {
+  const total = box.dataset.total === undefined ? null : Number(box.dataset.total);
+  const more = box.dataset.more !== undefined;
+  const stats = statistics(entries, total, more, today());
+  const count = ({ n, plus }: Count) => `${n}${plus ? '+' : ''}`;
+  const unsent = `<div class="split"><span><span class="dot bad"></span>${t('messages.failed')} ${stats.failed}</span><span><span class="dot warn"></span>${t('messages.pending')} ${stats.pending}</span></div>`;
+  const cards = [
+    [t('messages.total'), count(stats.total), t('messages.totalDetail'), ''],
+    [t('messages.recent'), count(stats.recent), t('messages.recentDetail'), ''],
+    [t('messages.unsent'), String(stats.failed + stats.pending), more ? t('messages.amongLatest', { shown: entries.length }) : t('messages.unsentDetail'), unsent],
+    [t('messages.last'), stats.last ? ago(dayOf(stats.last)) : '—', stats.last ? fmt.dateTime.format(new Date(stats.last)) : t('messages.empty'), ''],
+  ];
+  box.innerHTML = cards.map(([label, value, detail, parts]) => `<div class="card stat"><div class="label">${label}</div><div class="value">${value}</div><div class="detail">${detail}</div>${parts}</div>`).join('');
+}
+
+function renderWeeks(entries: Entry[]) {
+  const name = t('menu.messages');
+  const groups = perWeek(entries, today()).map((week) => ({ label: fmt.dayMonth.format(day(week.start)), values: { [name]: week.count } }));
+  barChart($('weeks'), groups, [{ name, cls: 's1' }], { title: t('messages.perWeek'), height: 150 });
+  $('weeks-table').innerHTML = `<table><thead><tr><th>${t('messages.colWeek')}</th><th class="num">${name}</th></tr></thead><tbody>${groups.map((g) => `<tr><td>${g.label}</td><td class="num">${g.values[name]}</td></tr>`).reverse().join('')}</tbody></table>`;
+}
+
+// The button that opens a long text is there only when the text does not fit folded
+function showMore(entry: Entry) {
+  const open = entry.more.getAttribute('aria-expanded') === 'true';
+  entry.more.textContent = t(open ? 'messages.showLess' : 'messages.showMore');
+  entry.more.hidden = !open && entry.body.scrollHeight <= entry.body.clientHeight + 1;
+}
+
+// Searches and filters. Returns what draws the list again.
+function startList(entries: Entry[]) {
+  const filters: Filters = { ...NO_FILTERS };
+  const search = $('search') as HTMLInputElement;
+
+  const render = () => {
+    const now = today();
+    let shown = 0;
+    entries.forEach((entry) => {
+      const visible = matches(entry, filters, now);
+      entry.element.hidden = !visible;
+      if (visible) {
+        shown++;
+        showMore(entry);
+      }
+    });
+    $('count').textContent = t('messages.count', { shown, loaded: entries.length });
+    $('none').hidden = shown > 0;
+  };
+
+  const groups = ['status', 'period'] as const;
+  const mark = () => groups.forEach((id) => $(id).querySelectorAll('button').forEach((button) => {
+    const current = button.dataset.value === filters[id];
+    button.classList.toggle('current', current);
+    button.setAttribute('aria-pressed', String(current));
+  }));
+
+  groups.forEach((id) => {
+    $(id).addEventListener('click', (event) => {
+      const button = (event.target as Element).closest('button');
+      if (!button) {
+        return;
+      }
+      Object.assign(filters, { [id]: button.dataset.value });
+      mark();
+      render();
+    });
+  });
+  search.addEventListener('input', () => {
+    filters.text = search.value;
+    render();
+  });
+  $('clear').addEventListener('click', () => {
+    Object.assign(filters, NO_FILTERS);
+    search.value = '';
+    mark();
+    render();
+    search.focus();
+  });
+
+  entries.forEach((entry) => {
+    entry.body.classList.add('folded');
+    entry.more.addEventListener('click', () => {
+      const open = entry.more.getAttribute('aria-expanded') !== 'true';
+      entry.more.setAttribute('aria-expanded', String(open));
+      entry.body.classList.toggle('folded', !open);
+      showMore(entry);
+    });
+  });
+  // A browser can bring back what was typed in the search
+  filters.text = search.value;
+  mark();
+  render();
+  return render;
+}
+
+function startPanel() {
+  // Not there when the messages could not be read
+  const stats = document.getElementById('stats');
+  if (!stats) {
+    return;
+  }
+  const entries = [...document.querySelectorAll<HTMLElement>('.message')].map(readEntry);
+  renderStats(stats, entries);
+  if (!entries.length) {
+    return;
+  }
+  renderWeeks(entries);
+  const render = startList(entries);
+  const toggle = document.querySelector<HTMLButtonElement>('button[data-table]')!;
+  toggle.addEventListener('click', () => {
+    const table = $(toggle.dataset.table!);
+    table.hidden = !table.hidden;
+    toggle.textContent = t(table.hidden ? 'messages.showTable' : 'messages.hideTable');
+  });
+  // As in groceries: a phone fires resize when its address bar moves, with the same width
+  let wait: ReturnType<typeof setTimeout>;
+  let width = window.innerWidth;
+  window.addEventListener('resize', (event) => {
+    if (event.isTrusted && window.innerWidth === width) {
+      return;
+    }
+    width = window.innerWidth;
+    clearTimeout(wait);
+    wait = setTimeout(() => {
+      renderWeeks(entries);
+      render();
+    }, 150);
+  });
+}
 
 export function startMessages() {
   setup();
   applyTexts();
   keepTitle('messages.pageTitle');
   document.querySelectorAll<HTMLTimeElement>('.message time').forEach((time) => {
-    time.textContent = fmt.dateTime.format(new Date(time.dateTime));
+    time.textContent = `${ago(dayOf(time.dateTime))} · ${fmt.dateTime.format(new Date(time.dateTime))}`;
   });
   document.querySelectorAll<HTMLElement>('.truncated').forEach((note) => {
     const { shown, total } = note.dataset;
     note.textContent = total ? t('messages.truncated', { shown: shown!, total }) : t('messages.latest', { shown: shown! });
   });
   renderMenu('../', 'messages');
+  startPanel();
 }
