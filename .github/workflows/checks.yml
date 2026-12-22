@@ -46,8 +46,13 @@ jobs:
       - run: npm ci
       - run: npm run lint
 
-      # The build is the type check, and it writes the pages and serves groceries/prices.json
+      # The build is the type check, and it writes the pages and serves groceries/prices.json.
+      # /messages reads Supabase's address and publishable key when a request reaches it; filler
+      # values on the build, so it never needs a real one (its test brings a fake of its own).
       - run: npm run build
+        env:
+          SUPABASE_URL: https://ci-placeholder.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: ci-placeholder
 
       # After the build: one test runs the script of the <head> as it came out of it
       - run: npm test

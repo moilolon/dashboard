@@ -16,6 +16,7 @@ const formats = (locale: string) => ({
   longDate: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' }),
   shortDate: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: '2-digit' }),
   dayMonth: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }),
+  dateTime: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }),
 });
 
 export const fmt = formats(page.locale);
