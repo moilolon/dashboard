@@ -1,7 +1,7 @@
 // What the messages panel works out from the messages on the page: the search and the filters,
 // the figures at the top, the messages of each week and the link that answers one.
 
-import { day, iso, minusDays } from './format.ts';
+import { iso, minusDays, monday } from './format.ts';
 
 export interface Item {
   status: string;
@@ -18,6 +18,8 @@ export interface Filters {
 }
 
 export const NO_FILTERS: Filters = { status: '', period: '', text: '' };
+
+export const isFiltered = (filters: Filters) => !!(filters.status || filters.period || filters.text.trim());
 
 /** Lower case and without accents. */
 export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -57,14 +59,13 @@ export function statistics(items: Item[], filters: Filters, total: number | null
   const shown = items.filter((item) => matches(item, filters, today));
   const recent = shown.filter((item) => inPeriod(item.created, '30', today)).length;
   const count = (status: string) => shown.filter((item) => item.status === status).length;
-  const filtered = !!(filters.status || filters.period || filters.text.trim());
   // Those left out are older than the oldest one here: they can only count in a period that
   // reaches that far back
   const oldest = items.at(-1)?.created;
   const reaches = (period: Filters['period']) => more && !!oldest && inPeriod(oldest, period, today);
   const inFilter = reaches(filters.period);
   return {
-    total: filtered ? { n: shown.length, plus: inFilter } : total === null ? { n: shown.length, plus: more } : { n: total, plus: false },
+    total: isFiltered(filters) ? { n: shown.length, plus: inFilter } : total === null ? { n: shown.length, plus: more } : { n: total, plus: false },
     recent: { n: recent, plus: inFilter && reaches('30') },
     failed: count('failed'),
     pending: count('pending'),
@@ -72,42 +73,52 @@ export function statistics(items: Item[], filters: Filters, total: number | null
   };
 }
 
-// The Monday of the week of a date
-function monday(date: string) {
-  return minusDays(date, (day(date).getDay() + 6) % 7);
-}
+/** How far back the chart goes. */
+export const WEEKS = 26;
 
-/** The messages of each week up to today's, from the oldest one: 8 weeks at least, 26 at most. */
-export function perWeek(items: Item[], today: string) {
-  const oldest = monday(items.reduce((min, item) => (dayOf(item.created) < min ? dayOf(item.created) : min), today));
-  const weeks = new Map<string, number>();
-  for (let start = monday(today); weeks.size < 8 || (weeks.size < 26 && start >= oldest); start = minusDays(start, 7)) {
-    weeks.set(start, 0);
+/**
+ * The messages of each week up to today's, from the oldest of `items`: 8 weeks at least, `WEEKS`
+ * at most, with `older` counting those before them. When the page has left messages out (`more`),
+ * the weeks start at the oldest one `loaded`: what came before is not known.
+ */
+export function perWeek(items: Item[], today: string, loaded: Item[] = items, more = false) {
+  const from = more ? loaded : items;
+  const oldest = monday(from.reduce((min, item) => (dayOf(item.created) < min ? dayOf(item.created) : min), today));
+  const atLeast = more ? 1 : 8;
+  const counts = new Map<string, number>();
+  for (let start = monday(today); counts.size < atLeast || (counts.size < WEEKS && start >= oldest); start = minusDays(start, 7)) {
+    counts.set(start, 0);
   }
+  let older = 0;
   items.forEach((item) => {
     const start = monday(dayOf(item.created));
-    if (weeks.has(start)) {
-      weeks.set(start, weeks.get(start)! + 1);
+    if (counts.has(start)) {
+      counts.set(start, counts.get(start)! + 1);
+    } else {
+      older++;
     }
   });
-  return [...weeks].reverse().map(([start, count]) => ({ start, count }));
+  const weeks = [...counts].reverse().map(([start, count]) => ({ start, count }));
+  // The week of the oldest one loaded may have had more before it
+  return { weeks, older, partial: more && weeks[0].start === oldest };
 }
 
 // One address and nothing that a mailto: would read as more: no separator, no scheme (:), no
 // control or invisible character, and a domain without the marks that start a parameter
-const ADDRESS = /^[^\s\p{Cc}\p{Cf}@,;:<>"]+@[^\s\p{Cc}\p{Cf}@,;:<>"?&#%/\\]+$/u;
+const ADDRESS = /^[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}@,;:<>"]+@[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}@,;:<>"?&#%/\\]+$/u;
 
 // Half of a surrogate pair would make encodeURIComponent throw
 const encode = (text: string) => encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\ufffd'));
 
 /**
- * What was written as email, piece by piece (commas, semicolons and spaces part them), each with
- * the address that answers it, or `null` when it is not an email address. All of it is what a
+ * What was written as email, cut at commas, semicolons and spaces: each piece with the address
+ * that answers it, or `null` when it is not one. The separators are pieces too, so that all of
+ * them together are what was written. All of it is what a
  * visitor typed: a link has that one recipient and the subject, on one line, and nothing else.
  */
 export function replyLinks(email: string, subject: string) {
   const query = `?subject=${encode(`Re: ${subject.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')}`)}`;
-  return email.split(/[\s,;]+/).filter(Boolean).map((text) => ({
+  return email.split(/([\s,;]+)/).filter(Boolean).map((text) => ({
     text,
     href: ADDRESS.test(text) ? `mailto:${encode(text).replace('%40', '@')}${query}` : null,
   }));

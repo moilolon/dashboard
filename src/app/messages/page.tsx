@@ -41,12 +41,9 @@ function Card({ message }: { message: Message }) {
       <p className="from">
         <span className="name" dir="auto">{message.name}</span>
         <span className="email">
-          {addresses.map(({ text, href }, i) => (
-            <Fragment key={i}>
-              {i > 0 && ' '}
-              {href ? <a dir="auto" href={href}>{text}</a> : <span dir="auto">{text}</span>}
-            </Fragment>
-          ))}
+          {addresses.map(({ text, href }, i) => (href
+            ? <a key={i} dir="auto" href={href}>{text}</a>
+            : <Fragment key={i}>{text}</Fragment>))}
         </span>
         <time dateTime={message.created_at}>{`${fallbackDate.format(new Date(message.created_at))} UTC`}</time>
       </p>
@@ -109,6 +106,7 @@ export default async function Messages() {
                 <button type="button" className="link" data-table="weeks-table" data-i18n="messages.showTable">Show table</button>
               </div>
               <div className="chart" id="weeks" />
+              <p className="minor" id="weeks-note" hidden />
               <div className="wide-table" id="weeks-table" hidden />
             </div>
 

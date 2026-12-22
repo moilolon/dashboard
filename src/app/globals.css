@@ -340,6 +340,7 @@ dialog .offers { margin: 10px 0; }
 .message .body.folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .message .more { margin-top: 6px; }
 .card.weeks { margin-bottom: 14px; }
+#weeks-note { margin: 6px 0 0; }
 .filters input.field { flex: 0 1 280px; }
 .truncated { margin: -4px 0 10px; color: var(--text-3); font-size: 12px; }
 p.card.empty, p.card.failure { margin: 0; padding: 14px; }

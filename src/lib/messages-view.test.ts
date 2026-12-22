@@ -128,14 +128,35 @@ describe('the statistics', () => {
 
 describe('the messages of each week', () => {
   it('has 8 weeks at least, from Monday, ending in this one', () => {
-    const weeks = perWeek([item('2026-12-22'), item('2026-12-21'), item('2026-12-20')], TODAY);
+    const { weeks, older } = perWeek([item('2026-12-22'), item('2026-12-21'), item('2026-12-20')], TODAY);
     assert.equal(weeks.length, 8);
     assert.deepEqual(weeks.slice(-2), [{ start: '2026-12-14', count: 1 }, { start: '2026-12-21', count: 2 }]);
+    assert.equal(older, 0);
   });
 
-  it('reaches the oldest message, up to 26 weeks', () => {
-    assert.equal(perWeek([item('2026-10-01')], TODAY)[0].start, '2026-09-28');
-    assert.equal(perWeek([item('2024-01-01')], TODAY).length, 26);
+  it('reaches the oldest message', () => {
+    assert.equal(perWeek([item('2026-10-01')], TODAY).weeks[0].start, '2026-09-28');
+  });
+
+  it('stops at 26 weeks and counts what is older', () => {
+    const some = perWeek([item('2026-12-22'), item('2026-04-16'), item('2024-01-01')], TODAY);
+    assert.equal(some.weeks.length, 26);
+    assert.equal(some.older, 2);
+    // One message, 250 days old: none in the chart, and it says why
+    const all = perWeek([item('2026-04-16')], TODAY);
+    assert.ok(all.weeks.every((week) => week.count === 0));
+    assert.equal(all.older, 1);
+  });
+
+  it('starts at the oldest one loaded when some are left out, whatever the filters leave', () => {
+    const loaded = [item('2026-12-22'), item('2026-12-10', 'failed')];
+    const all = perWeek(loaded, TODAY, loaded, true);
+    assert.deepEqual(all.weeks.map((week) => week.start), ['2026-12-07', '2026-12-14', '2026-12-21']);
+    assert.ok(all.partial);
+    assert.deepEqual(perWeek([loaded[0]], TODAY, loaded, true).weeks.map((week) => week.count), [0, 0, 1]);
+    assert.ok(!perWeek(loaded, TODAY).partial);
+    const old = [item('2024-01-01')];
+    assert.ok(!perWeek(old, TODAY, old, true).partial);
   });
 });
 
@@ -148,24 +169,29 @@ describe('the reply links', () => {
   });
 
   it('gives each of two or three addresses its own link', () => {
-    assert.deepEqual(hrefs('ana@example.com, eve@example.com'), [to('ana@example.com'), to('eve@example.com')]);
-    assert.deepEqual(hrefs(' a@x.es;b@y.es  c@z.es, '), [to('a@x.es'), to('b@y.es'), to('c@z.es')]);
+    assert.deepEqual(hrefs('ana@example.com, eve@example.com'), [to('ana@example.com'), null, to('eve@example.com')]);
+    assert.deepEqual(hrefs(' a@x.es;b@y.es  c@z.es, '), [null, to('a@x.es'), null, to('b@y.es'), null, to('c@z.es'), null]);
   });
 
   it('leaves what is not an address without a link', () => {
     assert.deepEqual(replyLinks('Ana ana@example.com; phone', 's'), [
       { text: 'Ana', href: null },
+      { text: ' ', href: null },
       { text: 'ana@example.com', href: to('ana@example.com') },
+      { text: '; ', href: null },
       { text: 'phone', href: null },
     ]);
   });
 
-  it('has nothing to link in an empty field', () => {
-    assert.deepEqual(replyLinks(' ,; ', 's'), []);
+  it('keeps what was written, separators too', () => {
+    for (const email of ['a@x.es,b@y.es', ' a@x.es ;  Ana ', ' ,; ', '']) {
+      assert.equal(replyLinks(email, 's').map((piece) => piece.text).join(''), email);
+    }
+    assert.deepEqual(hrefs(' ,; '), [null]);
   });
 
   it('takes no other scheme, parameter or wrapper as an address', () => {
-    for (const email of ['ana', 'a@b.com?bcc=c@d.com', 'a@b.com&cc=c', 'a@b.com%0Abcc', 'mailto:a@b.com', 'javascript:alert(1)@x', 'https://example.com', '<a@b.com>', 'a@b@c.com', 'a\u0000@b.com', 'a\u202e@b.com']) {
+    for (const email of ['ana', 'a@b.com?bcc=c@d.com', 'a@b.com&cc=c', 'a@b.com%0Abcc', 'mailto:a@b.com', 'javascript:alert(1)@x', 'https://example.com', '<a@b.com>', 'a@b@c.com', 'a\u0000@b.com', 'a\u202e@b.com', 'a\u3164@b.com', 'a@b\u3164.com']) {
       assert.deepEqual(hrefs(email), [null], email);
     }
   });
@@ -178,7 +204,7 @@ describe('the reply links', () => {
   });
 
   it('keeps line breaks out of the link', () => {
-    assert.deepEqual(hrefs('ana@example.com\r\nbcc:eve@example.com'), [to('ana@example.com'), null]);
+    assert.deepEqual(hrefs('ana@example.com\r\nbcc:eve@example.com'), [to('ana@example.com'), null, null]);
     assert.deepEqual(hrefs('ana@example.com', 'a\r\nBcc: x\u2028y'), ['mailto:ana@example.com?subject=Re%3A%20a%20Bcc%3A%20x%20y']);
   });
 

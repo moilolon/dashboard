@@ -168,7 +168,9 @@ describe('/messages, as built', { skip }, () => {
     assert.ok(body.includes(link('eve@example.com')));
     assert.equal(body.match(/href="mailto:/g)!.length, 2);
     assert.ok(!body.includes('href="javascript:'));
-    assert.ok(body.includes('>javascript:alert(1)</span>'));
+    // Separated as they were written
+    assert.match(body, /<\/a>,(<!-- -->)?<a [^>]*>eve@example\.com<\/a>;/);
+    assert.ok(body.includes('javascript:alert(1)'));
   });
 
   it('gives the figures what the server knows: the total, and whether some are left out', async () => {
