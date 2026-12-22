@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { Drawn, Option, PagePaint, Text } from '@/components/Built';
-import { updatedMark } from '@/lib/both';
+import { inSpanish, updatedMark } from '@/lib/both';
 import { builtPrices } from '@/lib/built-prices';
+import { t } from '@/lib/format';
 import { builtGroceries } from '@/lib/groceries';
 import { STORES } from '@/lib/prices';
 import Boot from './boot';
@@ -37,7 +38,7 @@ export default async function Groceries() {
             {STORES.map((s) => <Option key={s.name} value={s.name} k="groceries.cheapestIn" values={{ store: s.name }} />)}
           </select>
           <label className="check"><input type="checkbox" id="several" /><span><Text k="groceries.several" /></span></label>
-          <input className="field" id="search" type="search" data-i18n-placeholder="groceries.search" data-i18n-label="groceries.search" />
+          <input className="field" id="search" type="search" placeholder={t('groceries.search')} data-es-placeholder={inSpanish('groceries.search')} suppressHydrationWarning data-i18n-placeholder="groceries.search" data-i18n-label="groceries.search" />
           <span className="spacer" />
           <Drawn as="span" className="note" id="updated" draw={() => updatedMark(prices.updated)} />
         </div>

@@ -128,12 +128,13 @@ describe('the content of the public pages, as built', { skip: built ? false : 'n
         const iso = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
         const ago = { dataset: { ago: iso }, textContent: '', closest: () => ({ dataset: { langText: lang } }) };
         const option = { dataset: { es: 'Por nombre' }, textContent: 'By name' };
-        new Function('document', script)({ documentElement: { lang }, querySelectorAll: (which: string) => [which === '[data-ago]' ? ago : option] });
-        return [ago.textContent, option.textContent];
+        const search = { dataset: { esPlaceholder: 'Buscar' }, placeholder: 'Search' };
+        new Function('document', script)({ documentElement: { lang }, querySelectorAll: (which: string) => ({ '[data-ago]': [ago], '[data-es]': [option], '[data-es-placeholder]': [search] })[which] });
+        return [ago.textContent, option.textContent, search.placeholder];
       };
-      assert.deepEqual(run('en', 0), ['today', 'By name']);
-      assert.deepEqual(run('es', 1), ['ayer', 'Por nombre']);
-      assert.deepEqual(run('es', 5), ['hace 5 días', 'Por nombre']);
+      assert.deepEqual(run('en', 0), ['today', 'By name', 'Search']);
+      assert.deepEqual(run('es', 1), ['ayer', 'Por nombre', 'Buscar']);
+      assert.deepEqual(run('es', 5), ['hace 5 días', 'Por nombre', 'Buscar']);
     }
   });
 });

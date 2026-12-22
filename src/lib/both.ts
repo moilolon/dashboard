@@ -32,8 +32,8 @@ type Words = Record<Lang, { today: string; yesterday: string; days: string }>;
 const wordsOf = (lang: Lang) => ({ today: STRINGS[lang]['time.today'], yesterday: STRINGS[lang]['time.yesterday'], days: STRINGS[lang]['time.daysAgo'] });
 const WORDS = { en: wordsOf('en'), es: wordsOf('es') } as Words;
 
-// Puts what depends on the visitor before the first paint: how long ago the update was, and the
-// options in Spanish. Written inline in the page through its source: it must be self-contained.
+// Puts what depends on the visitor before the first paint: how long ago the update was, and in
+// Spanish the options and the placeholder. Written inline in the page through its source: it must be self-contained.
 export function paintPage(words: Words) {
   const now = new Date();
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
@@ -45,6 +45,9 @@ export function paintPage(words: Words) {
   if (document.documentElement.lang === 'es') {
     document.querySelectorAll<HTMLElement>('[data-es]').forEach((el) => {
       el.textContent = el.dataset.es!;
+    });
+    document.querySelectorAll<HTMLInputElement>('[data-es-placeholder]').forEach((el) => {
+      el.placeholder = el.dataset.esPlaceholder!;
     });
   }
 }
