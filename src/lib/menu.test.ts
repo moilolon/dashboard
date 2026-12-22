@@ -35,8 +35,12 @@ class Element {
     });
   }
 
-  addEventListener(type: string, listener: (event: Click) => void) {
-    this.listeners.push({ type, listener });
+  addEventListener(type: string, listener: (event: Click) => void, options?: { signal?: AbortSignal }) {
+    const added = { type, listener };
+    this.listeners.push(added);
+    options?.signal?.addEventListener('abort', () => {
+      this.listeners = this.listeners.filter((l) => l !== added);
+    });
   }
 
   getAttribute(name: string) {
@@ -88,6 +92,10 @@ class Element {
     this.dispatch('click');
   }
 
+  submit() {
+    this.dispatch('submit');
+  }
+
   press(key: string) {
     this.dispatch('keydown', key);
   }
@@ -113,7 +121,7 @@ class Element {
 
 // A page with the elements the menu's markup makes, drawn as on the given entry. Home answers
 // `user`; `asked` holds the requests made to it.
-async function draw({ current = 'summary', root = '', address = 'https://dashboard.moilolon.com/', cookie = '', user = null as User | null, phone = false, early = (() => {}) as (parts: { entry: () => Element; entries: Element }) => void } = {}) {
+async function draw({ current = 'summary', root = '', address = 'https://dashboard.moilolon.com/', cookie = '', user = null as User | null, phone = false, kept = null as string | null, fails = false, early = (() => {}) as (parts: { entry: () => Element; entries: Element; accountPanel: Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
@@ -160,10 +168,10 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
     links = [...entries.innerHTML.matchAll(/href="([^"]*)"/g)].map((m) => link(m[1]));
   });
   entries.querySelector = ((selector: string) => links.find((a) => selector === `a[href="${a.getAttribute('href')}"]`) ?? null) as () => null;
-  const saved: Record<string, string> = {};
+  const saved: Record<string, string> = kept === null ? {} : { account: kept };
   const asked: string[] = [];
   const globals = {
-    localStorage: { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value) },
+    localStorage: { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value), removeItem: (key: string) => delete saved[key] },
     sessionStorage: { getItem: () => null },
     window: { dispatchEvent: () => true, matchMedia: () => width },
     document: Object.assign(page, {
@@ -177,6 +185,9 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
     location: { search: '', hostname: 'localhost', href: address },
     fetch: async (url: string) => {
       asked.push(url);
+      if (fails) {
+        throw new TypeError('fetch failed');
+      }
       return new Response(JSON.stringify({ user }));
     },
   };
@@ -190,7 +201,9 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
     menu.children = [entries, bottom];
   });
   renderMenu(root, current);
-  early({ entry: () => accountEntry, entries });
+  // As the menu is before home answers
+  const first = { account: account.innerHTML, groups: entries.innerHTML || menu.innerHTML };
+  early({ entry: () => accountEntry, entries, accountPanel });
   await new Promise((done) => setTimeout(done, 10));
   return {
     page,
@@ -203,6 +216,7 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
     accountPanel,
     accountNext,
     saved,
+    first,
     asked,
     width,
     get accountEntry() {
@@ -396,6 +410,99 @@ describe('the account entry', () => {
     new Element(page).click();
     assert.equal(accountPanel.hidden, true);
     assert.equal(accountEntry.attributes['aria-expanded'], 'false');
+  });
+});
+
+describe('the remembered account', () => {
+  const kept = JSON.stringify(OWNER);
+
+  it('draws the menu before home answers, and leaves it alone when the answer is the same', async () => {
+    let entry: Element | undefined;
+    const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, early: (parts) => (entry = parts.entry()) });
+    assert.match(drawn.first.account, /<span class="who">Ana &lt;b&gt;<\/span>/);
+    assert.match(drawn.first.groups, /href="messages\/"/);
+    assert.equal(drawn.accountEntry, entry);
+    assert.equal(drawn.asked.length, 1);
+  });
+
+  it('keeps what the menu shows of the answer, and nothing else', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: { ...OWNER, email: 'ana@example.com' } as User });
+    assert.deepEqual(JSON.parse(drawn.saved.account), OWNER);
+  });
+
+  it('is corrected and forgotten when home says there is nobody', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: null, kept });
+    assert.match(drawn.account.innerHTML, /<a class="item" id="account-entry"/);
+    assert.equal(drawn.accountPanel.innerHTML, '');
+    assert.doesNotMatch(shown(drawn), /Portfolio/);
+    assert.equal('account' in drawn.saved, false);
+  });
+
+  it('is corrected when home says another role, and one click still opens the panel', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: { ...OWNER, role: 'viewer' }, kept });
+    assert.doesNotMatch(shown(drawn), /Portfolio/);
+    assert.doesNotMatch(drawn.accountPanel.innerHTML, /class="role"/);
+    assert.equal(JSON.parse(drawn.saved.account).role, 'viewer');
+    drawn.accountEntry.click();
+    assert.equal(drawn.accountPanel.hidden, false);
+  });
+
+  it('stays when home does not answer', async () => {
+    const drawn = await draw({ cookie: SIGNED, kept, fails: true });
+    assert.match(drawn.account.innerHTML, /class="who"/);
+    assert.match(shown(drawn), /Portfolio/);
+    assert.equal(drawn.saved.account, kept);
+  });
+
+  it('keeps the entry of a private page, whatever home says', async () => {
+    const drawn = await draw({ current: 'messages', root: '../', cookie: SIGNED, user: null, kept });
+    assert.match(drawn.menu.innerHTML, /Portfolio/);
+    assert.equal(drawn.entries.innerHTML, '');
+  });
+
+  it('is forgotten and not drawn without the cookie, and home is not asked', async () => {
+    const drawn = await draw({ user: OWNER, kept });
+    assert.match(drawn.first.account, /id="account-entry" href="https:\/\/moilolon\.com\/login/);
+    assert.doesNotMatch(drawn.first.groups, /Portfolio/);
+    assert.equal(drawn.asked.length, 0);
+    assert.deepEqual(drawn.saved, {});
+  });
+
+  it('is forgotten on sign-out, and an answer still on its way does not bring it back', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, early: ({ accountPanel }) => accountPanel.submit() });
+    assert.equal('account' in drawn.saved, false);
+    const later = await draw({ cookie: SIGNED, user: OWNER });
+    later.accountPanel.submit();
+    assert.equal('account' in later.saved, false);
+  });
+
+  it('ignores what does not have its shape', async () => {
+    for (const tampered of ['not json', '"owner"', 'null', '{"role":"owner"}', '{"name":1,"avatar":null,"role":"owner"}', '{"name":"Eve","avatar":{},"role":"owner"}', '{"name":"Eve","avatar":null,"role":["owner"]}']) {
+      const drawn = await draw({ cookie: SIGNED, fails: true, kept: tampered });
+      assert.match(drawn.first.account, /href="https:\/\/moilolon\.com\/login/, tampered);
+      assert.doesNotMatch(drawn.first.groups, /Portfolio/, tampered);
+    }
+  });
+
+  it('writes nothing of its own into the page', async () => {
+    const kept = JSON.stringify({ name: '"><img src=x onerror=alert(1)>', avatar: 'javascript:alert(1)', role: '<script>' });
+    const drawn = await draw({ cookie: SIGNED, fails: true, kept });
+    for (const html of [drawn.first.account, drawn.accountPanel.innerHTML]) {
+      assert.match(html, /&quot;&gt;&lt;img src=x/);
+      assert.doesNotMatch(html, /<img|<script|javascript:/);
+    }
+  });
+
+  it('is neither read nor forgotten when embedded', async () => {
+    settings.embed = true;
+    try {
+      const drawn = await draw({ user: OWNER, kept });
+      assert.equal(drawn.asked.length, 0);
+      assert.equal(drawn.saved.account, kept);
+      assert.equal(drawn.account.innerHTML, '');
+    } finally {
+      settings.embed = false;
+    }
   });
 });
 

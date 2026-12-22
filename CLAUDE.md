@@ -42,6 +42,9 @@ the process).
   sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
   summary from a private one. It asks home's `/api/session` once per page, only with the
   `moilolon-session` cookie (`src/lib/session.ts`); the private entries use the same answer.
+  The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn from it
+  until home answers. It is forgotten without the cookie, on *Sign out* and when home says there
+  is nobody; when home does not answer, it stays.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Three test files check the built site (the script of the

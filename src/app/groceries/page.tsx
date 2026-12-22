@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Groceries · Dashboards' };
 export default function Groceries() {
   return (
     <>
-      <aside id="menu" />
+      <aside id="menu" className="menu" />
 
       <main className="page">
         <div className="toolbar">

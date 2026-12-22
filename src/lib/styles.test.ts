@@ -27,6 +27,19 @@ describe('the top bar', () => {
   });
 });
 
+describe('the menu before its script draws it', () => {
+  it('has its place in the HTML of every page', () => {
+    for (const file of ['page.tsx', 'groceries/page.tsx', 'messages/page.tsx']) {
+      assert.match(readFileSync(`src/app/${file}`, 'utf8'), /<aside id="menu" className="menu" \/>/, file);
+    }
+  });
+
+  it('keeps the height of the bar, of one row and of the two of a phone', () => {
+    assert.match(css, /^:root\[data-menu="top"\] \.menu:empty \{ min-height: 50px; \}/m);
+    assert.match(css, /@media \(max-width: 430px\) \{\n[^@]*\.menu:empty \{ min-height: 87px; \}/);
+  });
+});
+
 describe('the bar on a phone', () => {
   it('moves the bottom of the menu in the document at the width the stylesheet moves it on screen', () => {
     const width = readFileSync('src/lib/menu.ts', 'utf8').match(/const PHONE = '\(max-width: (\d+)px\)';/)![1];

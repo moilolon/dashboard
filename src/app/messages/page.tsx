@@ -63,7 +63,7 @@ export default async function Messages() {
 
   return (
     <>
-      <aside id="menu" />
+      <aside id="menu" className="menu" />
 
       <main className="page">
         {/* For screen readers: on screen the page starts with its toolbar */}

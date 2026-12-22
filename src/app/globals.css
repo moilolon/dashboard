@@ -342,6 +342,13 @@ dialog .offers { margin: 10px 0; }
   .menu button.item { width: auto; }
 }
 
+/* The script of the page draws the menu: until then a bar keeps its height, so that the page does
+   not move down when it arrives. The column at the side is as tall as the window already. */
+:root[data-menu="top"] .menu:empty { min-height: 50px; }
+@media (max-width: 800px) {
+  .menu:empty { min-height: 50px; }
+}
+
 /* Embedded (?embed=1, inside Home Assistant for instance): no menu, and a link back
    to the summary on the other pages. */
 :root[data-embed="true"] body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
@@ -385,6 +392,8 @@ p.card.failure { display: flex; align-items: center; gap: 8px; }
   :root[data-menu] .menu::after { content: ""; order: -1; width: 100%; }
   :root[data-menu] .menu .bottom button.item { min-width: 0; }
   :root[data-menu] .menu .bottom #settings-button { flex: none; }
+  /* The two rows, before the menu is drawn */
+  :root[data-menu] .menu:empty { min-height: 87px; }
 }
 
 /* The narrowest: less air */
