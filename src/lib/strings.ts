@@ -12,6 +12,8 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
   en: {
     'menu.general': 'General',
     'menu.shopping': 'Shopping',
+    'menu.private': 'Private',
+    'menu.messages': 'Messages',
     'menu.summary': 'Summary',
     'menu.groceries': 'Groceries',
     'menu.settings': 'Settings',
@@ -108,11 +110,23 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'groceries.sortName': 'By name',
     'groceries.openAt': 'Open at {store}',
     'groceries.byRef': 'compared by reference price',
+
+    'messages.pageTitle': 'Messages · Dashboards',
+    'messages.title': 'Contact messages',
+    'messages.empty': 'No messages yet.',
+    'messages.loadError': 'The messages could not be loaded.',
+    'messages.status.pending': 'Email pending',
+    'messages.status.sent': 'Email sent',
+    'messages.status.failed': 'Email failed',
+    'messages.truncated': 'Showing the latest {shown} of {total} messages.',
+    'messages.latest': 'Showing the latest {shown} messages.',
   },
 
   es: {
     'menu.general': 'General',
     'menu.shopping': 'Compra',
+    'menu.private': 'Privado',
+    'menu.messages': 'Mensajes',
     'menu.summary': 'Resumen',
     'menu.groceries': 'Supermercado',
     'menu.settings': 'Ajustes',
@@ -209,5 +223,15 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'groceries.sortName': 'Por nombre',
     'groceries.openAt': 'Abrir en {store}',
     'groceries.byRef': 'comparado por precio de referencia',
+
+    'messages.pageTitle': 'Mensajes · Dashboards',
+    'messages.title': 'Mensajes de contacto',
+    'messages.empty': 'Todavía no hay mensajes.',
+    'messages.loadError': 'No se han podido cargar los mensajes.',
+    'messages.status.pending': 'Aviso pendiente',
+    'messages.status.sent': 'Aviso enviado',
+    'messages.status.failed': 'Aviso fallido',
+    'messages.truncated': 'Se muestran los {shown} mensajes más recientes de {total}.',
+    'messages.latest': 'Se muestran los {shown} mensajes más recientes.',
   },
 };

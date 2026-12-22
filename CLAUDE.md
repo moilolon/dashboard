@@ -1,7 +1,8 @@
 # Dashboards — Project Memory
 
-Site of dashboards that draw data from home: Next.js 16 (App Router, TypeScript), its pages made
-in the build and served by Vercel from `main`.
+Site of dashboards that draw data from home: Next.js 16 (App Router, TypeScript), served by
+Vercel from `main`. Its public pages are made in the build; `/messages`, only for the owner, is
+served per request.
 
 `README.md` is the cover for visitors, laid out like every moilolon repo: *What this is*, *How
 it works*, *Getting started* and the shared footer, with no folder tree, long code or roadmap.
@@ -24,11 +25,23 @@ the process).
   stays where n8n writes it, at the root of the repo (`groceries/prices.json`), and
   `src/app/groceries/prices.json/route.ts` serves it in the build on `/groceries/prices.json`,
   where the page reads it.
+- **`/messages`** is the one private page: the contact messages of portfolio's form, read from
+  Supabase on the server (`src/lib/messages-data.ts`) with the visitor's own session, under the
+  row-level policy that lets only the owner read them (migrations and login live in home).
+  `requireRole('owner')` of `@moilolon/auth` is the gate; the menu entry only follows what
+  home's `/api/session` says (`src/lib/session.ts`). `src/proxy.ts` renews the session and
+  covers only `/messages`: every other address must keep coming from the build.
+  - Variables, set in Vercel: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, and in Production
+    only `AUTH_COOKIE_DOMAIN`. The integration also leaves a secret key, a JWT secret and
+    `POSTGRES_*` there: nothing here reads them.
+  - `src/lib/messages.test.ts` runs the built page against a Supabase made in the test.
+- The account button is `<moilolon-account>`, beside the settings in the menu; `nav.js` of home
+  draws it.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
-  Stylistic, the same as portfolio's. Two test files check the built site (the script of the
-  `<head>` and the old addresses, which starts `next start`): they are skipped without a build, so
-  run `npm run build` first, as the `checks` job does.
+  Stylistic, the same as portfolio's. Three test files check the built site (the script of the
+  `<head>`, and the old addresses and `/messages`, which start `next start`): they are skipped
+  without a build, so run `npm run build` first, as the `checks` job does.
 - **`/index.html` and `/groceries/index.html` are kept:** while the site was a folder of HTML files
   they answered with the page, and something outside links to them. `next.config.ts` rewrites them
   to `/` and `/groceries/` (a rewrite, not a redirect, so the query string goes along and Vercel
@@ -76,6 +89,9 @@ holds until the next point.
   take a little longer to show.
 - **Public repo:** only what the stores already show (name, code, photo, prices) plus the
   catalogue name, unit and category. Anything else stays in the private repo.
+- **Private data never comes into the repo or the build:** the contact messages (name, email,
+  subject and text of whoever wrote) live only in Supabase and are read per request, for the
+  owner. No real message in a test, a capture or an example, and no key in a file.
 
 ## Checks
 

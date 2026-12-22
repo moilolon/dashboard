@@ -101,7 +101,11 @@ moilolon-nav { --moilolon-nav-surface: var(--surface); --moilolon-nav-text: var(
 .menu a.item:hover { background: var(--active); }
 .menu a.item.current { background: var(--active); color: var(--text); font-weight: 600; }
 .menu svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.menu .bottom { margin-top: auto; border-top: 1px solid var(--border); padding-top: 8px; }
+.menu .bottom { margin-top: auto; border-top: 1px solid var(--border); padding-top: 8px; display: flex; align-items: center; gap: 6px; }
+
+/* The account button (also nav.js's) wears the colours of the page, as the switcher does. */
+moilolon-account { flex: none; width: 36px; height: 36px; color: var(--text-2); --moilolon-account-border: var(--border); --moilolon-account-border-hover: var(--text-3); --moilolon-account-background: var(--surface); --moilolon-nav-surface: var(--surface); --moilolon-nav-text: var(--text); --moilolon-nav-border: var(--border); }
+moilolon-account:hover { color: var(--text); }
 
 /* Content */
 
@@ -310,10 +314,8 @@ dialog .offers { margin: 10px 0; }
   .settings { left: auto; right: 0; bottom: auto; top: calc(100% + 8px); }
 }
 
-:root[data-menu="top"] .menu .bottom { display: flex; gap: 2px; }
 :root[data-menu="top"] .menu button.item { width: auto; }
 @media (max-width: 800px) {
-  .menu .bottom { display: flex; gap: 2px; }
   .menu button.item { width: auto; }
 }
 
@@ -324,3 +326,24 @@ dialog .offers { margin: 10px 0; }
 .back svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); margin-bottom: 10px; }
 .back:hover { color: var(--text); }
+
+/* Contact messages: plain text as the visitor wrote it, wrapping wherever it has to. */
+.messages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 860px; }
+.message .head { align-items: flex-start; }
+.message h2 { min-width: 0; overflow-wrap: anywhere; }
+.message .from { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: -4px 0 10px; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
+.message .from span { min-width: 0; }
+.message .from .name { color: var(--text-2); }
+.message .body { margin: 0; border-top: 1px solid var(--grid); padding-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.truncated { margin: -4px 0 10px; color: var(--text-3); font-size: 12px; }
+p.card.empty, p.card.failure { margin: 0; padding: 14px; max-width: 860px; }
+p.card.failure { display: flex; align-items: center; gap: 8px; }
+
+/* Narrow phones: less air in the bar, so that the owner's fits in two rows. data-menu is
+   always set: the selectors need it to come after the rules of the menu at the top. */
+@media (max-width: 374px) {
+  :root[data-menu] .menu { padding-left: 6px; padding-right: 6px; column-gap: 0; }
+  :root[data-menu] .menu .brand { padding-left: 4px; padding-right: 4px; }
+  :root[data-menu] .menu a.item, :root[data-menu] .menu button.item { gap: 4px; padding-left: 4px; padding-right: 4px; }
+  :root[data-menu] .menu .bottom { gap: 2px; }
+}

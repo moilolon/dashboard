@@ -2,6 +2,7 @@
 // entry it is (current); the menu is drawn in the browser, from the language of the settings.
 
 import { page, t } from './format.ts';
+import { isOwner } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
 const ICONS: Record<string, string> = {
@@ -10,6 +11,7 @@ const ICONS: Record<string, string> = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   brand: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
 };
 const icon = (name: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -18,6 +20,9 @@ const MENU = [
   { group: 'menu.general', entries: [{ id: 'summary', title: 'menu.summary', path: '', icon: 'home' }] },
   { group: 'menu.shopping', entries: [{ id: 'groceries', title: 'menu.groceries', path: 'groceries/', icon: 'basket' }] },
 ];
+
+// Only for the owner: it is added once home says so. On the page itself the server has already.
+const PRIVATE = { group: 'menu.private', entries: [{ id: 'messages', title: 'menu.messages', path: 'messages/', icon: 'mail' }] };
 
 export function renderMenu(root: string, current: string) {
   const menu = document.getElementById('menu');
@@ -41,12 +46,22 @@ export function renderMenu(root: string, current: string) {
   nav.src = 'https://moilolon.com/nav.js';
   document.head.appendChild(nav);
 
+  const section = (g: typeof PRIVATE) => `<div class="group">${t(g.group)}</div>` + g.entries.map((e) => `<a class="item${e.id === current ? ' current' : ''}" href="${root}${e.path || './'}">${icon(e.icon)}${t(e.title)}</a>`).join('');
+
   menu.innerHTML = `<div class="brand">${icon('brand')}<moilolon-nav current="dashboard"><a href="${root || './'}">Dashboards</a></moilolon-nav></div>`
-    + MENU.map((g) => `<div class="group">${t(g.group)}</div>` + g.entries.map((e) => `<a class="item${e.id === current ? ' current' : ''}" href="${root}${e.path || './'}">${icon(e.icon)}${t(e.title)}</a>`).join('')).join('')
+    + MENU.map(section).join('')
     + `<div class="bottom">
         <button class="item" id="settings-button" aria-expanded="false">${icon('settings')}${t('menu.settings')}</button>
+        <moilolon-account></moilolon-account>
         <div class="settings" id="settings" hidden></div>
       </div>`;
+
+  const owner = current === 'messages' ? Promise.resolve(true) : isOwner(document.cookie);
+  owner.then((yes) => {
+    if (yes) {
+      menu.querySelector('.bottom')!.insertAdjacentHTML('beforebegin', section(PRIVATE));
+    }
+  });
 
   const panel = document.getElementById('settings')!;
   const button = document.getElementById('settings-button')!;
@@ -58,8 +73,7 @@ export function renderMenu(root: string, current: string) {
       return `<button data-key="${key}" data-value="${value}" class="${settings[key as keyof Settings] === value ? 'current' : ''}">${swatch}${text}</button>`;
     }).join('')}</div>`).join('');
   };
-  button.addEventListener('click', (event) => {
-    event.stopPropagation();
+  button.addEventListener('click', () => {
     panel.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));
     if (!panel.hidden) {
@@ -67,7 +81,6 @@ export function renderMenu(root: string, current: string) {
     }
   });
   panel.addEventListener('click', (event) => {
-    event.stopPropagation();
     const b = (event.target as Element).closest<HTMLElement>('button[data-key]');
     if (!b) {
       return;
@@ -75,7 +88,12 @@ export function renderMenu(root: string, current: string) {
     saveSetting(b.dataset.key as keyof Settings, b.dataset.value!);
     renderSettings();
   });
-  document.addEventListener('click', () => {
+  document.addEventListener('click', (event) => {
+    // The path was set at the click, before the panel drew its buttons again
+    const path = event.composedPath();
+    if (path.includes(panel) || path.includes(button)) {
+      return;
+    }
     panel.hidden = true;
     button.setAttribute('aria-expanded', 'false');
   });
