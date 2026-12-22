@@ -2,7 +2,7 @@
 // entry it is (current); the menu is drawn in the browser, from the language of the settings.
 
 import { esc, page, t } from './format.ts';
-import { readSession, type User } from './session.ts';
+import { hasSession, readSession, rememberedUser, rememberUser, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
 const ICONS: Record<string, string> = {
@@ -82,7 +82,7 @@ function followWidth(menu: HTMLElement) {
 
 // A button of the bottom of the menu and the panel it opens: a click outside closes it, and so
 // only one is open at a time. Escape closes it too and goes back to the button.
-function popup(button: HTMLElement, panel: HTMLElement, opening: () => void) {
+function popup(button: HTMLElement, panel: HTMLElement, opening: () => void, signal?: AbortSignal) {
   const open = (show: boolean) => {
     panel.hidden = !show;
     button.setAttribute('aria-expanded', String(show));
@@ -90,45 +90,53 @@ function popup(button: HTMLElement, panel: HTMLElement, opening: () => void) {
       opening();
     }
   };
-  button.addEventListener('click', () => open(panel.hidden));
+  button.addEventListener('click', () => open(panel.hidden), { signal });
   document.addEventListener('click', (event) => {
     // The path was set at the click, before the panel drew its buttons again
     const path = event.composedPath();
     if (!path.includes(panel) && !path.includes(button)) {
       open(false);
     }
-  });
+  }, { signal });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !panel.hidden) {
       open(false);
       button.focus();
     }
-  });
+  }, { signal });
+  return open;
 }
 
-// The account entry: a link to the sign-in, or who is signed in and the way out
-function renderAccount(user: User | null, current: string, root: string) {
+// The account entry: a link to the sign-in, or who is signed in and the way out. `drawn` ends
+// the listeners of the panel when the entry is drawn again.
+function renderAccount(user: User | null, current: string, root: string, drawn: AbortSignal) {
   const slot = document.getElementById('account')!;
+  const panel = document.getElementById('account-panel')!;
+  // Whoever had the keyboard on the entry, or in its panel, keeps it on what replaces it
+  const active = document.activeElement;
+  const inPanel = !!active && panel.contains(active);
+  const focused = inPanel || (!!active && active === document.getElementById('account-entry'));
+  // An open panel stays open while there is somebody to show in it
+  const wasOpen = !panel.hidden;
+  panel.hidden = true;
   if (!user) {
+    panel.innerHTML = '';
     slot.innerHTML = `<a class="item" id="account-entry" href="${esc(loginUrl())}">${icon('user')}${t('account.in')}</a>`;
     const link = document.getElementById('account-entry') as HTMLAnchorElement;
     // The address of the page may have changed since the link was drawn
     ['pointerdown', 'focus', 'click'].forEach((type) => link.addEventListener(type, () => {
       link.href = loginUrl();
     }));
+    if (focused) {
+      link.focus();
+    }
     return;
   }
 
   // The name comes from GitHub
   const label = esc(t('account.of', { name: user.name }));
-  // Whoever had the keyboard on the sign-in keeps it on what replaces it
-  const focused = document.activeElement === document.getElementById('account-entry');
   slot.innerHTML = `<button class="item" id="account-entry" aria-expanded="false" aria-label="${label}" title="${label}">${avatar(user.avatar)}<span class="who">${esc(user.name)}</span></button>`;
   const button = document.getElementById('account-entry')!;
-  if (focused) {
-    button.focus();
-  }
-  const panel = document.getElementById('account-panel')!;
   // Home gives a name, a picture and a role: only the owner's role says something to them
   const role = user.role === 'owner' ? `<div class="role">${t('account.owner')}</div>` : '';
   panel.innerHTML = `<div class="profile"><span class="picture">${avatar(user.avatar)}</span><div class="about"><div class="name" title="${esc(user.name)}">${esc(user.name)}</div>${role}</div></div>`
@@ -139,10 +147,18 @@ function renderAccount(user: User | null, current: string, root: string) {
       image.outerHTML = icon('user');
     });
   }
-  popup(button, panel, () => {
+  const open = popup(button, panel, () => {
     (document.getElementById('account-next') as HTMLInputElement).value = logoutNext(current, root, location.href);
-  });
+  }, drawn);
+  if (wasOpen) {
+    open(true);
+  }
+  if (focused) {
+    (inPanel && wasOpen ? panel.querySelector('button')! : button).focus();
+  }
 }
+
+const sameUser = (a: User | null, b: User | null) => a?.name === b?.name && a?.avatar === b?.avatar && a?.role === b?.role;
 
 export function renderMenu(root: string, current: string) {
   const menu = document.getElementById('menu');
@@ -168,10 +184,18 @@ export function renderMenu(root: string, current: string) {
 
   const sections = (owner: boolean) => visibleMenu(owner).map((g) => `<div class="group">${t(g.group)}</div>` + g.entries.map((e) => `<a class="item${e.id === current ? ' current' : ''}" href="${root}${e.path || './'}">${icon(e.icon)}${t(e.title)}</a>`).join('')).join('');
 
+  // What home said last time draws the menu at once; its answer corrects it
+  const signed = hasSession(document.cookie);
+  if (!signed) {
+    rememberUser(null);
+  }
+  let user = signed ? rememberedUser() : null;
+
   // On a private page the server has already let only the owner in
   const onPrivate = isPrivate(current);
+  const isOwner = () => onPrivate || user?.role === 'owner';
   menu.innerHTML = `<div class="brand">${icon('brand')}<moilolon-nav current="dashboard"><a href="${root || './'}">Dashboards</a></moilolon-nav></div>`
-    + `<div class="entries" id="entries">${sections(onPrivate)}</div>`
+    + `<div class="entries" id="entries">${sections(isOwner())}</div>`
     + `<div class="bottom" id="bottom">
         <button class="item" id="settings-button" aria-expanded="false">${icon('settings')}${t('menu.settings')}</button>
         <span class="account-slot" id="account"></span>
@@ -180,20 +204,38 @@ export function renderMenu(root: string, current: string) {
       </div>`;
   followWidth(menu);
 
-  // Until home answers, and when there is no session, the entry is the sign-in
-  renderAccount(null, current, root);
-  readSession(document.cookie).then((user) => {
-    if (!user) {
+  let account = new AbortController();
+  renderAccount(user, current, root, account.signal);
+
+  // Signing out forgets before the form posts, and an answer still on its way is left aside
+  let leaving = false;
+  document.getElementById('account-panel')!.addEventListener('submit', () => {
+    leaving = true;
+    rememberUser(null);
+  });
+
+  readSession(document.cookie).then((answer) => {
+    // Without an answer the menu stays as it was drawn
+    if (answer === undefined || leaving) {
       return;
     }
-    renderAccount(user, current, root);
-    if (user.role === 'owner' && !onPrivate) {
+    rememberUser(answer);
+    if (sameUser(answer, user)) {
+      return;
+    }
+    const wasOwner = isOwner();
+    user = answer;
+    account.abort();
+    account = new AbortController();
+    renderAccount(user, current, root, account.signal);
+    if (isOwner() !== wasOwner) {
       const entries = document.getElementById('entries')!;
       // Drawn again, its links are new ones: the keyboard goes back to the one it was on
       const focused = entries.contains(document.activeElement) ? document.activeElement!.getAttribute('href') : null;
-      entries.innerHTML = sections(true);
+      entries.innerHTML = sections(isOwner());
       if (focused !== null) {
-        entries.querySelector<HTMLElement>(`a[href="${focused}"]`)?.focus();
+        // The one it was on may be gone with the role: then, the entry of this page
+        (entries.querySelector<HTMLElement>(`a[href="${focused}"]`) ?? entries.querySelector<HTMLElement>('a.current'))?.focus();
       }
     }
   });

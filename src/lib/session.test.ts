@@ -27,13 +27,17 @@ describe('the session', () => {
     assert.deepEqual(asked, [{ url: 'https://moilolon.com/api/session', credentials: 'include' }]);
   });
 
-  it('is nobody when home says so or fails', async () => {
-    for (const { ask } of [home(null), home(OWNER, 500)]) {
+  it('is nobody when home says so, or answers with something else than a user', async () => {
+    for (const { ask } of [home(null), home({ name: 1 }), home(OWNER, 401)]) {
       assert.equal(await readSession('moilolon-session=1', ask), null);
     }
+  });
+
+  it('is not known when home fails', async () => {
+    assert.equal(await readSession('moilolon-session=1', home(OWNER, 500).ask), undefined);
     const down = (async () => {
       throw new TypeError('fetch failed');
     }) as typeof fetch;
-    assert.equal(await readSession('moilolon-session=1', down), null);
+    assert.equal(await readSession('moilolon-session=1', down), undefined);
   });
 });

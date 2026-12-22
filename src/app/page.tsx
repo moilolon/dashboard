@@ -4,7 +4,7 @@ import Boot from '@/components/Boot';
 export default function Summary() {
   return (
     <>
-      <aside id="menu" />
+      <aside id="menu" className="menu" />
 
       <main className="page">
         <div className="title" id="headline"><span className="dot" /><span data-i18n="summary.title">Summary</span></div>

@@ -7,19 +7,63 @@ export interface User {
   role: string | null;
 }
 
+// Where the last answer of home is kept. In localStorage, so that a new tab and the next visit
+// have it too. It is only read with the session cookie, and forgotten when a page is next opened
+// without it: a session that ended elsewhere leaves it until then.
+const KEY = 'account';
+
+export const hasSession = (cookie: string) => /(?:^|; )moilolon-session=/.test(cookie);
+
+// What home answers and what was kept are both read through this: only what the menu shows, or
+// nobody when it does not have that shape.
+function toUser(value: unknown): User | null {
+  const { name, avatar, role } = (value ?? {}) as Record<string, unknown>;
+  const optional = (part: unknown) => part === null || typeof part === 'string';
+  return typeof name === 'string' && optional(avatar) && optional(role)
+    ? { name, avatar: avatar as string | null, role: role as string | null }
+    : null;
+}
+
+/** The visitor home last spoke of, to draw the menu before it answers. */
+export function rememberedUser(): User | null {
+  try {
+    return toUser(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+  } catch {
+    // No storage, or not what was kept
+    return null;
+  }
+}
+
+/** Keeps who the visitor is, or forgets it with null. */
+export function rememberUser(user: User | null) {
+  try {
+    if (user) {
+      localStorage.setItem(KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(KEY);
+    }
+  } catch {
+    // No storage: the menu waits for home on every page
+  }
+}
+
 /**
- * The visitor's session, or null. Home is only asked when its moilolon-session cookie says there
- * may be one, as nav.js does: a visitor without one causes no request. The menu asks once per
- * page, and its private entries and its account entry share the answer.
+ * The visitor's session: who they are, null when there is nobody, or undefined when home could
+ * not say. Home is only asked when its moilolon-session cookie says there may be one, as nav.js
+ * does: a visitor without one causes no request. The menu asks once per page, and its private
+ * entries and its account entry share the answer.
  */
-export async function readSession(cookie: string, ask: typeof fetch = fetch): Promise<User | null> {
-  if (!/(?:^|; )moilolon-session=/.test(cookie)) {
+export async function readSession(cookie: string, ask: typeof fetch = fetch): Promise<User | null | undefined> {
+  if (!hasSession(cookie)) {
     return null;
   }
   try {
     const response = await ask('https://moilolon.com/api/session', { credentials: 'include' });
-    return response.ok ? (await response.json()).user ?? null : null;
+    if (response.status === 401 || response.status === 403) {
+      return null;
+    }
+    return response.ok ? toUser((await response.json()).user) : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
