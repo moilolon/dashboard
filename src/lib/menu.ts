@@ -13,6 +13,7 @@ const ICONS: Record<string, string> = {
   back: '<path d="M15 5l-7 7 7 7"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  out: '<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>',
 };
 const icon = (name: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -128,11 +129,16 @@ function renderAccount(user: User | null, current: string, root: string) {
     button.focus();
   }
   const panel = document.getElementById('account-panel')!;
-  panel.innerHTML = `<div class="who">${esc(user.name)}</div><form method="post" action="${LOGOUT}"><input type="hidden" name="next" id="account-next"><button type="submit">${t('account.out')}</button></form>`;
-  const image = button.querySelector('img');
-  image?.addEventListener('error', () => {
-    image.outerHTML = icon('user');
-  });
+  // Home gives a name, a picture and a role: only the owner's role says something to them
+  const role = user.role === 'owner' ? `<div class="role">${t('account.owner')}</div>` : '';
+  panel.innerHTML = `<div class="profile"><span class="picture">${avatar(user.avatar)}</span><div class="about"><div class="name" title="${esc(user.name)}">${esc(user.name)}</div>${role}</div></div>`
+    + `<form method="post" action="${LOGOUT}"><input type="hidden" name="next" id="account-next"><button type="submit">${icon('out')}${t('account.out')}</button></form>`;
+  // A picture that does not load gives way to the icon, in the entry and in its panel
+  for (const image of [button.querySelector('img'), panel.querySelector('img')]) {
+    image?.addEventListener('error', () => {
+      image.outerHTML = icon('user');
+    });
+  }
   popup(button, panel, () => {
     (document.getElementById('account-next') as HTMLInputElement).value = logoutNext(current, root, location.href);
   });

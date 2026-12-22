@@ -115,11 +115,26 @@ describe('/messages, as built', { skip }, () => {
       AUTH_COOKIE_DOMAIN: '',
       AUTH_LOGIN_URL: '',
     };
-    server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(PORT)], { env, stdio: 'ignore', windowsHide: true });
+    let failure: string | undefined;
+    server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(PORT)], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    // The end of what it writes, to say why it exited. Reading it also keeps the pipes from filling
+    let output = '';
+    for (const stream of [server.stdout!, server.stderr!]) {
+      stream.on('data', (chunk) => {
+        output = (output + chunk).slice(-4000);
+      });
+    }
+    server.on('error', (error) => {
+      failure = `next start could not be spawned: ${error.message}`;
+    });
+    // 'close' and not 'exit': by then all its output has been read
+    server.on('close', (code, signal) => {
+      failure ??= `next start exited before it answered (code ${code}${signal ? `, signal ${signal}` : ''}):\n${output}`;
+    });
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
-      if (server.exitCode !== null) {
-        throw new Error(`next start exited with code ${server.exitCode}`);
+      if (failure) {
+        throw new Error(failure);
       }
       try {
         if ((await fetch(BASE + '/', { signal: AbortSignal.timeout(1000) })).ok) {
@@ -130,7 +145,7 @@ describe('/messages, as built', { skip }, () => {
       }
       await new Promise((done) => setTimeout(done, 200));
     }
-    throw new Error('next start did not answer within 20 seconds');
+    throw new Error(failure ?? 'next start did not answer within 20 seconds');
   });
 
   after(() => {
@@ -196,6 +211,11 @@ describe('/messages, as built', { skip }, () => {
     const { cache, body } = await page(await owner());
     assert.match(cache!, /no-store/);
     assert.match(body, /<meta name="robots" content="noindex, nofollow"/);
+  });
+
+  it('keeps its heading for screen readers only', async () => {
+    const { body } = await page(await owner());
+    assert.match(body, /<h1 class="sr-only" data-i18n="messages\.title">Contact messages<\/h1>/);
   });
 
   it('has its own empty state', async () => {

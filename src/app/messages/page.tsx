@@ -66,7 +66,8 @@ export default async function Messages() {
       <aside id="menu" />
 
       <main className="page">
-        <div className="title"><span data-i18n="messages.title">Contact messages</span></div>
+        {/* For screen readers: on screen the page starts with its toolbar */}
+        <h1 className="sr-only" data-i18n="messages.title">Contact messages</h1>
         {read === null && (
           <p className="card failure" role="alert">
             <span className="dot bad" />
