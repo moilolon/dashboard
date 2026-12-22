@@ -28,6 +28,8 @@ the process).
 - **`/messages`** is the one private page: the contact messages of portfolio's form, read from
   Supabase on the server (`src/lib/messages-data.ts`) with the visitor's own session, under the
   row-level policy that lets only the owner read them (migrations and login live in home).
+  The server writes each message as a card; the search, the filters and the figures
+  (`messages.ts`, `messages-view.ts`) work in the browser on those cards.
   `requireRole('owner')` of `@moilolon/auth` is the gate; its menu entry (`private: true` in
   `MENU`, group *Portfolio*) only follows what home's `/api/session` says. `src/proxy.ts`
   renews the session and covers only `/messages`: every other address must keep coming from

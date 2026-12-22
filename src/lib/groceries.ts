@@ -16,7 +16,7 @@
 // "article", "image" and "ref" may be missing: the card then shows what there is.
 
 import { barChart, type Group, lineChart, linesChart, sparkline } from './charts.ts';
-import { $, ago, applyTexts, change, day, esc, fmt, iso, keepTitle, minusDays, page, setup, t } from './format.ts';
+import { $, ago, applyTexts, change, day, esc, fmt, keepTitle, minusDays, monday, page, setup, t } from './format.ts';
 import { renderMenu } from './menu.ts';
 import {
   basketSeries,
@@ -122,13 +122,6 @@ function renderBasket(rows: Row[], from: string) {
   const series = basketSeries(rows.map((r) => r.p), from, today());
   lineChart($('basket'), series, { title: t('groceries.basketCost') });
   $('basket-table').innerHTML = `<table><thead><tr><th>${t('groceries.colFrom')}</th><th class="num">${t('groceries.colBasket')}</th><th class="num">${t('groceries.colChange')}</th></tr></thead><tbody>${series.map((s, i) => `<tr><td>${fmt.longDate.format(day(s.date))}</td><td class="num">${fmt.money.format(s.value)}</td><td class="num">${i ? change(series[i - 1].value, s.value) : ''}</td></tr>`).reverse().join('')}</tbody></table>`;
-}
-
-// The Monday of the week of a date.
-function monday(date: string) {
-  const d = day(date);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return iso(d);
 }
 
 function renderWeeks(rows: Row[], from: string) {

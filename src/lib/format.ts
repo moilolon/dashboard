@@ -76,6 +76,11 @@ export const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth
 export const esc = (text: unknown) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[c]!);
 export const $ = (id: string) => document.getElementById(id)!;
 
+// The Monday of the week of a date
+export function monday(date: string) {
+  return minusDays(date, (day(date).getDay() + 6) % 7);
+}
+
 export function minusDays(date: string, days: number) {
   const d = day(date);
   d.setDate(d.getDate() - days);

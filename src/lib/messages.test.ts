@@ -154,9 +154,33 @@ describe('/messages, as built', { skip }, () => {
     assert.ok(body.includes('&lt;img src=x onerror=alert(1)&gt; see https://example.com/x'));
     assert.ok(body.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
     assert.ok(body.includes('&quot;&gt;&lt;b&gt;Ana&lt;/b&gt;'));
-    for (const raw of [HTML, '<script>alert(1)', '"><b>Ana', 'href="https://example.com', 'mailto:']) {
+    for (const raw of [HTML, '<script>alert(1)', '"><b>Ana', 'href="https://example.com']) {
       assert.ok(!body.includes(raw), raw);
     }
+  });
+
+  it('links each address of the email to an answer, and nothing else', async () => {
+    const link = (address: string) => `href="mailto:${address}?subject=Re%3A%20%3Cscript%3Ealert(1)%3C%2Fscript%3E"`;
+    assert.ok((await page(await owner())).body.includes(link('ana@example.com')));
+    rows = [{ ...ROW, email: 'ana@example.com,eve@example.com; javascript:alert(1)' }];
+    const { body } = await page(await owner());
+    assert.ok(body.includes(link('ana@example.com')));
+    assert.ok(body.includes(link('eve@example.com')));
+    assert.equal(body.match(/href="mailto:/g)!.length, 2);
+    assert.ok(!body.includes('href="javascript:'));
+    // Separated as they were written
+    assert.match(body, /<\/a>,(<!-- -->)?<a [^>]*>eve@example\.com<\/a>;/);
+    assert.ok(body.includes('javascript:alert(1)'));
+  });
+
+  it('gives the figures what the server knows: the total, and whether some are left out', async () => {
+    total = 9;
+    assert.match((await page(await owner())).body, /id="stats" data-total="9" data-more="true"/);
+    total = '*';
+    assert.match((await page(await owner())).body, /id="stats"><\/section>/);
+    rows = [];
+    total = 0;
+    assert.match((await page(await owner())).body, /id="stats" data-total="0"><\/section>/);
   });
 
   it('reads newest first with the publishable key and the visitor\'s own token', async () => {
