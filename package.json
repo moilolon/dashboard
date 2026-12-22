@@ -11,7 +11,7 @@
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@moilolon/auth": "0.1.4",
+    "@moilolon/auth": "0.1.6",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.1",
     "@vercel/analytics": "2.0.1",
