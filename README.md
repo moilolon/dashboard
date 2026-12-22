@@ -66,6 +66,8 @@ n8n writes it from the NAS at home, and each dashboard reads it when it loads.
 </picture>
 </p>
 
+**Messages.** The private panel has no capture: what it shows belongs to whoever wrote.
+
 ---
 
 ## 📦 What it includes
