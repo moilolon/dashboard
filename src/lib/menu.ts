@@ -1,8 +1,8 @@
 // The menu and the settings panel. Each page says where the site root is (root) and which menu
 // entry it is (current); the menu is drawn in the browser, from the language of the settings.
 
-import { page, t } from './format.ts';
-import { isOwner } from './session.ts';
+import { esc, page, t } from './format.ts';
+import { readSession, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
 const ICONS: Record<string, string> = {
@@ -12,17 +12,99 @@ const ICONS: Record<string, string> = {
   brand: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 };
 const icon = (name: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
+// The login lives in home. The paths are joined to the host, as in nav.js, so that the link check
+// does not visit them: /logout only takes a POST.
+const HOME = 'https://moilolon.com';
+const LOGIN = `${HOME}/login`;
+const LOGOUT = `${HOME}/logout`;
+
+interface Entry {
+  id: string;
+  title: string;
+  path: string;
+  icon: string;
+  // Shown only when home says the visitor is the owner
+  private?: boolean;
+}
+
 // A new dashboard is an entry here, its folder and its card on the summary.
-const MENU = [
+const MENU: { group: string; entries: Entry[] }[] = [
   { group: 'menu.general', entries: [{ id: 'summary', title: 'menu.summary', path: '', icon: 'home' }] },
   { group: 'menu.shopping', entries: [{ id: 'groceries', title: 'menu.groceries', path: 'groceries/', icon: 'basket' }] },
+  { group: 'menu.portfolio', entries: [{ id: 'messages', title: 'menu.messages', path: 'messages/', icon: 'mail', private: true }] },
 ];
 
-// Only for the owner: it is added once home says so. On the page itself the server has already.
-const PRIVATE = { group: 'menu.private', entries: [{ id: 'messages', title: 'menu.messages', path: 'messages/', icon: 'mail' }] };
+const isPrivate = (id: string) => MENU.some((g) => g.entries.some((e) => e.id === id && e.private));
+
+/** The groups a visitor sees: a group shows when it has an entry they may see. */
+export function visibleMenu(owner: boolean, menu = MENU) {
+  return menu
+    .map((g) => ({ group: g.group, entries: g.entries.filter((e) => owner || !e.private) }))
+    .filter((g) => g.entries.length);
+}
+
+/** Where signing out goes: this page, or the summary when this one is private. */
+export function logoutNext(current: string, root: string, address: string) {
+  return isPrivate(current) ? new URL(root || './', address).href : address;
+}
+
+const loginUrl = () => `${LOGIN}?next=${encodeURIComponent(location.href)}`;
+
+// The avatar is only ever the source of an image, and only from an https address
+const avatar = (address: string | null) => address && URL.canParse(address) && new URL(address).protocol === 'https:'
+  ? `<img src="${esc(address)}" alt="">`
+  : icon('user');
+
+// A button of the bottom of the menu and the panel it opens: a click outside closes it, and so
+// only one is open at a time.
+function popup(button: HTMLElement, panel: HTMLElement, opening: () => void) {
+  const open = (show: boolean) => {
+    panel.hidden = !show;
+    button.setAttribute('aria-expanded', String(show));
+    if (show) {
+      opening();
+    }
+  };
+  button.addEventListener('click', () => open(panel.hidden));
+  document.addEventListener('click', (event) => {
+    // The path was set at the click, before the panel drew its buttons again
+    const path = event.composedPath();
+    if (!path.includes(panel) && !path.includes(button)) {
+      open(false);
+    }
+  });
+}
+
+// The account entry: a link to the sign-in, or who is signed in and the way out
+function renderAccount(user: User | null, current: string, root: string) {
+  const slot = document.getElementById('account')!;
+  if (!user) {
+    slot.innerHTML = `<a class="item" id="account-entry" href="${esc(loginUrl())}">${icon('user')}${t('account.in')}</a>`;
+    const link = document.getElementById('account-entry') as HTMLAnchorElement;
+    // The address of the page may have changed since the link was drawn
+    ['pointerdown', 'focus', 'click'].forEach((type) => link.addEventListener(type, () => {
+      link.href = loginUrl();
+    }));
+    return;
+  }
+
+  // The name comes from GitHub
+  slot.innerHTML = `<button class="item" id="account-entry" aria-expanded="false">${avatar(user.avatar)}<span class="who">${esc(user.name)}</span></button>`;
+  const button = document.getElementById('account-entry')!;
+  const panel = document.getElementById('account-panel')!;
+  panel.innerHTML = `<div class="who">${esc(user.name)}</div><form method="post" action="${LOGOUT}"><input type="hidden" name="next" id="account-next"><button type="submit">${t('account.out')}</button></form>`;
+  const image = button.querySelector('img');
+  image?.addEventListener('error', () => {
+    image.outerHTML = icon('user');
+  });
+  popup(button, panel, () => {
+    (document.getElementById('account-next') as HTMLInputElement).value = logoutNext(current, root, location.href);
+  });
+}
 
 export function renderMenu(root: string, current: string) {
   const menu = document.getElementById('menu');
@@ -46,20 +128,28 @@ export function renderMenu(root: string, current: string) {
   nav.src = 'https://moilolon.com/nav.js';
   document.head.appendChild(nav);
 
-  const section = (g: typeof PRIVATE) => `<div class="group">${t(g.group)}</div>` + g.entries.map((e) => `<a class="item${e.id === current ? ' current' : ''}" href="${root}${e.path || './'}">${icon(e.icon)}${t(e.title)}</a>`).join('');
+  const sections = (owner: boolean) => visibleMenu(owner).map((g) => `<div class="group">${t(g.group)}</div>` + g.entries.map((e) => `<a class="item${e.id === current ? ' current' : ''}" href="${root}${e.path || './'}">${icon(e.icon)}${t(e.title)}</a>`).join('')).join('');
 
+  // On a private page the server has already let only the owner in
+  const onPrivate = isPrivate(current);
   menu.innerHTML = `<div class="brand">${icon('brand')}<moilolon-nav current="dashboard"><a href="${root || './'}">Dashboards</a></moilolon-nav></div>`
-    + MENU.map(section).join('')
+    + `<div class="entries" id="entries">${sections(onPrivate)}</div>`
     + `<div class="bottom">
         <button class="item" id="settings-button" aria-expanded="false">${icon('settings')}${t('menu.settings')}</button>
-        <moilolon-account></moilolon-account>
+        <span class="account-slot" id="account"></span>
         <div class="settings" id="settings" hidden></div>
+        <div class="settings account" id="account-panel" hidden></div>
       </div>`;
 
-  const owner = current === 'messages' ? Promise.resolve(true) : isOwner(document.cookie);
-  owner.then((yes) => {
-    if (yes) {
-      menu.querySelector('.bottom')!.insertAdjacentHTML('beforebegin', section(PRIVATE));
+  // Until home answers, and when there is no session, the entry is the sign-in
+  renderAccount(null, current, root);
+  readSession(document.cookie).then((user) => {
+    if (!user) {
+      return;
+    }
+    renderAccount(user, current, root);
+    if (user.role === 'owner' && !onPrivate) {
+      document.getElementById('entries')!.innerHTML = sections(true);
     }
   });
 
@@ -73,13 +163,7 @@ export function renderMenu(root: string, current: string) {
       return `<button data-key="${key}" data-value="${value}" class="${settings[key as keyof Settings] === value ? 'current' : ''}">${swatch}${text}</button>`;
     }).join('')}</div>`).join('');
   };
-  button.addEventListener('click', () => {
-    panel.hidden = !panel.hidden;
-    button.setAttribute('aria-expanded', String(!panel.hidden));
-    if (!panel.hidden) {
-      renderSettings();
-    }
-  });
+  popup(button, panel, renderSettings);
   panel.addEventListener('click', (event) => {
     const b = (event.target as Element).closest<HTMLElement>('button[data-key]');
     if (!b) {
@@ -87,14 +171,5 @@ export function renderMenu(root: string, current: string) {
     }
     saveSetting(b.dataset.key as keyof Settings, b.dataset.value!);
     renderSettings();
-  });
-  document.addEventListener('click', (event) => {
-    // The path was set at the click, before the panel drew its buttons again
-    const path = event.composedPath();
-    if (path.includes(panel) || path.includes(button)) {
-      return;
-    }
-    panel.hidden = true;
-    button.setAttribute('aria-expanded', 'false');
   });
 }

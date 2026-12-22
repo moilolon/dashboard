@@ -23,12 +23,20 @@ describe('the old addresses', { skip: existsSync('.next/BUILD_ID') ? false : 'no
       throw new Error(`port ${PORT} is already taken: something else answers (or listens without answering) on ${BASE}/, and the test did not start its own server`);
     }
     let failure: string | undefined;
-    server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(PORT)], { stdio: 'ignore', windowsHide: true });
+    server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(PORT)], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    // The end of what it writes, to say why it exited. Reading it also keeps the pipes from filling
+    let output = '';
+    for (const stream of [server.stdout!, server.stderr!]) {
+      stream.on('data', (chunk) => {
+        output = (output + chunk).slice(-4000);
+      });
+    }
     server.on('error', (error) => {
       failure = `next start could not be spawned: ${error.message}`;
     });
-    server.on('exit', (code, signal) => {
-      failure = `next start exited before it answered (code ${code}${signal ? `, signal ${signal}` : ''})`;
+    // 'close' and not 'exit': by then all its output has been read
+    server.on('close', (code, signal) => {
+      failure ??= `next start exited before it answered (code ${code}${signal ? `, signal ${signal}` : ''}):\n${output}`;
     });
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
