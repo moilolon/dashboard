@@ -19,4 +19,10 @@ describe('the top bar', () => {
   it('leaves the embedded page, which has no menu, on a row of the whole window', () => {
     assert.match(css, /^:root\[data-embed="true"\] body \{[^}]*grid-template-rows: none;/m);
   });
+
+  it('puts the embed rule after the menu one, which it beats only by coming later', () => {
+    const top = css.indexOf('\n:root[data-menu="top"] body {');
+    const embed = css.indexOf('\n:root[data-embed="true"] body {');
+    assert.ok(top !== -1 && embed > top);
+  });
 });
