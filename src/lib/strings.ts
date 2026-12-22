@@ -21,6 +21,7 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'account.in': 'Sign in',
     'account.out': 'Sign out',
     'account.of': 'Account of {name}',
+    'account.owner': 'Owner',
 
     'settings.lang': 'Language',
     'settings.theme': 'Theme',
@@ -170,6 +171,7 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'account.in': 'Entrar',
     'account.out': 'Salir',
     'account.of': 'Cuenta de {name}',
+    'account.owner': 'Propietario',
 
     'settings.lang': 'Idioma',
     'settings.theme': 'Tema',

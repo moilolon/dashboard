@@ -239,8 +239,17 @@ describe('the account entry', () => {
     const drawn = await draw({ cookie: SIGNED, user: OWNER });
     assert.deepEqual(drawn.asked, ['https://moilolon.com/api/session']);
     assert.match(drawn.account.innerHTML, /<img src="https:\/\/example\.com\/a\.png" alt=""><span class="who">Ana &lt;b&gt;<\/span>/);
-    assert.match(drawn.accountPanel.innerHTML, /action="https:\/\/moilolon\.com\/logout".*>Sign out<\/button>/);
+    assert.match(drawn.accountPanel.innerHTML, /action="https:\/\/moilolon\.com\/logout".*Sign out<\/button>/);
     assert.match(shown(drawn), /Portfolio<\/div><a class="item" href="messages\/">/);
+  });
+
+  it('heads its panel with the picture, the name and, for the owner only, the role', async () => {
+    const owner = (await draw({ cookie: SIGNED, user: OWNER })).accountPanel.innerHTML;
+    assert.match(owner, /<span class="picture"><img src="https:\/\/example\.com\/a\.png" alt=""><\/span>/);
+    assert.match(owner, /<div class="name" title="Ana &lt;b&gt;">Ana &lt;b&gt;<\/div><div class="role">Owner<\/div>/);
+    const viewer = (await draw({ cookie: SIGNED, user: { ...OWNER, avatar: null, role: 'viewer' } })).accountPanel.innerHTML;
+    assert.match(viewer, /<span class="picture"><svg/);
+    assert.doesNotMatch(viewer, /class="role"/);
   });
 
   it('shows the user icon for an avatar that is not https', async () => {
