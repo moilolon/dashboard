@@ -102,7 +102,7 @@ export function htmlParts() {
   };
 
   const entries = (groups: Group[], current: string) => groups.map((g) => `<div class="group">${text(g.title)}</div>`
-    + g.entries.map((e) => `<a class="item${e.path === current ? ' current' : ''}" href="${esc(e.path)}">${svg(e.icon)}${text(e.title)}</a>`).join('')).join('');
+    + g.entries.map((e) => `<a class="item${e.path === current ? ' current' : ''}" href="${esc(e.path)}"${e.path === current ? ' aria-current="page"' : ''}>${svg(e.icon)}${text(e.title)}</a>`).join('')).join('');
 
   // Who is signed in. The name comes from GitHub; `label` has its place in {name}
   const account = (user: User, label: string, otherwise: string) => {

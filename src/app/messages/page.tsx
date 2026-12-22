@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 import { requireRole } from '@moilolon/auth';
 import { readMessages, SHOWN, type Message } from '@/lib/messages-data';
 import { replyLinks } from '@/lib/messages-view';
+import { privatePageScript } from '@/lib/navigation';
 import Boot from './boot';
 import './messages.css';
 
@@ -64,6 +65,8 @@ export default async function Messages() {
 
   return (
     <>
+      <script dangerouslySetInnerHTML={{ __html: privatePageScript }} />
+
       <main className="page">
         {/* For screen readers: on screen the page starts with its toolbar */}
         <h1 className="sr-only" data-i18n="messages.title">Contact messages</h1>

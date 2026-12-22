@@ -44,6 +44,41 @@ interface Row {
 
 const START = { days: 90, store: '', category: '', text: '', several: false, cheapest: '', sort: 'gap' as keyof typeof SORTS };
 const state = { ...START };
+
+// The filters go with their entry of the history, so that Back finds them as they were left and the
+// menu opens the page with none. `closed` is the product of ?p=, once the visitor has closed it.
+function keepFilters(change: { closed?: true } = {}) {
+  try {
+    history.replaceState({ ...history.state, groceries: { ...history.state?.groceries, ...state, ...change } }, '');
+  } catch {
+    // Some browsers allow only so many changes in a while
+  }
+}
+
+// Reads them back and puts them on the controls. What the page no longer offers starts again.
+function restoreFilters() {
+  const saved = history.state?.groceries ?? {};
+  const read = (key: keyof typeof START) => (typeof saved[key] === typeof START[key] ? saved[key] : START[key]);
+  Object.assign(state, START, { several: read('several'), text: read('text') });
+  ($('several') as HTMLInputElement).checked = state.several;
+  ($('search') as HTMLInputElement).value = state.text;
+  for (const [id, key] of [['period', 'days'], ['store', 'store']] as const) {
+    const buttons = [...$(id).querySelectorAll('button')];
+    const chosen = buttons.find((b) => b.dataset[key] === String(read(key)));
+    if (chosen) {
+      Object.assign(state, { [key]: read(key) });
+      buttons.forEach((b) => b.classList.toggle('current', b === chosen));
+    }
+  }
+  for (const key of ['category', 'cheapest', 'sort'] as const) {
+    const select = $(key) as HTMLSelectElement;
+    select.value = read(key);
+    if (select.selectedIndex < 0) {
+      select.selectedIndex = 0;
+    }
+    Object.assign(state, { [key]: select.value });
+  }
+}
 let data: Prices = { updated: '', products: {}, list: [], groups: [] };
 
 const today = () => data.updated;
@@ -215,6 +250,7 @@ function openDetail(name: string) {
 }
 
 function render() {
+  keepFilters();
   const from = periodStart();
   const rows = visible().map((p) => summarise(p, from));
   renderStats(rows, from);
@@ -245,8 +281,6 @@ function buttonGroup<T>(id: string, key: 'days' | 'store', attribute: string, co
 }
 
 export async function startGroceries(leaving: AbortSignal) {
-  // Coming back in the same visit, the filters of the page are new ones
-  Object.assign(state, START);
   setup();
   applyTexts();
   keepTitle('groceries.pageTitle', leaving);
@@ -271,6 +305,7 @@ export async function startGroceries(leaving: AbortSignal) {
   const categories = [...new Set(data.groups.map((p) => p.category || ''))].sort((a, b) => a.localeCompare(b, 'es'));
   $('category').insertAdjacentHTML('beforeend', categories.map((c) => `<option value="${esc(c || '-')}">${esc(c || t('groceries.noCategory'))}</option>`).join(''));
 
+  restoreFilters();
   const value = (id: string) => ($(id) as HTMLInputElement).value;
   buttonGroup('period', 'days', 'days', Number);
   buttonGroup('store', 'store', 'store', (v) => v);
@@ -335,11 +370,12 @@ export async function startGroceries(leaving: AbortSignal) {
     wait = setTimeout(renderCharts, 150);
   }, { signal: leaving });
   leaving.addEventListener('abort', () => clearTimeout(wait));
+  $('detail').addEventListener('close', () => keepFilters({ closed: true }));
   render();
 
   // The summary links to an offer with ?p=<key>: it opens the product it belongs to.
   const requested = data.products[new URLSearchParams(location.search).get('p') ?? ''];
-  if (requested) {
+  if (requested && !history.state?.groceries?.closed) {
     openDetail(requested.name);
   }
 }

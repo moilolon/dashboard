@@ -159,7 +159,15 @@ export function startMenu(path: string) {
   const renderEntries = () => {
     const current = entry?.path ?? '';
     if (drawnFor === isOwner()) {
-      entries.querySelectorAll('a').forEach((a) => a.classList.toggle('current', a.getAttribute('href') === current));
+      entries.querySelectorAll('a').forEach((a) => {
+        const isCurrent = a.getAttribute('href') === current;
+        a.classList.toggle('current', isCurrent);
+        if (isCurrent) {
+          a.setAttribute('aria-current', 'page');
+        } else {
+          a.removeAttribute('aria-current');
+        }
+      });
       return;
     }
     drawnFor = isOwner();
@@ -205,6 +213,13 @@ export function startMenu(path: string) {
     });
   };
   ask();
+  // Back or Forward can bring this page as it was left, with whoever was signed in then
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+      leaving = false;
+      ask();
+    }
+  });
 
   const panel = document.getElementById('settings')!;
   const button = document.getElementById('settings-button')!;

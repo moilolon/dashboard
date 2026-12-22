@@ -73,6 +73,10 @@ class Element {
     this.attributes[name] = value;
   }
 
+  removeAttribute(name: string) {
+    delete this.attributes[name];
+  }
+
   // The picture inside, for the elements a test gives one
   img?: Element;
   outerHTML = '';
@@ -188,12 +192,13 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   account.querySelector = () => accountEntry;
   const saved: Record<string, string> = kept === null ? {} : { account: kept, ...(keptMenu === null ? {} : { menu: keptMenu }) };
   const asked: string[] = [];
+  let comeBack = () => {};
   const home = { user };
   const root = { dataset: { embed: String(settings.embed) }, lang: settings.lang };
   const globals = {
     localStorage: { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value), removeItem: (key: string) => delete saved[key] },
     sessionStorage: { getItem: () => (settings.embed ? '{"embed":true,"settings":{}}' : null) },
-    window: { dispatchEvent: () => true, matchMedia: () => width },
+    window: { dispatchEvent: () => true, matchMedia: () => width, addEventListener: (_type: string, listener: (event: { persisted: boolean }) => void) => (comeBack = () => listener({ persisted: true })) },
     document: Object.assign(page, {
       documentElement: root,
       cookie,
@@ -245,6 +250,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
     first,
     painted: beforeStart,
     show,
+    comeBack: () => comeBack(),
     home,
     asked,
     width,
@@ -331,7 +337,7 @@ describe('the account entry', () => {
   it('asks once on the private page too, which shows its entry from the start', async () => {
     const drawn = await draw({ path: '/messages/', cookie: SIGNED, user: OWNER });
     assert.equal(drawn.asked.length, 1);
-    assert.match(drawn.first.groups, /Portfolio<\/span><\/div><a class="item current" href="\/messages\/">/);
+    assert.match(drawn.first.groups, /Portfolio<\/span><\/div><a class="item current" href="\/messages\/" aria-current="page">/);
   });
 
   it('is not there when embedded, and home is not asked', async () => {
@@ -592,7 +598,7 @@ describe('the menu in the page, before its script starts', () => {
     for (const path of ['/', '/groceries/', '/_not-found']) {
       assert.doesNotMatch(menuMarkup(path), /messages|mensajes|portfolio/i, path);
     }
-    assert.match(menuMarkup('/messages/'), /href="\/messages\/"/);
+    assert.match(menuMarkup('/messages/'), /class="item current" href="\/messages\/" aria-current="page"/);
   });
 
   it('has who is signed in and the owner\'s entries, and the script leaves both as they are', async () => {
@@ -650,6 +656,7 @@ describe('going to another page', () => {
     const links = drawn.links();
     drawn.show('/groceries/');
     assert.deepEqual(current(drawn), ['/groceries/']);
+    assert.deepEqual(links.map((a) => a.getAttribute('aria-current')), [null, 'page', null]);
     assert.equal(drawn.links(), links);
     await answered();
     assert.equal(drawn.asked.length, 2);
@@ -661,6 +668,17 @@ describe('going to another page', () => {
     const drawn = await draw({ cookie: SIGNED, user: OWNER });
     drawn.home.user = null;
     drawn.show('/groceries/');
+    await answered();
+    assert.doesNotMatch(shown(drawn), /messages/);
+    assert.match(drawn.account.innerHTML, /href="https:\/\/moilolon\.com\/login/);
+    assert.deepEqual(drawn.saved, {});
+  });
+
+  it('is of nobody when the browser brings the page back after signing out', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    drawn.accountPanel.submit();
+    (globalThis.document as { cookie: string }).cookie = '';
+    drawn.comeBack();
     await answered();
     assert.doesNotMatch(shown(drawn), /messages/);
     assert.match(drawn.account.innerHTML, /href="https:\/\/moilolon\.com\/login/);

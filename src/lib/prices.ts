@@ -68,18 +68,21 @@ export async function loadPrices(): Promise<Prices> {
 }
 
 // The prices of the last minutes, kept while the visitor goes from a page to another: with them at
-// hand a page is drawn whole in its first paint. A failure is not kept.
+// hand a page is drawn whole in its first paint. Only what has come is kept: a request that fails
+// or hangs is of its page alone, and the next one asks again.
 const FRESH = 5 * 60 * 1000;
-let kept: { at: number; prices: Promise<Prices> } | undefined;
-export function pricesOfVisit(): Promise<Prices> {
-  if (!kept || Date.now() - kept.at > FRESH) {
-    const asked = { at: Date.now(), prices: loadPrices() };
-    kept = asked;
-    asked.prices.catch(() => {
-      kept = kept === asked ? undefined : kept;
-    });
+let kept: { at: number; prices: Prices } | undefined;
+export async function pricesOfVisit(): Promise<Prices> {
+  const now = Date.now();
+  if (kept && now - kept.at <= FRESH) {
+    return kept.prices;
   }
-  return kept.prices;
+  const prices = await loadPrices();
+  // An answer that took long does not replace a newer one
+  if (!kept || kept.at < now) {
+    kept = { at: now, prices };
+  }
+  return prices;
 }
 
 // The offers that are still in the catalogue, by name, and put together by product.

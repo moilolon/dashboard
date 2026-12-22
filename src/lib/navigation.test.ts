@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { followLinks, innerAddress } from './navigation.ts';
+import { innerAddress } from './navigation.ts';
 
 const here = (pathname = '/') => ({ href: `https://dashboard.moilolon.com${pathname}`, origin: 'https://dashboard.moilolon.com', pathname });
 type Click = Parameters<typeof innerAddress>[0];
@@ -22,7 +22,12 @@ describe('a click on a link', () => {
     assert.equal(innerAddress(click({ href: '/groceries/' }), here()), '/groceries/');
     assert.equal(innerAddress(click({ href: '/groceries/?p=mercadona%3A1' }), here('/index.html')), '/groceries/?p=mercadona%3A1');
     assert.equal(innerAddress(click({ href: '/' }), here('/groceries/index.html')), '/');
-    assert.equal(innerAddress(click({ href: '/messages/' }), here()), '/messages/');
+  });
+
+  it('is the browser\'s, with a full load, when either end is a private page', () => {
+    for (const [from, to] of [['/', '/messages/'], ['/groceries/', '/messages/'], ['/messages/', '/'], ['/messages/', '/groceries/?p=x'], ['/messages', '/messages/']]) {
+      assert.equal(innerAddress(click({ href: to }), here(from)), null, `${from} to ${to}`);
+    }
   });
 
   it('is the browser\'s to follow when it goes anywhere else, or to the same page', () => {
@@ -39,23 +44,5 @@ describe('a click on a link', () => {
     for (const event of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { defaultPrevented: true }]) {
       assert.equal(innerAddress(click({ href: '/groceries/' }, event), here()), null, JSON.stringify(event));
     }
-  });
-});
-
-describe('Back and Forward', () => {
-  it('ask the server for a private page, and leave the others to Next.js', () => {
-    let listener: (event: { stopImmediatePropagation: () => void }) => void = () => {};
-    let [reloads, stopped] = [0, 0];
-    const location = { pathname: '/groceries/', reload: () => reloads++ };
-    const globals = { location, document: { addEventListener: () => {} }, window: { addEventListener: (_type: string, added: typeof listener) => (listener = added) } };
-    for (const [name, value] of Object.entries(globals)) {
-      Object.defineProperty(globalThis, name, { value, configurable: true });
-    }
-    followLinks(() => {}, new AbortController().signal);
-    listener({ stopImmediatePropagation: () => stopped++ });
-    assert.deepEqual([reloads, stopped], [0, 0]);
-    location.pathname = '/messages/';
-    listener({ stopImmediatePropagation: () => stopped++ });
-    assert.deepEqual([reloads, stopped], [1, 1]);
   });
 });

@@ -1,6 +1,6 @@
 // Going from a panel to another without loading the page again, so that the menu stays where it is.
-// The links are plain ones (the menu's and the ones the pages draw): without this script, or
-// embedded, the browser follows them.
+// The links are plain ones (the menu's and the ones the pages draw): without this script, embedded,
+// or to and from a private page, the browser follows them.
 
 import { entryAt } from './menu-markup.ts';
 
@@ -18,8 +18,10 @@ export function innerAddress(event: Click, here: { href: string; origin: string;
   }
   const url = new URL(address, here.href);
   const entry = url.origin === here.origin ? entryAt(url.pathname) : undefined;
-  // The link of the page shown loads it again, with its data
-  return entry && entry !== entryAt(here.pathname) ? url.pathname + url.search + url.hash : null;
+  const shown = entryAt(here.pathname);
+  // The link of the page shown loads it again, with its data. A private page is entered and left
+  // with a full load, for its content to end with its document.
+  return entry && entry !== shown && !entry.private && !shown?.private ? url.pathname + url.search + url.hash : null;
 }
 
 export function followLinks(go: (address: string) => void, signal: AbortSignal) {
@@ -30,13 +32,20 @@ export function followLinks(go: (address: string) => void, signal: AbortSignal) 
       go(address);
     }
   }, { signal });
-  // Back and Forward show a page as it was kept in memory. A private one is asked of the server
-  // again, which is its gate: the session may have ended meanwhile. This goes before the listener
-  // of Next.js, which would show it.
-  window.addEventListener('popstate', (event) => {
-    if (entryAt(location.pathname)?.private) {
-      event.stopImmediatePropagation();
+}
+
+// A private page lives in a document of its own: no other page of the site is shown in it, and
+// nothing of it is left on screen, or to be found, once the visitor goes. A browser can keep the
+// whole document to show it again on Back or Forward, whatever its Cache-Control says and with no
+// request to the server, when the session may have ended. So the page is emptied as it goes and
+// loaded again if it comes back: the server, which is its gate, decides. It is written inline in
+// the page, to be there before any other script: it must be self-contained.
+export function guardPrivatePage() {
+  window.addEventListener('pagehide', () => document.body.replaceChildren());
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
       location.reload();
     }
-  }, { signal, capture: true });
+  });
 }
+export const privatePageScript = `(${guardPrivatePage.toString()})();`;

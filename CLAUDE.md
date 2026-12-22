@@ -18,7 +18,8 @@ the process).
 - `src/app/globals.css` (themes, light and dark) and `src/lib/` are shared by every page:
   `settings.ts` (the settings and where they come from), `format.ts` (language, texts and
   formats), `strings.ts` (every text, by key, in English and Spanish), `menu-markup.ts`,
-  `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries) and `prices.ts` (the data, the `STORES` list and `storeLink`).
+  `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries) and `prices.ts` (the
+  data, the `STORES` list and `storeLink`).
   The pages are drawn in the browser by `summary.ts` and `groceries.ts`, started by the `boot.tsx`
   beside each `page.tsx`, which holds the HTML. A script starts each time its page is shown and gets
   a signal that ends when the visitor leaves: whatever it adds to `document` or `window` takes that
@@ -33,11 +34,13 @@ the process).
     home says who they are, and the script draws it from there, once checked. The styles of a private
     page go in its own folder (`messages/messages.css`). `built.test.ts` checks it.
 - **Going from a panel to another does not load the page again** (`navigation.ts`): a click on a link
-  to another panel goes through Next's router, and the menu stays. The browser follows the rest: a
-  link to the same page, and every link when embedded. The public pages are brought beforehand;
-  `/messages` never is, and it is asked of the server each time, also on Back and Forward (a full
-  load there), so that its gate always runs. The prices are kept five minutes for the visit
-  (`pricesOfVisit`).
+  to another public panel goes through Next's router, and the menu stays. The browser follows the
+  rest: a link to the same page, and every link when embedded. The prices are kept five minutes for
+  the visit (`pricesOfVisit`), and the filters of groceries with their entry of the history.
+  - **A private page is always entered and left with a full load**, and never prefetched: otherwise
+    its content stays in the document of a public page, which the browser may bring back with no
+    request. The script it carries (`guardPrivatePage`) empties it as it goes and loads it again if
+    the browser brings it back, so that the gate of the server always decides.
 - Each dashboard is a folder of `src/app/` with its `page.tsx` and a script in `src/lib/`; its JSON
   stays where n8n writes it, at the root of the repo (`groceries/prices.json`), and
   `src/app/groceries/prices.json/route.ts` serves it in the build on `/groceries/prices.json`,

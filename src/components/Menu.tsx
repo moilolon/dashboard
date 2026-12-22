@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { page } from '@/lib/format';
-import { menuMarkup, PUBLIC_PATHS } from '@/lib/menu-markup';
+import { entryAt, menuMarkup, PUBLIC_PATHS } from '@/lib/menu-markup';
 import { startMenu } from '@/lib/menu';
 import { followLinks } from '@/lib/navigation';
 
@@ -22,8 +22,8 @@ export default function Menu() {
   }, [path]);
 
   useEffect(() => {
-    // A frame follows its links as always
-    if (page.embed) {
+    // A frame follows its links as always, and a private page is left with a full load
+    if (page.embed || entryAt(location.pathname)?.private) {
       return;
     }
     const stop = new AbortController();
