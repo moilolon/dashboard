@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+
+// The layout needs a browser to be measured; this only guards the rules of the stylesheet. With
+// the menu as a bar, the body is a grid of two rows at least as tall as the window: without
+// these, both rows stretch and a short page gets a very tall bar.
+const css = readFileSync('src/app/globals.css', 'utf8').replaceAll('\r\n', '\n');
+
+describe('the top bar', () => {
+  it('keeps its own height on a narrow window', () => {
+    assert.match(css, /@media \(max-width: 800px\) \{\n {2}body \{[^}]*grid-template-rows: auto 1fr;/);
+  });
+
+  it('keeps its own height with the menu set at the top', () => {
+    assert.match(css, /^:root\[data-menu="top"\] body \{[^}]*grid-template-rows: auto 1fr;/m);
+  });
+
+  it('leaves the embedded page, which has no menu, on a row of the whole window', () => {
+    assert.match(css, /^:root\[data-embed="true"\] body \{[^}]*grid-template-rows: none;/m);
+  });
+
+  it('puts the embed rule after the menu one, which it beats only by coming later', () => {
+    const top = css.indexOf('\n:root[data-menu="top"] body {');
+    const embed = css.indexOf('\n:root[data-embed="true"] body {');
+    assert.ok(top !== -1 && embed > top);
+  });
+});
