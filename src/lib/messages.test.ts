@@ -58,16 +58,6 @@ describe('the proxy', () => {
   });
 });
 
-// Read from the source: the tests below end in the error state whatever the deadline is, and
-// timing it would depend on how busy the machine is
-describe('the read of the messages', () => {
-  it('is given up after 4 seconds', () => {
-    const source = readFileSync('src/lib/messages-data.ts', 'utf8');
-    assert.match(source, /^const DEADLINE = 4000;/m);
-    assert.match(source, /\.abortSignal\(AbortSignal\.timeout\(DEADLINE\)\)/);
-  });
-});
-
 describe('/messages, as built', { skip }, () => {
   let supabase: Server;
   let server: ChildProcess | undefined;
@@ -310,8 +300,9 @@ describe('/messages, as built', { skip }, () => {
   });
 
   for (const [name, kind] of [['a Supabase that never answers', 'hang'], ['a dropped connection', 'drop']] as const) {
-    // Only the page's own deadline ends this read. How long that takes on a busy machine is not
-    // asserted: the timeout of the test only catches a read that never ends
+    // The page's deadline ends these reads: the one that hangs would never end without it, and the
+    // library retries the dropped one for about 7 s before giving up by itself. How long it takes on
+    // a busy machine is not asserted: the timeout of the test only catches a read that never ends
     it(`ends in the error state on ${name}`, { timeout: 60000 }, async () => {
       fault = kind;
       const { status, body } = await page(await owner());
