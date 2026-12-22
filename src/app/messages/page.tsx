@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { Fragment } from 'react';
 import { requireRole } from '@moilolon/auth';
-import Boot from '@/components/Boot';
 import { readMessages, SHOWN, type Message } from '@/lib/messages-data';
 import { replyLinks } from '@/lib/messages-view';
+import { privatePageScript } from '@/lib/navigation';
+import Boot from './boot';
+import './messages.css';
 
 // Served per request and never kept: it reads the session of whoever asks
 export const dynamic = 'force-dynamic';
@@ -63,7 +65,7 @@ export default async function Messages() {
 
   return (
     <>
-      <aside id="menu" className="menu" />
+      <script dangerouslySetInnerHTML={{ __html: privatePageScript }} />
 
       <main className="page">
         {/* For screen readers: on screen the page starts with its toolbar */}
@@ -131,7 +133,7 @@ export default async function Messages() {
         )}
       </main>
 
-      <Boot page="messages" />
+      <Boot />
     </>
   );
 }

@@ -211,6 +211,26 @@ describe('/messages, as built', { skip }, () => {
     assert.match(body, /<meta name="robots" content="noindex, nofollow"/);
   });
 
+  // A browser may keep the document for Back even so: the page empties it, and asks the server again
+  it('goes empty when it is left, and is loaded again if the browser brings it back', async () => {
+    const { body } = await page(await owner());
+    const script = body.match(/<script>([^<]*pagehide[^<]*)<\/script>/)![1];
+    assert.ok(body.indexOf(script) < body.indexOf('<main'), 'before the messages');
+    const listeners: Record<string, (event: { persisted: boolean }) => void> = {};
+    let [emptied, reloads] = [0, 0];
+    new Function('window', 'document', 'location', script)(
+      { addEventListener: (type: string, listener: () => void) => (listeners[type] = listener) },
+      { body: { replaceChildren: () => emptied++ } },
+      { reload: () => reloads++ },
+    );
+    listeners.pageshow({ persisted: false });
+    assert.deepEqual([emptied, reloads], [0, 0], 'the first time it is only shown');
+    listeners.pagehide({ persisted: true });
+    assert.deepEqual([emptied, reloads], [1, 0]);
+    listeners.pageshow({ persisted: true });
+    assert.deepEqual([emptied, reloads], [1, 1]);
+  });
+
   it('keeps its heading for screen readers only', async () => {
     const { body } = await page(await owner());
     assert.match(body, /<h1 class="sr-only" data-i18n="messages\.title">Contact messages<\/h1>/);

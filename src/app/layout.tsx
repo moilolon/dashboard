@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
+import Menu from '@/components/Menu';
+import { menuPaintScript } from '@/lib/menu-markup';
 import { settingsInitScript } from '@/lib/settings';
 import './globals.css';
 
@@ -17,8 +19,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: settingsInitScript }} />
+        {/* Nothing is painted before the menu is complete, where the browser knows how to wait */}
+        <link rel="expect" href="#menu-paint" blocking="render" />
       </head>
       <body>
+        <Menu />
+        <script id="menu-paint" dangerouslySetInnerHTML={{ __html: menuPaintScript }} />
         {children}
         <Analytics />
         <SpeedInsights />

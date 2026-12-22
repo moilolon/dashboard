@@ -2,11 +2,28 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { afterEach, describe, it } from 'node:test';
 import { GET } from '../app/groceries/prices.json/route.ts';
-import { loadPrices, PRICES_URL, preparePrices, type PricesFile, storeLink, storeLinkTarget } from './prices.ts';
+import { loadPrices, PRICES_URL, preparePrices, pricesOfVisit, type PricesFile, storeLink, storeLinkTarget } from './prices.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
+});
+
+describe('the prices of a visit', () => {
+  it('are kept once they come, and a request that hangs or fails is not shared', async () => {
+    let asked = 0;
+    const file = JSON.stringify({ updated: '2026-12-22', products: {} });
+    globalThis.fetch = (() => {
+      asked++;
+      return asked === 1 ? new Promise(() => {}) : asked === 2 ? Promise.reject(new TypeError('failed')) : Promise.resolve(new Response(file));
+    }) as typeof fetch;
+    void pricesOfVisit();
+    await assert.rejects(pricesOfVisit());
+    const prices = await pricesOfVisit();
+    assert.equal(prices.updated, '2026-12-22');
+    assert.equal(await pricesOfVisit(), prices);
+    assert.equal(asked, 3);
+  });
 });
 
 describe('the page reads groceries/prices.json from its place', () => {

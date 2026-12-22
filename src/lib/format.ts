@@ -1,5 +1,5 @@
-// The language of the page, its texts and the formats of dates, money and changes. The page
-// calls setup() once in the browser, after the settings are applied to <html>.
+// The language of the page, its texts and the formats of dates, money and changes. The menu
+// and each page call setup() in the browser, after the settings are applied to <html>.
 
 import { type Lang, readSettings } from './settings.ts';
 import { STRINGS, type Values } from './strings.ts';
@@ -59,8 +59,8 @@ export function applyTexts() {
 
 // Puts the title of the page in the language of the visitor and keeps it there: Next writes the
 // title of the metadata (in English) into <title> when it hydrates, which can happen after
-// the page has translated it.
-export function keepTitle(key: string) {
+// the page has translated it. It ends with the page: the next one has its own title.
+export function keepTitle(key: string, leaving: AbortSignal) {
   const wanted = t(key);
   const apply = () => {
     if (document.title !== wanted) {
@@ -68,7 +68,9 @@ export function keepTitle(key: string) {
     }
   };
   apply();
-  new MutationObserver(apply).observe(document.head, { childList: true, subtree: true, characterData: true });
+  const observer = new MutationObserver(apply);
+  observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+  leaving.addEventListener('abort', () => observer.disconnect());
 }
 
 export const day = (text: string) => new Date(text + 'T12:00:00');

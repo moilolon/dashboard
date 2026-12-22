@@ -1,8 +1,7 @@
 // The «Groceries» dashboard: what each product of the catalogue costs at each store and
 // how its prices change. It reads prices.json, which keeps one entry per offer (a
 // product at a store) and one point every time its price changes.
-// The texts, the formats, the menu and the charts come from strings.ts, format.ts, menu.ts
-// and charts.ts.
+// The texts, the formats and the charts come from strings.ts, format.ts and charts.ts.
 //
 // prices.json:
 //   { "updated": "2026-11-12",
@@ -17,15 +16,14 @@
 
 import { barChart, type Group, lineChart, linesChart, sparkline } from './charts.ts';
 import { $, ago, applyTexts, change, day, esc, fmt, keepTitle, minusDays, monday, page, setup, t } from './format.ts';
-import { renderMenu } from './menu.ts';
 import {
   basketSeries,
   cheapestOffer,
   comparable,
-  loadPrices,
   type Offer,
   type Prices,
   priceOn,
+  pricesOfVisit,
   type Product,
   productPrice,
   STORE_CLASS,
@@ -44,7 +42,43 @@ interface Row {
   before: number;
 }
 
-const state = { days: 90, store: '', category: '', text: '', several: false, cheapest: '', sort: 'gap' as keyof typeof SORTS };
+const START = { days: 90, store: '', category: '', text: '', several: false, cheapest: '', sort: 'gap' as keyof typeof SORTS };
+const state = { ...START };
+
+// The filters go with their entry of the history, so that Back finds them as they were left and the
+// menu opens the page with none. `closed` is the product of ?p=, once the visitor has closed it.
+function keepFilters(change: { closed?: true } = {}) {
+  try {
+    history.replaceState({ ...history.state, groceries: { ...history.state?.groceries, ...state, ...change } }, '');
+  } catch {
+    // Some browsers allow only so many changes in a while
+  }
+}
+
+// Reads them back and puts them on the controls. What the page no longer offers starts again.
+function restoreFilters() {
+  const saved = history.state?.groceries ?? {};
+  const read = (key: keyof typeof START) => (typeof saved[key] === typeof START[key] ? saved[key] : START[key]);
+  Object.assign(state, START, { several: read('several'), text: read('text') });
+  ($('several') as HTMLInputElement).checked = state.several;
+  ($('search') as HTMLInputElement).value = state.text;
+  for (const [id, key] of [['period', 'days'], ['store', 'store']] as const) {
+    const buttons = [...$(id).querySelectorAll('button')];
+    const chosen = buttons.find((b) => b.dataset[key] === String(read(key)));
+    if (chosen) {
+      Object.assign(state, { [key]: read(key) });
+      buttons.forEach((b) => b.classList.toggle('current', b === chosen));
+    }
+  }
+  for (const key of ['category', 'cheapest', 'sort'] as const) {
+    const select = $(key) as HTMLSelectElement;
+    select.value = read(key);
+    if (select.selectedIndex < 0) {
+      select.selectedIndex = 0;
+    }
+    Object.assign(state, { [key]: select.value });
+  }
+}
 let data: Prices = { updated: '', products: {}, list: [], groups: [] };
 
 const today = () => data.updated;
@@ -216,6 +250,7 @@ function openDetail(name: string) {
 }
 
 function render() {
+  keepFilters();
   const from = periodStart();
   const rows = visible().map((p) => summarise(p, from));
   renderStats(rows, from);
@@ -245,15 +280,20 @@ function buttonGroup<T>(id: string, key: 'days' | 'store', attribute: string, co
   });
 }
 
-export async function startGroceries() {
+export async function startGroceries(leaving: AbortSignal) {
   setup();
   applyTexts();
-  keepTitle('groceries.pageTitle');
-  renderMenu('../', 'groceries');
+  keepTitle('groceries.pageTitle', leaving);
   try {
-    data = await loadPrices();
+    data = await pricesOfVisit();
   } catch {
-    $('products').innerHTML = `<p class="empty">${t('groceries.loadError')}</p>`;
+    if (!leaving.aborted) {
+      $('products').innerHTML = `<p class="empty">${t('groceries.loadError')}</p>`;
+    }
+    return;
+  }
+  // The visitor may have gone to another page meanwhile
+  if (leaving.aborted) {
     return;
   }
   $('updated').textContent = t('groceries.updated', { when: ago(today()), date: fmt.longDate.format(day(today())) });
@@ -265,6 +305,7 @@ export async function startGroceries() {
   const categories = [...new Set(data.groups.map((p) => p.category || ''))].sort((a, b) => a.localeCompare(b, 'es'));
   $('category').insertAdjacentHTML('beforeend', categories.map((c) => `<option value="${esc(c || '-')}">${esc(c || t('groceries.noCategory'))}</option>`).join(''));
 
+  restoreFilters();
   const value = (id: string) => ($(id) as HTMLInputElement).value;
   buttonGroup('period', 'days', 'days', Number);
   buttonGroup('store', 'store', 'store', (v) => v);
@@ -314,7 +355,7 @@ export async function startGroceries() {
     const table = $(link.dataset.table!);
     table.hidden = !table.hidden;
     link.textContent = t(table.hidden ? 'groceries.showTable' : 'groceries.hideTable');
-  });
+  }, { signal: leaving });
   // A phone fires resize when its address bar hides or shows, with the same width:
   // nothing to draw again then. The one settings.ts sends after a change of settings is
   // not from the browser, and always draws.
@@ -327,12 +368,14 @@ export async function startGroceries() {
     width = window.innerWidth;
     clearTimeout(wait);
     wait = setTimeout(renderCharts, 150);
-  });
+  }, { signal: leaving });
+  leaving.addEventListener('abort', () => clearTimeout(wait));
+  $('detail').addEventListener('close', () => keepFilters({ closed: true }));
   render();
 
   // The summary links to an offer with ?p=<key>: it opens the product it belongs to.
   const requested = data.products[new URLSearchParams(location.search).get('p') ?? ''];
-  if (requested) {
+  if (requested && !history.state?.groceries?.closed) {
     openDetail(requested.name);
   }
 }

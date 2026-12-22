@@ -14,13 +14,33 @@ the process).
 
 - `src/app/page.tsx` is the summary: a card per dashboard and the alerts. `src/app/layout.tsx`
   holds what every page shares: the styles, the script that applies the settings before the first
-  paint, and Vercel Web Analytics and Speed Insights.
+  paint, the menu, and Vercel Web Analytics and Speed Insights.
 - `src/app/globals.css` (themes, light and dark) and `src/lib/` are shared by every page:
   `settings.ts` (the settings and where they come from), `format.ts` (language, texts and
-  formats), `strings.ts` (every text, by key, in English and Spanish), `menu.ts`, `charts.ts`
-  (hand-written SVG, no libraries) and `prices.ts` (the data, the `STORES` list and `storeLink`).
-  The pages are drawn in the browser by `summary.ts` and `groceries.ts`, started by
-  `src/components/Boot.tsx`; the HTML of each page is in its `page.tsx`.
+  formats), `strings.ts` (every text, by key, in English and Spanish), `menu-markup.ts`,
+  `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries) and `prices.ts` (the
+  data, the `STORES` list and `storeLink`).
+  The pages are drawn in the browser by `summary.ts` and `groceries.ts`, started by the `boot.tsx`
+  beside each `page.tsx`, which holds the HTML. A script starts each time its page is shown and gets
+  a signal that ends when the visitor leaves: whatever it adds to `document` or `window` takes that
+  signal, and after an `await` it checks it.
+- **The menu is in the first paint.** The build writes its HTML in every page
+  (`src/components/Menu.tsx`, from `menu-markup.ts`), with both languages in it and the stylesheet
+  showing one. The inline script after it (`paintMenu`) completes it with what the browser remembers:
+  who is signed in and the owner's entries. `menu.ts` takes it as it is and corrects it. From then on
+  React must not write it again: that is why `Menu.tsx` keeps its first HTML.
+  - **Nothing of a private entry (name, group, path, icon) is in the HTML, the data or the styles of
+    a public page**, that script included: the owner's menu is kept in `localStorage` (`menu`) when
+    home says who they are, and the script draws it from there, once checked. The styles of a private
+    page go in its own folder (`messages/messages.css`). `built.test.ts` checks it.
+- **Going from a panel to another does not load the page again** (`navigation.ts`): a click on a link
+  to another public panel goes through Next's router, and the menu stays. The browser follows the
+  rest: a link to the same page, and every link when embedded. The prices are kept five minutes for
+  the visit (`pricesOfVisit`), and the filters of groceries with their entry of the history.
+  - **A private page is always entered and left with a full load**, and never prefetched: otherwise
+    its content stays in the document of a public page, which the browser may bring back with no
+    request. The script it carries (`guardPrivatePage`) empties it as it goes and loads it again if
+    the browser brings it back, so that the gate of the server always decides.
 - Each dashboard is a folder of `src/app/` with its `page.tsx` and a script in `src/lib/`; its JSON
   stays where n8n writes it, at the root of the repo (`groceries/prices.json`), and
   `src/app/groceries/prices.json/route.ts` serves it in the build on `/groceries/prices.json`,
@@ -40,15 +60,15 @@ the process).
   - `src/lib/messages.test.ts` runs the built page against a Supabase made in the test.
 - The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu.ts`): the
   sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
-  summary from a private one. It asks home's `/api/session` once per page, only with the
+  summary from a private one. It asks home's `/api/session` once per page shown, only with the
   `moilolon-session` cookie (`src/lib/session.ts`); the private entries use the same answer.
   The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn from it
   until home answers. It is forgotten without the cookie, on *Sign out* and when home says there
   is nobody; when home does not answer, it stays.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
-  Stylistic, the same as portfolio's. Three test files check the built site (the script of the
-  `<head>`, and the old addresses and `/messages`, which start `next start`): they are skipped
+  Stylistic, the same as portfolio's. Three test files check the built site (the inline
+  scripts and the menu, and the old addresses and `/messages`, which start `next start`): they are skipped
   without a build, so run `npm run build` first, as the `checks` job does.
 - **`/index.html` and `/groceries/index.html` are kept:** while the site was a folder of HTML files
   they answered with the page, and something outside links to them. `next.config.ts` rewrites them
@@ -70,7 +90,7 @@ the process).
   interface changes with `capture.js --apply` from the repo root (Chrome needed; `capture.js` is in
   moilolon's workbench repo and runs from its checkout), then redraw the images above.
 - **Adding a dashboard:** its folder in `src/app/` with its `page.tsx`, its script in `src/lib/`
-  started from `Boot.tsx`, its entry in `MENU` (`menu.ts`), its texts in both languages
+  started from its `boot.tsx`, its entry in `MENU` (`menu-markup.ts`), its texts in both languages
   (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one is
   `private: true` in `MENU`. That table is in HTML, for the *Panel* header to span three cells; the
   third cell of every row marks its access: 🌐 for a public panel, 🔒 for a private one, each in a

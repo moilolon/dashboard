@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Boot from '@/components/Boot';
+import Boot from './boot';
 
 // The title is in English; the page puts it in the language of the visitor
 export const metadata: Metadata = { title: 'Groceries · Dashboards' };
@@ -7,8 +7,6 @@ export const metadata: Metadata = { title: 'Groceries · Dashboards' };
 export default function Groceries() {
   return (
     <>
-      <aside id="menu" className="menu" />
-
       <main className="page">
         <div className="toolbar">
           <div className="button-group" id="period" role="group" data-i18n-label="groceries.period">
@@ -67,7 +65,7 @@ export default function Groceries() {
         <div className="wide-table" id="detail-table" />
       </dialog>
 
-      <Boot page="groceries" />
+      <Boot />
     </>
   );
 }
