@@ -1,10 +1,9 @@
 // The messages page comes written from the server (only the owner gets it): this puts its texts
-// and dates in the visitor's language, draws the menu and the figures, and searches and filters
+// and dates in the visitor's language, draws the figures, and searches and filters
 // the messages that are on the page. It asks for nothing else.
 
 import { barChart } from './charts.ts';
 import { $, ago, applyTexts, day, fmt, keepTitle, setup, t } from './format.ts';
-import { renderMenu } from './menu.ts';
 import { type Count, dayOf, type Filters, type Item, isFiltered, matches, NO_FILTERS, perWeek, searchText, statistics, WEEKS } from './messages-view.ts';
 
 interface Entry extends Item {
@@ -137,7 +136,7 @@ function startList(stats: HTMLElement, entries: Entry[]) {
   return render;
 }
 
-function startPanel() {
+function startPanel(leaving: AbortSignal) {
   // Not there when the messages could not be read
   const stats = document.getElementById('stats');
   if (!stats) {
@@ -165,13 +164,14 @@ function startPanel() {
     width = window.innerWidth;
     clearTimeout(wait);
     wait = setTimeout(render, 150);
-  });
+  }, { signal: leaving });
+  leaving.addEventListener('abort', () => clearTimeout(wait));
 }
 
-export function startMessages() {
+export function startMessages(leaving = new AbortController().signal) {
   setup();
   applyTexts();
-  keepTitle('messages.pageTitle');
+  keepTitle('messages.pageTitle', leaving);
   document.querySelectorAll<HTMLTimeElement>('.message time').forEach((time) => {
     time.textContent = `${ago(dayOf(time.dateTime))} · ${fmt.dateTime.format(new Date(time.dateTime))}`;
   });
@@ -179,6 +179,5 @@ export function startMessages() {
     const { shown, total } = note.dataset;
     note.textContent = total ? t('messages.truncated', { shown: shown!, total }) : t('messages.latest', { shown: shown! });
   });
-  renderMenu('../', 'messages');
-  startPanel();
+  startPanel(leaving);
 }

@@ -80,6 +80,14 @@ a { color: inherit; text-decoration: none; }
 
 /* The site switcher (https://moilolon.com/nav.js) wears the colours of the page. */
 moilolon-nav { --moilolon-nav-surface: var(--surface); --moilolon-nav-text: var(--text); --moilolon-nav-border: var(--border); }
+/* Until its script comes, the link takes the room of the button that replaces it, the arrow
+   included: nothing moves then. The measures are the ones of nav.js. */
+moilolon-nav { display: block; white-space: nowrap; }
+moilolon-nav:not(:defined) a { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.2em 0.45em; margin: 0 -0.45em; vertical-align: top; }
+moilolon-nav:not(:defined) a::after { content: ""; width: 0.9em; height: 0.9em; }
+
+/* The texts of the menu come in both languages, and the one of the visitor shows */
+:root:not([data-lang="es"]) [data-lang-text="es"], :root[data-lang="es"] [data-lang-text="en"] { display: none; }
 
 /* The entries are wrapped only to be drawn again when home says who is visiting */
 .menu .entries { display: contents; }
@@ -342,17 +350,6 @@ dialog .offers { margin: 10px 0; }
   .menu button.item { width: auto; }
 }
 
-/* The script of the page draws the menu: until then a bar keeps its height, so that the page does
-   not move down when it arrives. The column at the side is as tall as the window already. */
-:root[data-menu="top"] .menu:empty { min-height: 50px; }
-@media (max-width: 800px) {
-  .menu:empty { min-height: 50px; }
-}
-/* Up to here the bar takes two rows, whoever is signed in */
-@media (max-width: 520px) {
-  :root[data-menu] .menu:empty { min-height: 85px; }
-}
-
 /* Embedded (?embed=1, inside Home Assistant for instance): no menu, and a link back
    to the summary on the other pages. */
 :root[data-embed="true"] body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
@@ -360,31 +357,6 @@ dialog .offers { margin: 10px 0; }
 .back svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); margin-bottom: 10px; }
 .back:hover { color: var(--text); }
-
-/* Contact messages: plain text as the visitor wrote it, wrapping wherever it has to. */
-.messages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.message .head { align-items: flex-start; }
-.message h2 { min-width: 0; overflow-wrap: anywhere; }
-.message .from { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: -4px 0 10px; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
-.message .from span { min-width: 0; }
-.message .from .name { color: var(--text-2); font-weight: 600; }
-.message .from a { min-width: 0; color: var(--text-2); text-decoration: underline; }
-.message .from a:hover { color: var(--text); }
-.message .body { margin: 0; border-top: 1px solid var(--grid); padding-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.message .body.folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-.message .more { margin-top: 6px; }
-.card.weeks { margin-bottom: 14px; }
-#weeks-note { margin: 6px 0 0; }
-.filters input.field { flex: 0 1 280px; }
-.truncated { margin: -4px 0 10px; color: var(--text-3); font-size: 12px; }
-p.card.empty, p.card.failure { margin: 0; padding: 14px; }
-p#none { margin-bottom: 10px; }
-p.card.failure { display: flex; align-items: center; gap: 8px; }
-@media (max-width: 500px) {
-  .filters .button-group { display: flex; width: 100%; }
-  .filters .button-group button { flex: 1 1 auto; justify-content: center; padding-left: 4px; padding-right: 4px; }
-  .filters input.field { flex: 1 1 100%; }
-}
 
 /* Phones: the site and the entries of the bottom take the first row of the bar and the pages the
    second, so that the owner's, signed in, fits in two. The name is cut when it has no room.
@@ -396,8 +368,6 @@ p.card.failure { display: flex; align-items: center; gap: 8px; }
   :root[data-menu] .menu::after { content: ""; order: -1; width: 100%; }
   :root[data-menu] .menu .bottom button.item { min-width: 0; }
   :root[data-menu] .menu .bottom #settings-button { flex: none; }
-  /* The two rows, before the menu is drawn */
-  :root[data-menu] .menu:empty { min-height: 87px; }
 }
 
 /* The narrowest: less air */

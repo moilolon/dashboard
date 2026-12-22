@@ -19,8 +19,10 @@ describe('the old addresses', { skip: existsSync('.next/BUILD_ID') ? false : 'no
   before(async () => {
     const port = await freePort();
     BASE = `http://localhost:${port}`;
+    // The private page needs both to answer, though without a session it never reaches them
+    const env: NodeJS.ProcessEnv = { ...process.env, SUPABASE_URL: 'http://127.0.0.1:9', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', AUTH_ALLOWED_HOSTS: `localhost:${port}`, AUTH_LOGIN_URL: '' };
     let failure: string | undefined;
-    server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(port)], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     // The end of what it writes, to say why it exited. Reading it also keeps the pipes from filling
     let output = '';
     for (const stream of [server.stdout!, server.stderr!]) {
@@ -68,6 +70,21 @@ describe('the old addresses', { skip: existsSync('.next/BUILD_ID') ? false : 'no
       const response = await get(`${old}?embed=1&lang=es`);
       assert.equal(response.status, 200);
       assert.equal(response.location, null);
+    });
+  }
+
+  // Going to a panel within the site asks for the page as data, and its gate is the same
+  for (const [name, headers] of [['asked for', {}], ['brought beforehand', { 'next-router-prefetch': '1' }]] as const) {
+    it(`/messages ${name} as data without a session gives no more than the sign-in, and no cache keeps it`, async () => {
+      // Next.js answers first with its own address for the data, on this site
+      const response = await fetch(`${BASE}/messages/`, { headers: { rsc: '1', ...headers } });
+      const body = await response.text();
+      assert.equal(new URL(response.url).host, new URL(BASE).host);
+      assert.match(response.headers.get('cache-control')!, /no-store/);
+      if (name === 'asked for') {
+        assert.ok(body.includes(`https://moilolon.com/login?next=${encodeURIComponent(`${BASE}/messages/`)}`), body);
+      }
+      assert.doesNotMatch(body, /data-status|mailto:|id="stats"/);
     });
   }
 

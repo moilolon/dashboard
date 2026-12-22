@@ -1,64 +1,18 @@
-// The menu and the settings panel. Each page says where the site root is (root) and which menu
-// entry it is (current); the menu is drawn in the browser, from the language of the settings.
+// The life of the menu: its two panels, the account entry and what home says of the visitor. Its
+// HTML comes with the page (menu-markup.ts), and it stays while the visitor goes from a panel to
+// another: startMenu() runs once per load and show() on every page after that.
 
-import { esc, page, t } from './format.ts';
+import { esc, page, setup, t } from './format.ts';
+import { type Entry, entryAt, groupsFor, html, icon, LOGIN, LOGOUT, OWNER_MENU, signInHtml } from './menu-markup.ts';
 import { hasSession, readSession, rememberedUser, rememberUser, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
-const ICONS: Record<string, string> = {
-  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
-  basket: '<path d="M3 4h2l2.4 11h10.2L20 7H6.2"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
-  brand: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-  back: '<path d="M15 5l-7 7 7 7"/>',
-  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-  out: '<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>',
-};
-const icon = (name: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-
-// The login lives in home. The paths are joined to the host, as in nav.js, so that the link check
-// does not visit them: /logout only takes a POST.
-const HOME = 'https://moilolon.com';
-const LOGIN = `${HOME}/login`;
-const LOGOUT = `${HOME}/logout`;
-
-interface Entry {
-  id: string;
-  title: string;
-  path: string;
-  icon: string;
-  // Shown only when home says the visitor is the owner
-  private?: boolean;
-}
-
-// A new dashboard is an entry here, its folder and its card on the summary.
-const MENU: { group: string; entries: Entry[] }[] = [
-  { group: 'menu.general', entries: [{ id: 'summary', title: 'menu.summary', path: '', icon: 'home' }] },
-  { group: 'menu.shopping', entries: [{ id: 'groceries', title: 'menu.groceries', path: 'groceries/', icon: 'basket' }] },
-  { group: 'menu.portfolio', entries: [{ id: 'messages', title: 'menu.messages', path: 'messages/', icon: 'mail', private: true }] },
-];
-
-const isPrivate = (id: string) => MENU.some((g) => g.entries.some((e) => e.id === id && e.private));
-
-/** The groups a visitor sees: a group shows when it has an entry they may see. */
-export function visibleMenu(owner: boolean, menu = MENU) {
-  return menu
-    .map((g) => ({ group: g.group, entries: g.entries.filter((e) => owner || !e.private) }))
-    .filter((g) => g.entries.length);
-}
-
 /** Where signing out goes: this page, or the summary when this one is private. */
-export function logoutNext(current: string, root: string, address: string) {
-  return isPrivate(current) ? new URL(root || './', address).href : address;
+export function logoutNext(entry: Entry | undefined, address: string) {
+  return entry?.private ? new URL('/', address).href : address;
 }
 
 const loginUrl = () => `${LOGIN}?next=${encodeURIComponent(location.href)}`;
-
-// The avatar is only ever the source of an image, and only from an https address
-const avatar = (address: string | null) => address && URL.canParse(address) && new URL(address).protocol === 'https:'
-  ? `<img src="${esc(address)}" alt="">`
-  : icon('user');
 
 // The width under which the stylesheet puts the bottom of the menu before the pages
 const PHONE = '(max-width: 430px)';
@@ -108,8 +62,9 @@ function popup(button: HTMLElement, panel: HTMLElement, opening: () => void, sig
 }
 
 // The account entry: a link to the sign-in, or who is signed in and the way out. `drawn` ends
-// the listeners of the panel when the entry is drawn again.
-function renderAccount(user: User | null, current: string, root: string, drawn: AbortSignal) {
+// the listeners of the panel when the entry is drawn again. With `painted`, the entry is already
+// in the page as it has to be, and stays.
+function renderAccount(user: User | null, entry: () => Entry | undefined, drawn: AbortSignal, painted = false) {
   const slot = document.getElementById('account')!;
   const panel = document.getElementById('account-panel')!;
   // Whoever had the keyboard on the entry, or in its panel, keeps it on what replaces it
@@ -121,7 +76,9 @@ function renderAccount(user: User | null, current: string, root: string, drawn: 
   panel.hidden = true;
   if (!user) {
     panel.innerHTML = '';
-    slot.innerHTML = `<a class="item" id="account-entry" href="${esc(loginUrl())}">${icon('user')}${t('account.in')}</a>`;
+    if (!painted) {
+      slot.innerHTML = signInHtml(loginUrl());
+    }
     const link = document.getElementById('account-entry') as HTMLAnchorElement;
     // The address of the page may have changed since the link was drawn
     ['pointerdown', 'focus', 'click'].forEach((type) => link.addEventListener(type, () => {
@@ -133,22 +90,28 @@ function renderAccount(user: User | null, current: string, root: string, drawn: 
     return;
   }
 
-  // The name comes from GitHub
-  const label = esc(t('account.of', { name: user.name }));
-  slot.innerHTML = `<button class="item" id="account-entry" aria-expanded="false" aria-label="${label}" title="${label}">${avatar(user.avatar)}<span class="who">${esc(user.name)}</span></button>`;
+  if (!painted) {
+    slot.innerHTML = html.account(user, t('account.of'), icon('user'));
+  }
   const button = document.getElementById('account-entry')!;
   // Home gives a name, a picture and a role: only the owner's role says something to them
   const role = user.role === 'owner' ? `<div class="role">${t('account.owner')}</div>` : '';
-  panel.innerHTML = `<div class="profile"><span class="picture">${avatar(user.avatar)}</span><div class="about"><div class="name" title="${esc(user.name)}">${esc(user.name)}</div>${role}</div></div>`
+  panel.innerHTML = `<div class="profile"><span class="picture">${html.avatar(user.avatar, icon('user'))}</span><div class="about"><div class="name" title="${esc(user.name)}">${esc(user.name)}</div>${role}</div></div>`
     + `<form method="post" action="${LOGOUT}"><input type="hidden" name="next" id="account-next"><button type="submit">${icon('out')}${t('account.out')}</button></form>`;
   // A picture that does not load gives way to the icon, in the entry and in its panel
   for (const image of [button.querySelector('img'), panel.querySelector('img')]) {
-    image?.addEventListener('error', () => {
-      image.outerHTML = icon('user');
-    });
+    const giveWay = () => {
+      image!.outerHTML = icon('user');
+    };
+    if (image?.complete && !image.naturalWidth) {
+      // It failed before this script came
+      giveWay();
+    } else {
+      image?.addEventListener('error', giveWay);
+    }
   }
   const open = popup(button, panel, () => {
-    (document.getElementById('account-next') as HTMLInputElement).value = logoutNext(current, root, location.href);
+    (document.getElementById('account-next') as HTMLInputElement).value = logoutNext(entry(), location.href);
   }, drawn);
   if (wasOpen) {
     open(true);
@@ -160,52 +123,59 @@ function renderAccount(user: User | null, current: string, root: string, drawn: 
 
 const sameUser = (a: User | null, b: User | null) => a?.name === b?.name && a?.avatar === b?.avatar && a?.role === b?.role;
 
-export function renderMenu(root: string, current: string) {
-  const menu = document.getElementById('menu');
-  if (!menu) {
-    return;
-  }
+/** Starts the menu of the page at `path`, and returns what tells it that another page is shown. */
+export function startMenu(path: string) {
+  setup();
+  let entry = entryAt(path);
 
   // Embedded there is no menu: the other pages get a link back to the summary.
   if (page.embed) {
-    if (current !== 'summary') {
-      document.querySelector('.page')!.insertAdjacentHTML('afterbegin', `<a class="back" href="${root || './'}">${icon('back')}${t('summary.back')}</a>`);
+    if (entry && entry.id !== 'summary') {
+      document.querySelector('.page')?.insertAdjacentHTML('afterbegin', `<a class="back" href="/">${icon('back')}${t('summary.back')}</a>`);
     }
-    return;
+    return () => {};
   }
 
-  menu.className = 'menu';
   // The name of the site is the switcher shared with the other sites under moilolon.com.
   // Its script comes from there; until it loads, or if it does not, the link shows.
   const nav = document.createElement('script');
   nav.defer = true;
   nav.src = 'https://moilolon.com/nav.js';
   document.head.appendChild(nav);
+  followWidth(document.getElementById('menu')!);
 
-  const sections = (owner: boolean) => visibleMenu(owner).map((g) => `<div class="group">${t(g.group)}</div>` + g.entries.map((e) => `<a class="item${e.id === current ? ' current' : ''}" href="${root}${e.path || './'}">${icon(e.icon)}${t(e.title)}</a>`).join('')).join('');
-
-  // What home said last time draws the menu at once; its answer corrects it
-  const signed = hasSession(document.cookie);
-  if (!signed) {
+  // What home said last time is in the menu already; its answer corrects it
+  if (!hasSession(document.cookie)) {
     rememberUser(null);
   }
-  let user = signed ? rememberedUser() : null;
+  let user = hasSession(document.cookie) ? rememberedUser() : null;
 
   // On a private page the server has already let only the owner in
-  const onPrivate = isPrivate(current);
-  const isOwner = () => onPrivate || user?.role === 'owner';
-  menu.innerHTML = `<div class="brand">${icon('brand')}<moilolon-nav current="dashboard"><a href="${root || './'}">Dashboards</a></moilolon-nav></div>`
-    + `<div class="entries" id="entries">${sections(isOwner())}</div>`
-    + `<div class="bottom" id="bottom">
-        <button class="item" id="settings-button" aria-expanded="false">${icon('settings')}${t('menu.settings')}</button>
-        <span class="account-slot" id="account"></span>
-        <div class="settings" id="settings" hidden></div>
-        <div class="settings account" id="account-panel" hidden></div>
-      </div>`;
-  followWidth(menu);
+  const isOwner = () => !!entry?.private || user?.role === 'owner';
+  const entries = document.getElementById('entries')!;
+  // Whose entries are drawn: null when they are not the ones of this version of the site
+  const painted = entries.dataset.painted;
+  let drawnFor = painted === undefined ? !!entry?.private : painted === OWNER_MENU || null;
+  const renderEntries = () => {
+    const current = entry?.path ?? '';
+    if (drawnFor === isOwner()) {
+      entries.querySelectorAll('a').forEach((a) => a.classList.toggle('current', a.getAttribute('href') === current));
+      return;
+    }
+    drawnFor = isOwner();
+    // Drawn again, its links are new ones: the keyboard goes back to the one it was on
+    const focused = entries.contains(document.activeElement) ? document.activeElement!.getAttribute('href') : null;
+    entries.innerHTML = html.entries(groupsFor(drawnFor), current);
+    if (focused !== null) {
+      // The one it was on may be gone with the role: then, the entry of this page
+      (entries.querySelector<HTMLElement>(`a[href="${focused}"]`) ?? entries.querySelector<HTMLElement>('a.current'))?.focus();
+    }
+  };
+  renderEntries();
 
   let account = new AbortController();
-  renderAccount(user, current, root, account.signal);
+  const paintedUser = document.getElementById('account')!.dataset.painted;
+  renderAccount(user, () => entry, account.signal, user ? paintedUser === JSON.stringify(user) : paintedUser === undefined);
 
   // Signing out forgets before the form posts, and an answer still on its way is left aside
   let leaving = false;
@@ -214,31 +184,27 @@ export function renderMenu(root: string, current: string) {
     rememberUser(null);
   });
 
-  readSession(document.cookie).then((answer) => {
-    // Without an answer the menu stays as it was drawn
-    if (answer === undefined || leaving) {
-      return;
-    }
-    rememberUser(answer);
-    if (sameUser(answer, user)) {
-      return;
-    }
-    const wasOwner = isOwner();
-    user = answer;
-    account.abort();
-    account = new AbortController();
-    renderAccount(user, current, root, account.signal);
-    if (isOwner() !== wasOwner) {
-      const entries = document.getElementById('entries')!;
-      // Drawn again, its links are new ones: the keyboard goes back to the one it was on
-      const focused = entries.contains(document.activeElement) ? document.activeElement!.getAttribute('href') : null;
-      entries.innerHTML = sections(isOwner());
-      if (focused !== null) {
-        // The one it was on may be gone with the role: then, the entry of this page
-        (entries.querySelector<HTMLElement>(`a[href="${focused}"]`) ?? entries.querySelector<HTMLElement>('a.current'))?.focus();
+  // Home is asked once per page shown, and only its answer to the last one counts
+  let asked = 0;
+  const ask = () => {
+    const turn = ++asked;
+    readSession(document.cookie).then((answer) => {
+      // Without an answer the menu stays as it was drawn
+      if (answer === undefined || leaving || turn !== asked) {
+        return;
       }
-    }
-  });
+      rememberUser(answer, answer?.role === 'owner' ? OWNER_MENU : null);
+      if (sameUser(answer, user)) {
+        return;
+      }
+      user = answer;
+      account.abort();
+      account = new AbortController();
+      renderAccount(user, () => entry, account.signal);
+      renderEntries();
+    });
+  };
+  ask();
 
   const panel = document.getElementById('settings')!;
   const button = document.getElementById('settings-button')!;
@@ -250,7 +216,7 @@ export function renderMenu(root: string, current: string) {
       return `<button data-key="${key}" data-value="${value}" class="${settings[key as keyof Settings] === value ? 'current' : ''}">${swatch}${text}</button>`;
     }).join('')}</div>`).join('');
   };
-  popup(button, panel, renderSettings);
+  const openSettings = popup(button, panel, renderSettings);
   panel.addEventListener('click', (event) => {
     const b = (event.target as Element).closest<HTMLElement>('button[data-key]');
     if (!b) {
@@ -259,4 +225,18 @@ export function renderMenu(root: string, current: string) {
     saveSetting(b.dataset.key as keyof Settings, b.dataset.value!);
     renderSettings();
   });
+
+  return (next: string) => {
+    const shown = entryAt(next);
+    if (shown === entry) {
+      return;
+    }
+    entry = shown;
+    // A page starts with the panels closed
+    openSettings(false);
+    document.getElementById('account-panel')!.hidden = true;
+    document.getElementById('account-entry')!.setAttribute('aria-expanded', 'false');
+    renderEntries();
+    ask();
+  };
 }

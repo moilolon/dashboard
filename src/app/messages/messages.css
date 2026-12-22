@@ -1,0 +1,25 @@
+/* The styles of this page only: the stylesheet of the public pages says nothing of a private one.
+   Contact messages: plain text as the visitor wrote it, wrapping wherever it has to. */
+.messages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.message .head { align-items: flex-start; }
+.message h2 { min-width: 0; overflow-wrap: anywhere; }
+.message .from { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: -4px 0 10px; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
+.message .from span { min-width: 0; }
+.message .from .name { color: var(--text-2); font-weight: 600; }
+.message .from a { min-width: 0; color: var(--text-2); text-decoration: underline; }
+.message .from a:hover { color: var(--text); }
+.message .body { margin: 0; border-top: 1px solid var(--grid); padding-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message .body.folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.message .more { margin-top: 6px; }
+.card.weeks { margin-bottom: 14px; }
+#weeks-note { margin: 6px 0 0; }
+.filters input.field { flex: 0 1 280px; }
+.truncated { margin: -4px 0 10px; color: var(--text-3); font-size: 12px; }
+p.card.empty, p.card.failure { margin: 0; padding: 14px; }
+p#none { margin-bottom: 10px; }
+p.card.failure { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 500px) {
+  .filters .button-group { display: flex; width: 100%; }
+  .filters .button-group button { flex: 1 1 auto; justify-content: center; padding-left: 4px; padding-right: 4px; }
+  .filters input.field { flex: 1 1 100%; }
+}

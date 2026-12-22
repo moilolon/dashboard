@@ -1,8 +1,7 @@
 // The «Groceries» dashboard: what each product of the catalogue costs at each store and
 // how its prices change. It reads prices.json, which keeps one entry per offer (a
 // product at a store) and one point every time its price changes.
-// The texts, the formats, the menu and the charts come from strings.ts, format.ts, menu.ts
-// and charts.ts.
+// The texts, the formats and the charts come from strings.ts, format.ts and charts.ts.
 //
 // prices.json:
 //   { "updated": "2026-11-12",
@@ -17,15 +16,14 @@
 
 import { barChart, type Group, lineChart, linesChart, sparkline } from './charts.ts';
 import { $, ago, applyTexts, change, day, esc, fmt, keepTitle, minusDays, monday, page, setup, t } from './format.ts';
-import { renderMenu } from './menu.ts';
 import {
   basketSeries,
   cheapestOffer,
   comparable,
-  loadPrices,
   type Offer,
   type Prices,
   priceOn,
+  pricesOfVisit,
   type Product,
   productPrice,
   STORE_CLASS,
@@ -44,7 +42,8 @@ interface Row {
   before: number;
 }
 
-const state = { days: 90, store: '', category: '', text: '', several: false, cheapest: '', sort: 'gap' as keyof typeof SORTS };
+const START = { days: 90, store: '', category: '', text: '', several: false, cheapest: '', sort: 'gap' as keyof typeof SORTS };
+const state = { ...START };
 let data: Prices = { updated: '', products: {}, list: [], groups: [] };
 
 const today = () => data.updated;
@@ -245,15 +244,22 @@ function buttonGroup<T>(id: string, key: 'days' | 'store', attribute: string, co
   });
 }
 
-export async function startGroceries() {
+export async function startGroceries(leaving: AbortSignal) {
+  // Coming back in the same visit, the filters of the page are new ones
+  Object.assign(state, START);
   setup();
   applyTexts();
-  keepTitle('groceries.pageTitle');
-  renderMenu('../', 'groceries');
+  keepTitle('groceries.pageTitle', leaving);
   try {
-    data = await loadPrices();
+    data = await pricesOfVisit();
   } catch {
-    $('products').innerHTML = `<p class="empty">${t('groceries.loadError')}</p>`;
+    if (!leaving.aborted) {
+      $('products').innerHTML = `<p class="empty">${t('groceries.loadError')}</p>`;
+    }
+    return;
+  }
+  // The visitor may have gone to another page meanwhile
+  if (leaving.aborted) {
     return;
   }
   $('updated').textContent = t('groceries.updated', { when: ago(today()), date: fmt.longDate.format(day(today())) });
@@ -314,7 +320,7 @@ export async function startGroceries() {
     const table = $(link.dataset.table!);
     table.hidden = !table.hidden;
     link.textContent = t(table.hidden ? 'groceries.showTable' : 'groceries.hideTable');
-  });
+  }, { signal: leaving });
   // A phone fires resize when its address bar hides or shows, with the same width:
   // nothing to draw again then. The one settings.ts sends after a change of settings is
   // not from the browser, and always draws.
@@ -327,7 +333,8 @@ export async function startGroceries() {
     width = window.innerWidth;
     clearTimeout(wait);
     wait = setTimeout(renderCharts, 150);
-  });
+  }, { signal: leaving });
+  leaving.addEventListener('abort', () => clearTimeout(wait));
   render();
 
   // The summary links to an offer with ?p=<key>: it opens the product it belongs to.

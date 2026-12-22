@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import { page as settings, setLanguage } from './format.ts';
-import { logoutNext, renderMenu, visibleMenu } from './menu.ts';
-import type { User } from './session.ts';
+import { logoutNext, startMenu } from './menu.ts';
+import { entryAt, html, icon, menuMarkup, OWNER_MENU, paintMenu, visibleMenu } from './menu-markup.ts';
+import { rememberedKeys, toUser, type User } from './session.ts';
 
-// Just enough of a page for renderMenu: a click goes from its target up to the document, as far
+// Just enough of a page for startMenu: a click goes from its target up to the document, as far
 // as nobody stops it.
 type Click = { target: Element; key?: string; composedPath: () => Element[]; stopPropagation: () => void };
 
@@ -34,6 +35,13 @@ class Element {
       child.parent = undefined;
     });
   }
+
+  classList = {
+    toggle: (name: string, on: boolean) => {
+      const names = this.className.split(' ').filter((n) => n && n !== name);
+      this.className = [...names, ...(on ? [name] : [])].join(' ');
+    },
+  };
 
   addEventListener(type: string, listener: (event: Click) => void, options?: { signal?: AbortSignal }) {
     const added = { type, listener };
@@ -75,6 +83,10 @@ class Element {
   }
 
   appendChild() {}
+
+  querySelectorAll(): Element[] {
+    return [];
+  }
 
   querySelector(selector: string): Element | null {
     return selector === 'img' ? this.img ?? null : null;
@@ -119,9 +131,10 @@ class Element {
   }
 }
 
-// A page with the elements the menu's markup makes, drawn as on the given entry. Home answers
-// `user`; `asked` holds the requests made to it.
-async function draw({ current = 'summary', root = '', address = 'https://dashboard.moilolon.com/', cookie = '', user = null as User | null, phone = false, kept = null as string | null, fails = false, early = (() => {}) as (parts: { entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
+// A page with the elements the menu's markup makes, as the build writes it for the given address:
+// the script beside it completes it and then the menu starts. Home answers `user` (it can change
+// with `home.user`); `asked` holds the requests made to it.
+async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = OWNER_MENU as string | null, fails = false, early = (() => {}) as (parts: { entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
@@ -167,45 +180,54 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
     });
     links = [...entries.innerHTML.matchAll(/<a class="([^"]*)" href="([^"]*)"/g)].map((m) => Object.assign(link(m[2]), { className: m[1] }));
   });
+  entries.querySelectorAll = () => links;
   entries.querySelector = ((selector: string) => links.find((a) => (selector === 'a.current' ? a.className.includes('current') : selector === `a[href="${a.getAttribute('href')}"]`)) ?? null) as () => null;
   // The way out, inside the panel of the account
   const signOut = new Element(accountPanel);
   accountPanel.querySelector = ((selector: string) => (selector === 'img' ? accountPanel.img : selector === 'button' ? signOut : null)) as () => null;
-  const saved: Record<string, string> = kept === null ? {} : { account: kept };
+  account.querySelector = () => accountEntry;
+  const saved: Record<string, string> = kept === null ? {} : { account: kept, ...(keptMenu === null ? {} : { menu: keptMenu }) };
   const asked: string[] = [];
+  const home = { user };
+  const root = { dataset: { embed: String(settings.embed) }, lang: settings.lang };
   const globals = {
     localStorage: { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value), removeItem: (key: string) => delete saved[key] },
-    sessionStorage: { getItem: () => null },
+    sessionStorage: { getItem: () => (settings.embed ? '{"embed":true,"settings":{}}' : null) },
     window: { dispatchEvent: () => true, matchMedia: () => width },
     document: Object.assign(page, {
-      documentElement: { dataset: {}, lang: '' },
+      documentElement: root,
       cookie,
       head: new Element(),
       getElementById: (id: string) => ids[id],
       createElement: () => new Element(),
       querySelector: () => new Element(),
     }),
+    navigator: { language: settings.lang },
     location: { search: '', hostname: 'localhost', href: address },
     fetch: async (url: string) => {
       asked.push(url);
       if (fails) {
         throw new TypeError('fetch failed');
       }
-      return new Response(JSON.stringify({ user }));
+      return new Response(JSON.stringify({ user: home.user }));
     },
   };
   for (const [name, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, name, { value, configurable: true });
   }
-  rewritten(menu, () => {
-    for (const part of [entries, bottom]) {
-      part.parent = menu;
-    }
-    menu.children = [entries, bottom];
-  });
-  renderMenu(root, current);
+  const written = menuMarkup(path);
+  entries.innerHTML = written.match(/id="entries">(.*)<\/div><div class="bottom"/)![1];
+  account.innerHTML = written.match(/id="account">(.*?)<\/span><div/)![1];
+  (accountEntry as Element & { href?: string }).href = 'https://moilolon.com/login';
+  try {
+    paintMenu(html, toUser, rememberedKeys, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'));
+  } catch {
+    // As in the page: what cannot be read is not painted
+  }
+  const beforeStart = { account: account.innerHTML, groups: entries.innerHTML, entry: accountEntry, links, address: (accountEntry as Element & { href?: string }).href };
+  const show = startMenu(path);
   // As the menu is before home answers
-  const first = { account: account.innerHTML, groups: entries.innerHTML || menu.innerHTML };
+  const first = { account: account.innerHTML, groups: entries.innerHTML };
   early({ entry: () => accountEntry, entries, accountPanel, signOut: () => signOut });
   await new Promise((done) => setTimeout(done, 10));
   return {
@@ -221,6 +243,9 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
     saved,
     signOut,
     first,
+    painted: beforeStart,
+    show,
+    home,
     asked,
     width,
     get accountEntry() {
@@ -233,8 +258,9 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
 
 const OWNER: User = { name: 'Ana <b>', avatar: 'https://example.com/a.png', role: 'owner' };
 const SIGNED = 'moilolon-session=1';
-// What the groups of the menu hold: written at first with the rest of the menu, and again for the owner
-const shown = (drawn: { menu: Element; entries: Element }) => drawn.entries.innerHTML || drawn.menu.innerHTML;
+const answered = () => new Promise((done) => setTimeout(done, 10));
+const shown = (drawn: { entries: Element }) => drawn.entries.innerHTML;
+const current = (drawn: { links: () => Element[] }) => drawn.links().filter((a) => a.className.includes('current')).map((a) => a.getAttribute('href'));
 
 describe('the groups of the menu', () => {
   const names = (owner: boolean, menu?: Parameters<typeof visibleMenu>[1]) => visibleMenu(owner, menu).map((g) => [g.group, g.entries.map((e) => e.id)]);
@@ -257,10 +283,11 @@ describe('the groups of the menu', () => {
 
 describe('the account entry', () => {
   it('is the sign-in back to this page without a session, and home is not asked', async () => {
-    const drawn = await draw({ address: 'https://dashboard.moilolon.com/groceries/' });
+    const drawn = await draw({ path: '/groceries/' });
     assert.equal(drawn.asked.length, 0);
-    assert.match(drawn.account.innerHTML, /<a class="item" id="account-entry" href="https:\/\/moilolon\.com\/login\?next=https%3A%2F%2Fdashboard\.moilolon\.com%2Fgroceries%2F">.*Sign in<\/a>/);
-    assert.doesNotMatch(shown(drawn), /menu\/?messages|Portfolio|Messages/);
+    assert.match(drawn.account.innerHTML, /<a class="item" id="account-entry" href="https:\/\/moilolon\.com\/login">.*Sign in<\/span>.*Entrar<\/span><\/a>/);
+    assert.equal(drawn.painted.address, 'https://moilolon.com/login?next=https%3A%2F%2Fdashboard.moilolon.com%2Fgroceries%2F');
+    assert.doesNotMatch(shown(drawn), /messages|Portfolio|Messages|Mensajes/);
   });
 
   it('is who is signed in, and the owner gets the private entries, with one request', async () => {
@@ -268,7 +295,7 @@ describe('the account entry', () => {
     assert.deepEqual(drawn.asked, ['https://moilolon.com/api/session']);
     assert.match(drawn.account.innerHTML, /<img src="https:\/\/example\.com\/a\.png" alt=""><span class="who">Ana &lt;b&gt;<\/span>/);
     assert.match(drawn.accountPanel.innerHTML, /action="https:\/\/moilolon\.com\/logout".*Sign out<\/button>/);
-    assert.match(shown(drawn), /Portfolio<\/div><a class="item" href="messages\/">/);
+    assert.match(shown(drawn), /Portfolio<\/span><\/div><a class="item" href="\/messages\/">/);
   });
 
   it('heads its panel with the picture, the name and, for the owner only, the role', async () => {
@@ -302,9 +329,9 @@ describe('the account entry', () => {
   });
 
   it('asks once on the private page too, which shows its entry from the start', async () => {
-    const drawn = await draw({ current: 'messages', root: '../', cookie: SIGNED, user: OWNER });
+    const drawn = await draw({ path: '/messages/', cookie: SIGNED, user: OWNER });
     assert.equal(drawn.asked.length, 1);
-    assert.match(drawn.menu.innerHTML, /Portfolio<\/div><a class="item current" href="\.\.\/messages\/">/);
+    assert.match(drawn.first.groups, /Portfolio<\/span><\/div><a class="item current" href="\/messages\/">/);
   });
 
   it('is not there when embedded, and home is not asked', async () => {
@@ -312,8 +339,8 @@ describe('the account entry', () => {
     try {
       const drawn = await draw({ cookie: SIGNED, user: OWNER });
       assert.equal(drawn.asked.length, 0);
-      assert.equal(drawn.menu.innerHTML, '');
-      assert.equal(drawn.account.innerHTML, '');
+      assert.equal(drawn.entries.innerHTML, drawn.painted.groups);
+      assert.doesNotMatch(drawn.account.innerHTML, /class="who"/);
     } finally {
       settings.embed = false;
     }
@@ -321,16 +348,16 @@ describe('the account entry', () => {
 
   it('signs out to the same page on a public one', async () => {
     const address = 'https://dashboard.moilolon.com/groceries/?p=milk';
-    const drawn = await draw({ current: 'groceries', root: '../', address, cookie: SIGNED, user: OWNER });
+    const drawn = await draw({ path: '/groceries/', address, cookie: SIGNED, user: OWNER });
     drawn.accountEntry.click();
     assert.equal((drawn.accountNext as Element & { value?: string }).value, address);
   });
 
   it('signs out to the summary on a private page', async () => {
-    const drawn = await draw({ current: 'messages', root: '../', address: 'https://dashboard.moilolon.com/messages/', cookie: SIGNED, user: OWNER });
+    const drawn = await draw({ path: '/messages/', cookie: SIGNED, user: OWNER });
     drawn.accountEntry.click();
     assert.equal((drawn.accountNext as Element & { value?: string }).value, 'https://dashboard.moilolon.com/');
-    assert.equal(logoutNext('summary', '', 'https://dashboard.moilolon.com/?lang=es'), 'https://dashboard.moilolon.com/?lang=es');
+    assert.equal(logoutNext(entryAt('/'), 'https://dashboard.moilolon.com/?lang=es'), 'https://dashboard.moilolon.com/?lang=es');
   });
 
   it('says whose account its button is, in both languages', async () => {
@@ -358,11 +385,11 @@ describe('the account entry', () => {
       user: OWNER,
       early: ({ entries }) => {
         const before = new Element(entries);
-        before.setAttribute('href', 'groceries/');
+        before.setAttribute('href', '/groceries/');
         before.focus();
       },
     });
-    assert.equal(drawn.focused(), drawn.links().find((a) => a.getAttribute('href') === 'groceries/'));
+    assert.equal(drawn.focused(), drawn.links().find((a) => a.getAttribute('href') === '/groceries/'));
   });
 
   it('takes no focus of its own when home answers', async () => {
@@ -424,7 +451,7 @@ describe('the remembered account', () => {
     let entry: Element | undefined;
     const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, early: (parts) => (entry = parts.entry()) });
     assert.match(drawn.first.account, /<span class="who">Ana &lt;b&gt;<\/span>/);
-    assert.match(drawn.first.groups, /href="messages\/"/);
+    assert.match(drawn.first.groups, /href="\/messages\/"/);
     assert.equal(drawn.accountEntry, entry);
     assert.equal(drawn.asked.length, 1);
   });
@@ -477,18 +504,17 @@ describe('the remembered account', () => {
 
   it('moves the keyboard from an entry that goes with the role to the one of the page', async () => {
     const drawn = await draw({
-      current: 'groceries',
-      root: '../',
+      path: '/groceries/',
       cookie: SIGNED,
       user: { ...OWNER, role: 'viewer' },
       kept,
       early: ({ entries }) => {
         const messages = new Element(entries);
-        messages.setAttribute('href', '../messages/');
+        messages.setAttribute('href', '/messages/');
         messages.focus();
       },
     });
-    assert.equal(drawn.focused(), drawn.links().find((a) => a.getAttribute('href') === '../groceries/'));
+    assert.equal(drawn.focused(), drawn.links().find((a) => a.getAttribute('href') === '/groceries/'));
   });
 
   it('stays when home does not answer', async () => {
@@ -499,9 +525,8 @@ describe('the remembered account', () => {
   });
 
   it('keeps the entry of a private page, whatever home says', async () => {
-    const drawn = await draw({ current: 'messages', root: '../', cookie: SIGNED, user: null, kept });
-    assert.match(drawn.menu.innerHTML, /Portfolio/);
-    assert.equal(drawn.entries.innerHTML, '');
+    const drawn = await draw({ path: '/messages/', cookie: SIGNED, user: null, kept });
+    assert.match(shown(drawn), /Portfolio/);
   });
 
   it('is forgotten and not drawn without the cookie, and home is not asked', async () => {
@@ -543,10 +568,122 @@ describe('the remembered account', () => {
       const drawn = await draw({ user: OWNER, kept });
       assert.equal(drawn.asked.length, 0);
       assert.equal(drawn.saved.account, kept);
-      assert.equal(drawn.account.innerHTML, '');
+      assert.doesNotMatch(drawn.account.innerHTML, /class="who"/);
     } finally {
       settings.embed = false;
     }
+  });
+});
+
+describe('the menu in the page, before its script starts', () => {
+  const kept = JSON.stringify(OWNER);
+
+  it('is written with the entry of each page marked, whatever the shape of its address', () => {
+    const marked = (path: string) => [...menuMarkup(path).matchAll(/class="item current" href="([^"]*)"/g)].map((m) => m[1]);
+    for (const path of ['/groceries/', '/groceries', '/groceries/index.html']) {
+      assert.deepEqual(marked(path), ['/groceries/'], path);
+    }
+    assert.deepEqual(marked('/'), ['/']);
+    assert.deepEqual(marked('/index.html'), ['/']);
+    assert.deepEqual(marked('/_not-found'), []);
+  });
+
+  it('says nothing of a private entry, except on its own page', () => {
+    for (const path of ['/', '/groceries/', '/_not-found']) {
+      assert.doesNotMatch(menuMarkup(path), /messages|mensajes|portfolio/i, path);
+    }
+    assert.match(menuMarkup('/messages/'), /href="\/messages\/"/);
+  });
+
+  it('has who is signed in and the owner\'s entries, and the script leaves both as they are', async () => {
+    const drawn = await draw({ path: '/groceries/', cookie: SIGNED, user: OWNER, kept });
+    assert.match(drawn.painted.account, /<span class="who">Ana &lt;b&gt;<\/span>/);
+    assert.match(drawn.painted.groups, /href="\/messages\/"/);
+    assert.match(drawn.painted.groups, /class="item current" href="\/groceries\/"/);
+    assert.equal(drawn.accountEntry, drawn.painted.entry);
+    assert.equal(drawn.links(), drawn.painted.links);
+    drawn.accountEntry.click();
+    assert.equal(drawn.accountPanel.hidden, false);
+  });
+
+  it('has no private entry for another role, nor without the cookie', async () => {
+    const viewer = await draw({ cookie: SIGNED, fails: true, kept: JSON.stringify({ ...OWNER, role: 'viewer' }) });
+    assert.match(viewer.painted.account, /class="who"/);
+    assert.doesNotMatch(viewer.painted.groups, /messages/);
+    const nobody = await draw({ kept });
+    assert.doesNotMatch(nobody.painted.account, /class="who"/);
+    assert.doesNotMatch(nobody.painted.groups, /messages/);
+    assert.deepEqual(nobody.saved, {});
+  });
+
+  it('keeps the owner\'s menu for the next page once home has answered, and only the owner\'s', async () => {
+    assert.equal((await draw({ cookie: SIGNED, user: OWNER })).saved.menu, OWNER_MENU);
+    assert.equal('menu' in (await draw({ cookie: SIGNED, user: { ...OWNER, role: 'viewer' }, kept })).saved, false);
+    assert.equal('menu' in (await draw({ cookie: SIGNED, user: null, kept })).saved, false);
+  });
+
+  it('is corrected as it starts when the menu kept is of another version of the site', async () => {
+    const old = JSON.stringify([{ title: { en: 'Old', es: 'Viejo' }, entries: [{ path: '/old/', icon: '<path d="M0 0"/>', title: { en: 'Old', es: 'Viejo' } }] }]);
+    const drawn = await draw({ cookie: SIGNED, fails: true, kept, keptMenu: old });
+    assert.match(drawn.painted.groups, /href="\/old\/"/);
+    assert.doesNotMatch(drawn.first.groups, /old/);
+    assert.match(drawn.first.groups, /href="\/messages\/"/);
+  });
+
+  it('paints no menu kept that does not have its shape', async () => {
+    const entry = { path: '/x/', icon: '<path d="M0 0"/>', title: { en: 'X', es: 'X' } };
+    const group = (change: object) => [{ title: { en: 'G', es: 'G' }, entries: [{ ...entry, ...change }] }];
+    for (const tampered of ['not json', 'null', '[]', '{}', '[null]', '[{"title":{"en":"G","es":"G"}}]', ...[{ path: 'javascript:alert(1)' }, { path: '//evil.example/' }, { path: 'https://evil.example/' }, { icon: '<img src=x onerror=alert(1)>' }, { icon: '<path d="M0 0" onclick="x"/>' }, { title: { en: 1, es: 'X' } }].map((c) => JSON.stringify(group(c)))]) {
+      const drawn = await draw({ cookie: SIGNED, fails: true, kept, keptMenu: tampered });
+      assert.match(drawn.painted.groups, /href="\/groceries\/"/, tampered);
+      assert.doesNotMatch(drawn.painted.groups, /evil|javascript|onerror|onclick|undefined/, tampered);
+      assert.match(drawn.first.groups, /href="\/messages\/"/, tampered);
+    }
+    const written = await draw({ cookie: SIGNED, fails: true, kept, keptMenu: JSON.stringify(group({ title: { en: '<b>', es: '"' } })) });
+    assert.match(written.painted.groups, /&lt;b&gt;.*&quot;/);
+  });
+});
+
+describe('going to another page', () => {
+  it('moves the mark, keeps the links and asks home again', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    const links = drawn.links();
+    drawn.show('/groceries/');
+    assert.deepEqual(current(drawn), ['/groceries/']);
+    assert.equal(drawn.links(), links);
+    await answered();
+    assert.equal(drawn.asked.length, 2);
+    drawn.show('/groceries/index.html');
+    assert.equal(drawn.asked.length, 2, 'the same page is not another one');
+  });
+
+  it('takes out what home no longer gives', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    drawn.home.user = null;
+    drawn.show('/groceries/');
+    await answered();
+    assert.doesNotMatch(shown(drawn), /messages/);
+    assert.match(drawn.account.innerHTML, /href="https:\/\/moilolon\.com\/login/);
+    assert.deepEqual(drawn.saved, {});
+  });
+
+  it('takes out the private entry on leaving its page when home has not said who is the owner', async () => {
+    const drawn = await draw({ path: '/messages/', cookie: SIGNED, fails: true });
+    assert.match(shown(drawn), /messages/);
+    drawn.show('/');
+    assert.doesNotMatch(shown(drawn), /messages/);
+    assert.deepEqual(current(drawn), ['/']);
+  });
+
+  it('closes an open panel, and signing out follows the page', async () => {
+    const drawn = await draw({ path: '/messages/', cookie: SIGNED, user: OWNER });
+    drawn.accountEntry.click();
+    drawn.show('/groceries/');
+    assert.equal(drawn.accountPanel.hidden, true);
+    assert.equal(drawn.accountEntry.attributes['aria-expanded'], 'false');
+    (globalThis.location as { href: string }).href = 'https://dashboard.moilolon.com/groceries/';
+    drawn.accountEntry.click();
+    assert.equal((drawn.accountNext as Element & { value?: string }).value, 'https://dashboard.moilolon.com/groceries/');
   });
 });
 

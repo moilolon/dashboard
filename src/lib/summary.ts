@@ -1,18 +1,23 @@
 // The summary page: a card per dashboard with its figures, and the alerts of what has changed.
 
 import { $, ago, applyTexts, change, esc, fmt, minusDays, setup, t } from './format.ts';
-import { renderMenu } from './menu.ts';
-import { loadPrices, priceAt, productPrice } from './prices.ts';
+import { priceAt, pricesOfVisit, productPrice } from './prices.ts';
 
-export async function startSummary() {
+export async function startSummary(leaving: AbortSignal) {
   setup();
   applyTexts();
-  renderMenu('', 'summary');
   let data;
   try {
-    data = await loadPrices();
+    data = await pricesOfVisit();
   } catch {
+    if (leaving.aborted) {
+      return;
+    }
     $('groceries-sub').textContent = t('summary.loadError');
+    return;
+  }
+  // The visitor may have gone to another page meanwhile
+  if (leaving.aborted) {
     return;
   }
   const today = data.updated;
@@ -31,8 +36,8 @@ export async function startSummary() {
 
   const status = changed.length && basket > basketBefore ? 'warn' : 'ok';
   $('headline').innerHTML = `<span class="dot ${status}"></span>${changed.length ? t('summary.changed', { n: changed.length }) : t('summary.noChanges')}`;
-  $('alerts').innerHTML = changed.slice(0, 6).map((c) => `<a class="chip" href="groceries/?p=${encodeURIComponent(c.p.id)}"><b>${esc(c.p.name)}</b>${change(c.before, c.now, true)}<span class="of">${esc(c.p.store)}</span></a>`).join('')
-    + (changed.length > 6 ? `<a class="chip" href="groceries/"><span class="of">${t('summary.more', { n: changed.length - 6 })}</span></a>` : '');
+  $('alerts').innerHTML = changed.slice(0, 6).map((c) => `<a class="chip" href="/groceries/?p=${encodeURIComponent(c.p.id)}"><b>${esc(c.p.name)}</b>${change(c.before, c.now, true)}<span class="of">${esc(c.p.store)}</span></a>`).join('')
+    + (changed.length > 6 ? `<a class="chip" href="/groceries/"><span class="of">${t('summary.more', { n: changed.length - 6 })}</span></a>` : '');
 
   const perStore: Record<string, number> = {};
   list.forEach((p) => {

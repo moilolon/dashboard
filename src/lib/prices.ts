@@ -67,6 +67,21 @@ export async function loadPrices(): Promise<Prices> {
   return preparePrices(await response.json() as PricesFile);
 }
 
+// The prices of the last minutes, kept while the visitor goes from a page to another: with them at
+// hand a page is drawn whole in its first paint. A failure is not kept.
+const FRESH = 5 * 60 * 1000;
+let kept: { at: number; prices: Promise<Prices> } | undefined;
+export function pricesOfVisit(): Promise<Prices> {
+  if (!kept || Date.now() - kept.at > FRESH) {
+    const asked = { at: Date.now(), prices: loadPrices() };
+    kept = asked;
+    asked.prices.catch(() => {
+      kept = kept === asked ? undefined : kept;
+    });
+  }
+  return kept.prices;
+}
+
 // The offers that are still in the catalogue, by name, and put together by product.
 export function preparePrices(data: PricesFile): Prices {
   const list = Object.entries(data.products)

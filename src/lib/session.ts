@@ -7,16 +7,18 @@ export interface User {
   role: string | null;
 }
 
-// Where the last answer of home is kept. In localStorage, so that a new tab and the next visit
-// have it too. It is only read with the session cookie, and forgotten when a page is next opened
-// without it: a session that ended elsewhere leaves it until then.
-const KEY = 'account';
+// Where the last answer of home is kept, and the menu that goes with it when it is the owner's. In
+// localStorage, so that a new tab and the next visit have it too. It is only read with the session
+// cookie, and forgotten when a page is next opened without it: a session that ended elsewhere
+// leaves it until then.
+export const rememberedKeys = { account: 'account', menu: 'menu' };
 
 export const hasSession = (cookie: string) => /(?:^|; )moilolon-session=/.test(cookie);
 
 // What home answers and what was kept are both read through this: only what the menu shows, or
-// nobody when it does not have that shape.
-function toUser(value: unknown): User | null {
+// nobody when it does not have that shape. It is also written inline in the page (menu-markup.ts):
+// it must be self-contained.
+export function toUser(value: unknown): User | null {
   const { name, avatar, role } = (value ?? {}) as Record<string, unknown>;
   const optional = (part: unknown) => part === null || typeof part === 'string';
   return typeof name === 'string' && optional(avatar) && optional(role)
@@ -27,20 +29,22 @@ function toUser(value: unknown): User | null {
 /** The visitor home last spoke of, to draw the menu before it answers. */
 export function rememberedUser(): User | null {
   try {
-    return toUser(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+    return toUser(JSON.parse(localStorage.getItem(rememberedKeys.account) ?? 'null'));
   } catch {
     // No storage, or not what was kept
     return null;
   }
 }
 
-/** Keeps who the visitor is, or forgets it with null. */
-export function rememberUser(user: User | null) {
+/** Keeps who the visitor is and, for the owner, their menu; or forgets both with null. */
+export function rememberUser(user: User | null, menu: string | null = null) {
   try {
-    if (user) {
-      localStorage.setItem(KEY, JSON.stringify(user));
-    } else {
-      localStorage.removeItem(KEY);
+    for (const [key, value] of [[rememberedKeys.account, user && JSON.stringify(user)], [rememberedKeys.menu, menu]] as const) {
+      if (value) {
+        localStorage.setItem(key, value);
+      } else {
+        localStorage.removeItem(key);
+      }
     }
   } catch {
     // No storage: the menu waits for home on every page
@@ -50,7 +54,7 @@ export function rememberUser(user: User | null) {
 /**
  * The visitor's session: who they are, null when there is nobody, or undefined when home could
  * not say. Home is only asked when its moilolon-session cookie says there may be one, as nav.js
- * does: a visitor without one causes no request. The menu asks once per page, and its private
+ * does: a visitor without one causes no request. The menu asks once per page shown, and its private
  * entries and its account entry share the answer.
  */
 export async function readSession(cookie: string, ask: typeof fetch = fetch): Promise<User | null | undefined> {
