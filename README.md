@@ -18,7 +18,8 @@
 
 ## ✨ What this is
 
-A Next.js site with **dashboards that draw data from home**. Its pages are made in the build,
+A Next.js site with **dashboards that draw data from home**. Its public pages are made in the
+build,
 with no server code: what is on `main` is the site. The data is not edited here by hand: n8n
 writes it from the NAS at home, and each dashboard reads it when it loads.
 
@@ -26,6 +27,7 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 |---|---|---|
 | 🏠 | [**Summary**](https://dashboard.moilolon.com/) | A card per dashboard with its figures, and alerts of what has changed |
 | 🛒 | [**Groceries**](https://dashboard.moilolon.com/groceries/) | What each product costs at Mercadona and Gadis, which store is cheapest and how the prices change |
+| ✉️ | [**Messages**](https://dashboard.moilolon.com/messages/) | Private: the messages sent through the contact form of my portfolio |
 
 ---
 
@@ -64,7 +66,7 @@ writes it from the NAS at home, and each dashboard reads it when it loads.
 
 | Area | What it holds |
 |---|---|
-| `src/app/` | The pages (the summary and groceries), their layout and the styles with the themes (light and dark) |
+| `src/app/` | The pages (the summary, groceries and the private messages), their layout and the styles with the themes (light and dark) |
 | `src/lib/` | What the pages share: settings, menu, formats, charts and every text in English and Spanish, with its tests |
 | `groceries/prices.json` | The price history that n8n writes; the build serves it at `/groceries/prices.json` |
 | `.github/` | The checks workflow, the script that validates `prices.json`, the labeler, Dependabot and the code owners |
@@ -101,6 +103,9 @@ flowchart LR
   minute or so, including the ones n8n makes after each reading of the prices (`Prices: N changes`).
 - **One dashboard per page**, with its script and its data file. The charts are hand-written
   SVG: no charting libraries to update.
+- **The private panel.** `/messages` asks for the session of moilolon.com
+  ([`@moilolon/auth`](https://github.com/moilolon/auth)): without one it goes to the sign-in,
+  and the database lets only the owner's session read. The other pages never run a function.
 - **Settings** (language, theme, light or dark, menu, width) are saved in each visitor's
   browser. Language and mode are shared with the other moilolon.com sites through two
   cookies of the domain.
@@ -119,6 +124,9 @@ the catalogue. The quantities, the suggestions and the rest of the catalogue sta
 private repo. Whatever is published stays in the history even if it is deleted later, so
 each new piece of data is decided before it is added.
 
+The contact messages are not public: they are in neither the repo nor the build. They stay in
+the database and are read when the owner opens the panel.
+
 The pages ask search engines not to index them, but anyone with the address can see them.
 
 ---
@@ -132,6 +140,8 @@ The pages ask search engines not to index them, but anyone with the address can 
 | Saved settings | The browser (`localStorage`) | The visitor's choices, per browser |
 | `moilolon-lang`, `moilolon-theme` | Cookies of `.moilolon.com` | Language and mode shared with the other moilolon.com sites; they win over the saved settings |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_MOISES` | Secret and variable of the `telegram` environment | Only for the checks workflow, to report a failure on `main` on Telegram |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Vercel, or `.env.local` | Where the private panel reads; the other pages need neither |
+| `AUTH_COOKIE_DOMAIN` | Vercel, Production only | `.moilolon.com`, so the session is the one of the other sites |
 | `next dev` | Local use | The dashboards need the Next.js server to read `prices.json` (see Getting started) |
 
 ---
