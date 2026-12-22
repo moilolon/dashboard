@@ -99,8 +99,9 @@ export function perWeek(items: Item[], today: string, loaded: Item[] = items, mo
     }
   });
   const weeks = [...counts].reverse().map(([start, count]) => ({ start, count }));
-  // The week of the oldest one loaded may have had more before it
-  return { weeks, older, partial: more && weeks[0].start === oldest };
+  // The week of the oldest one loaded may have had more before it. With nothing to count, the
+  // chart shows no weeks to say it about
+  return { weeks, older, partial: more && items.length > 0 && weeks[0].start === oldest };
 }
 
 // One address and nothing that a mailto: would read as more: no separator, no scheme (:), no
@@ -111,10 +112,12 @@ const ADDRESS = /^[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}@,;:<>"]+@[^\s
 const encode = (text: string) => encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\ufffd'));
 
 /**
- * What was written as email, cut at commas, semicolons and spaces: each piece with the address
- * that answers it, or `null` when it is not one. The separators are pieces too, so that all of
- * them together are what was written. All of it is what a
- * visitor typed: a link has that one recipient and the subject, on one line, and nothing else.
+ * Cuts the email field at commas, semicolons and spaces. A piece that is an email address comes
+ * with a link that answers it; any other, the separators included, comes with `null`. Joined,
+ * the pieces give back the field as the visitor wrote it.
+ *
+ * A visitor typed the field and the subject, so a link holds one recipient and the subject, on
+ * one line, and nothing else.
  */
 export function replyLinks(email: string, subject: string) {
   const query = `?subject=${encode(`Re: ${subject.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')}`)}`;

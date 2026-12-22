@@ -155,6 +155,8 @@ describe('the messages of each week', () => {
     assert.ok(all.partial);
     assert.deepEqual(perWeek([loaded[0]], TODAY, loaded, true).weeks.map((week) => week.count), [0, 0, 1]);
     assert.ok(!perWeek(loaded, TODAY).partial);
+    // A search with no match: no note about a week beside the no-match text
+    assert.ok(!perWeek([], TODAY, loaded, true).partial);
     const old = [item('2024-01-01')];
     assert.ok(!perWeek(old, TODAY, old, true).partial);
   });
