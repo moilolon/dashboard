@@ -26,3 +26,10 @@ describe('the top bar', () => {
     assert.ok(top !== -1 && embed > top);
   });
 });
+
+describe('the bar on a phone', () => {
+  it('moves the bottom of the menu in the document at the width the stylesheet moves it on screen', () => {
+    const width = readFileSync('src/lib/menu.ts', 'utf8').match(/const PHONE = '\(max-width: (\d+)px\)';/)![1];
+    assert.match(css, new RegExp(`@media \\(max-width: ${width}px\\) \\{\\n[^@]*\\.menu \\.bottom \\{ order: -1;`));
+  });
+});

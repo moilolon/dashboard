@@ -30,15 +30,18 @@ the process).
   row-level policy that lets only the owner read them (migrations and login live in home).
   The server writes each message as a card; the search, the filters and the figures
   (`messages.ts`, `messages-view.ts`) work in the browser on those cards.
-  `requireRole('owner')` of `@moilolon/auth` is the gate; the menu entry only follows what
-  home's `/api/session` says (`src/lib/session.ts`). `src/proxy.ts` renews the session and
-  covers only `/messages`: every other address must keep coming from the build.
+  `requireRole('owner')` of `@moilolon/auth` is the gate; its menu entry (`private: true` in
+  `MENU`, group *Portfolio*) only follows what home's `/api/session` says. `src/proxy.ts`
+  renews the session and covers only `/messages`: every other address must keep coming from
+  the build.
   - Variables, set in Vercel: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, and in Production
     only `AUTH_COOKIE_DOMAIN`. The integration also leaves a secret key, a JWT secret and
     `POSTGRES_*` there: nothing here reads them.
   - `src/lib/messages.test.ts` runs the built page against a Supabase made in the test.
-- The account button is `<moilolon-account>`, beside the settings in the menu; `nav.js` of home
-  draws it.
+- The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu.ts`): the
+  sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
+  summary from a private one. It asks home's `/api/session` once per page, only with the
+  `moilolon-session` cookie (`src/lib/session.ts`); the private entries use the same answer.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Three test files check the built site (the script of the
@@ -65,7 +68,8 @@ the process).
   moilolon's workbench repo and runs from its checkout), then redraw the images above.
 - **Adding a dashboard:** its folder in `src/app/` with its `page.tsx`, its script in `src/lib/`
   started from `Boot.tsx`, its entry in `MENU` (`menu.ts`), its texts in both languages
-  (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table.
+  (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one is
+  `private: true` in `MENU` and has 🔒 beside its name in that table.
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
   `light`, `dark`) and `width` (`narrow`, `full`) fix that frame's settings without saving them.
   Embedded, the links to the stores open in the whole window (`storeLinkTarget` in `prices.ts`):
