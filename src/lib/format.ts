@@ -44,8 +44,14 @@ export function t(key: string, values: Values = {}): string {
 }
 
 // Fills in the texts written in the page: data-i18n for the content, data-i18n-label for
-// aria-label and data-i18n-placeholder for the placeholder.
+// aria-label and data-i18n-placeholder for the placeholder. data-es is the Spanish of an option the
+// build wrote (both.ts), for a page reached without a load.
 export function applyTexts() {
+  if (page.lang === 'es') {
+    document.querySelectorAll<HTMLElement>('[data-es]').forEach((el) => {
+      el.textContent = el.dataset.es!;
+    });
+  }
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     el.textContent = t(el.dataset.i18n!);
   });

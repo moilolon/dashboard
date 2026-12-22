@@ -9,19 +9,20 @@ const css = readFileSync('src/app/globals.css', 'utf8').replaceAll('\r\n', '\n')
 
 describe('the top bar', () => {
   it('keeps its own height on a narrow window', () => {
-    assert.match(css, /@media \(max-width: 800px\) \{\n[^@]*? {2}body \{[^}]*grid-template-rows: auto 1fr;/);
+    assert.match(css, /@media \(max-width: 800px\) \{\n {2}body \{[^}]*grid-template-rows: auto 1fr;/);
   });
 
   it('keeps its own height with the menu set at the top', () => {
     assert.match(css, /^:root\[data-menu="top"\] body \{[^}]*grid-template-rows: auto 1fr;/m);
   });
 
-  // The scrollbar comes with the content: without its room kept, the bar is painted wider than it
-  // ends up, and at some widths it goes from one row to two
-  it('keeps the room of the scrollbar from the start, except embedded, where there is no bar', () => {
-    assert.match(css, /@media \(max-width: 800px\) \{\n {2}:root:not\(\[data-embed="true"\]\) \{ scrollbar-gutter: stable; \}/);
-    assert.match(css, /^:root\[data-menu="top"\]:not\(\[data-embed="true"\]\) \{ scrollbar-gutter: stable; \}/m);
-    assert.equal(css.match(/scrollbar-gutter/g)!.length, 2);
+  // Measured in a browser: without this the bar went to two rows when the scrollbar came
+  it('goes to a second row at the same widths with a scrollbar and without', () => {
+    for (const [bar, entry] of [[/\n {2}\.menu \{[^}]*padding: 8px (\d+)px;/, /\n {2}\.menu \.entries a:last-child \{ margin-right: max\(0px, 100% \+ (\d+)px - 100vw \+ 17px\); \}/], [/\n:root\[data-menu="top"\] \.menu \{[^}]*padding: 8px (\d+)px;/, /\n:root\[data-menu="top"\] \.menu \.entries a:last-child \{ margin-right: max\(0px, 100% \+ (\d+)px - 100vw \+ 17px\); \}/]]) {
+      // The entry adds back the padding of both sides of the bar
+      assert.equal(Number(css.match(entry)![1]), 2 * Number(css.match(bar)![1]));
+    }
+    assert.doesNotMatch(css, /scrollbar-gutter/, 'it leaves an empty strip on a short page');
   });
 
   it('leaves the embedded page, which has no menu, on a row of the whole window', () => {

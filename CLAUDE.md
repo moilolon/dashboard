@@ -33,6 +33,15 @@ the process).
     a public page**, that script included: the owner's menu is kept in `localStorage` (`menu`) when
     home says who they are, and the script draws it from there, once checked. The styles of a private
     page go in its own folder (`messages/messages.css`). `built.test.ts` checks it.
+- **Nothing moves after the first paint of a public page.** The build writes what the page opens
+  with, from `groceries/prices.json` and in both languages (`src/lib/both.ts`,
+  `src/components/Built.tsx`), with the same functions its script draws it with (`summaryParts`,
+  `builtGroceries`); `PagePaint` ends the page with a small script (how long ago the update was, the
+  options in Spanish) and holds the first paint until then. What is only drawn in the browser (the
+  charts, the products) has its room kept in `globals.css`.
+  - The bar at the top wraps at the same widths with a scrollbar and without: its last entry has a
+    margin that makes up for it. With a session nobody has spoken of yet (`data-visitor="unknown"`,
+    set by `paintMenu`) it has two rows from the start, and says nothing of why.
 - **Going from a panel to another does not load the page again** (`navigation.ts`): a click on a link
   to another public panel goes through Next's router, and the menu stays. The browser follows the
   rest: a link to the same page, and every link when embedded. The prices are kept five minutes for

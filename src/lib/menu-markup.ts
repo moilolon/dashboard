@@ -127,7 +127,8 @@ export const html = htmlParts();
 
 // Completes the menu the build wrote, before the first paint: the sign-in that comes back here or,
 // with the session cookie, who was last signed in and the owner's entries. What it draws is noted
-// in data-painted, for menu.ts to take it as it is.
+// in data-painted, for menu.ts to take it as it is. With a session but nothing remembered of it, <html>
+// says so (data-visitor), and the bar at the top keeps the room of what home may answer.
 export function paintMenu(parts: typeof html, readUser: typeof toUser, keys: typeof rememberedKeys, label: Words, userIcon: string) {
   const root = document.documentElement;
   const slot = document.getElementById('account')!;
@@ -141,6 +142,7 @@ export function paintMenu(parts: typeof html, readUser: typeof toUser, keys: typ
   const kept = (key: string) => JSON.parse(localStorage.getItem(key) || 'null');
   const user = readUser(kept(keys.account));
   if (!user) {
+    root.dataset.visitor = 'unknown';
     return;
   }
   slot.innerHTML = parts.account(user, label[root.lang as Lang], userIcon);
@@ -151,6 +153,8 @@ export function paintMenu(parts: typeof html, readUser: typeof toUser, keys: typ
     const current = entries.querySelector('a.current');
     entries.innerHTML = parts.entries(groups, current ? current.getAttribute('href')! : '');
     entries.dataset.painted = JSON.stringify(groups);
+  } else if (user.role === 'owner') {
+    root.dataset.visitor = 'unknown';
   }
 }
 
