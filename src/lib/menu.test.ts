@@ -61,6 +61,10 @@ class Element {
     this.attributes[name] = value;
   }
 
+  // The picture inside, for the elements a test gives one
+  img?: Element;
+  outerHTML = '';
+
   // Only for the selector of the menu: an option of the settings
   closest(selector: string) {
     return selector === 'button[data-key]' && this.dataset.key ? this : null;
@@ -68,8 +72,12 @@ class Element {
 
   appendChild() {}
 
-  querySelector() {
-    return null;
+  querySelector(selector: string): Element | null {
+    return selector === 'img' ? this.img ?? null : null;
+  }
+
+  fail() {
+    this.dispatch('error');
   }
 
   insertAdjacentHTML(_where: string, html: string) {
@@ -116,6 +124,7 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
   const width = Object.assign(new Element(), { matches: phone });
   settingsPanel.hidden = true;
   accountPanel.hidden = true;
+  accountPanel.img = new Element();
   const ids: Record<string, Element> = { 'menu': menu, 'entries': entries, 'bottom': bottom, 'settings': settingsPanel, 'settings-button': settingsButton, 'account': account, 'account-entry': accountEntry, 'account-panel': accountPanel, 'account-next': accountNext };
   // As in a browser, writing a part of the menu makes new elements and drops the focus on the old
   const rewritten = (part: Element, renew: () => void) => {
@@ -135,6 +144,7 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
   rewritten(account, () => {
     accountEntry.parent = undefined;
     accountEntry = new Element(account);
+    accountEntry.img = new Element();
     ids['account-entry'] = accountEntry;
   });
   let links: Element[] = [];
@@ -256,6 +266,15 @@ describe('the account entry', () => {
     const drawn = await draw({ cookie: SIGNED, user: { ...OWNER, avatar: 'javascript:alert(1)' } });
     assert.doesNotMatch(drawn.account.innerHTML, /<img/);
     assert.match(drawn.account.innerHTML, /<svg/);
+  });
+
+  it('gives way to the user icon when the picture does not load, in the entry and in its panel', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    for (const image of [drawn.accountEntry.img!, drawn.accountPanel.img!]) {
+      assert.equal(image.outerHTML, '');
+      image.fail();
+      assert.match(image.outerHTML, /^<svg [^>]*aria-hidden="true"><circle /);
+    }
   });
 
   it('gives no private entry to another role', async () => {
