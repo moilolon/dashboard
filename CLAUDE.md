@@ -40,8 +40,8 @@ the process).
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Three test files check the built site (the script of the
-  `<head>`, and the old addresses and `/messages`, which start `next start`): they are skipped without a build, so
-  run `npm run build` first, as the `checks` job does.
+  `<head>`, and the old addresses and `/messages`, which start `next start`): they are skipped
+  without a build, so run `npm run build` first, as the `checks` job does.
 - **`/index.html` and `/groceries/index.html` are kept:** while the site was a folder of HTML files
   they answered with the page, and something outside links to them. `next.config.ts` rewrites them
   to `/` and `/groceries/` (a rewrite, not a redirect, so the query string goes along and Vercel

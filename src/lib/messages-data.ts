@@ -13,19 +13,30 @@ export interface Message {
   status: string;
 }
 
-/** Newest first, or `null` when they could not be read: a failure is not an empty list. */
-export async function readMessages(): Promise<Message[] | null> {
+/** How many are shown, the newest ones; the page says so when there are more. */
+export const SHOWN = 200;
+
+// For the whole read, the library's retries included
+const DEADLINE = 4000;
+
+/**
+ * The newest first and how many there are in all, or `null` when they could not be read in
+ * time: a failure is not an empty list.
+ */
+export async function readMessages(): Promise<{ messages: Message[]; total: number } | null> {
   try {
     const client = await createClient();
-    const { data, error } = await client
+    const { data, error, count } = await client
       .from('contact_messages')
-      .select('id, name, email, subject, message, created_at, status')
-      .order('created_at', { ascending: false });
+      .select('id, name, email, subject, message, created_at, status', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .limit(SHOWN)
+      .abortSignal(AbortSignal.timeout(DEADLINE));
     if (error) {
       console.error('contact_messages could not be read:', error.code, error.message);
       return null;
     }
-    return data as Message[];
+    return { messages: data as Message[], total: count ?? data.length };
   } catch (error) {
     console.error('contact_messages could not be read:', error instanceof Error ? error.message : error);
     return null;

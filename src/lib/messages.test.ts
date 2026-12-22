@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { authMatcher } from '@moilolon/auth';
 import { config } from '../proxy.ts';
+import { startMessages } from './messages.ts';
 
 // /messages on the built site (`next start`, so it needs `npm run build` first) against a
 // Supabase made here: it signs the tokens with its own key and serves the table. Nothing
@@ -25,8 +26,10 @@ async function sign(key: CryptoKeyPair, claims: Record<string, unknown>) {
   return `${head}.${Buffer.from(signature).toString('base64url')}`;
 }
 
+const session = (token: string, expired = false) => ({ access_token: token, refresh_token: 'refresh', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + (expired ? -60 : 3600), user: { id: '11111111-1111-4111-8111-111111111111' } });
+
 // The session cookie as @supabase/ssr reads it. Its name comes from the project's host (127.0.0.1)
-const cookie = (token: string) => `sb-127-auth-token=base64-${b64({ access_token: token, refresh_token: 'refresh', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: '11111111-1111-4111-8111-111111111111' } })}`;
+const cookie = (token: string, expired = false) => `sb-127-auth-token=base64-${b64(session(token, expired))}`;
 
 const HTML = '<img src=x onerror=alert(1)>';
 const ROW = {
@@ -60,24 +63,39 @@ describe('/messages, as built', { skip }, () => {
   let server: ChildProcess | undefined;
   let key: CryptoKeyPair;
   let rows: unknown[] | null;
-  let asked: { url: string; apikey: unknown; authorization: unknown }[];
+  let total: number | undefined;
+  // 'hang' never answers the read and 'drop' cuts its connection
+  let fault: 'hang' | 'drop' | undefined;
+  let refresh: (() => Promise<Record<string, unknown>>) | undefined;
+  let asked: { url: string; apikey: unknown; authorization: unknown; prefer: unknown }[];
 
-  const page = async (session?: string, path = '/messages/') => {
-    const response = await fetch(BASE + path, { redirect: 'manual', headers: session ? { cookie: cookie(session) } : {} });
-    return { status: response.status, location: response.headers.get('location'), cache: response.headers.get('cache-control'), body: await response.text() };
+  const page = async (session?: string, path = '/messages/', expired = false) => {
+    const response = await fetch(BASE + path, { redirect: 'manual', headers: session ? { cookie: cookie(session, expired) } : {} });
+    return { status: response.status, location: response.headers.get('location'), cache: response.headers.get('cache-control'), cookies: response.headers.getSetCookie(), body: await response.text() };
   };
   const owner = () => sign(key, { user_role: 'owner' });
 
   before(async () => {
     key = await newKey();
     const jwk = { ...(await crypto.subtle.exportKey('jwk', key.publicKey)), kid: 'test', alg: 'ES256', use: 'sig' };
-    supabase = createServer((request, response) => {
-      const answer = (status: number, body: unknown) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    supabase = createServer(async (request, response) => {
+      const answer = (status: number, body: unknown, headers: Record<string, string> = {}) => response.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body));
       if (request.url === '/auth/v1/.well-known/jwks.json') {
         answer(200, { keys: [jwk] });
       } else if (request.url?.startsWith('/rest/v1/contact_messages?')) {
-        asked.push({ url: request.url, apikey: request.headers.apikey, authorization: request.headers.authorization });
-        answer(rows ? 200 : 500, rows ?? { code: 'XX000', message: 'a raw error of the database' });
+        asked.push({ url: request.url, apikey: request.headers.apikey, authorization: request.headers.authorization, prefer: request.headers.prefer });
+        if (fault === 'drop') {
+          request.socket.destroy();
+        } else if (fault !== 'hang') {
+          const range = rows?.length ? `0-${rows.length - 1}` : '*';
+          answer(rows ? 200 : 500, rows ?? { code: 'XX000', message: 'a raw error of the database' }, rows ? { 'content-range': `${range}/${total ?? rows.length}` } : {});
+        }
+      } else if (request.url === '/auth/v1/token?grant_type=refresh_token') {
+        if (refresh) {
+          answer(200, await refresh());
+        } else {
+          answer(400, { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' });
+        }
       } else {
         answer(401, { code: 'bad_jwt', message: 'invalid JWT' });
       }
@@ -116,11 +134,16 @@ describe('/messages, as built', { skip }, () => {
 
   after(() => {
     server?.kill();
+    // The read left hanging keeps its connection open
+    supabase?.closeAllConnections();
     supabase?.close();
   });
 
   beforeEach(() => {
     rows = [ROW];
+    total = undefined;
+    fault = undefined;
+    refresh = undefined;
     asked = [];
   });
 
@@ -192,4 +215,84 @@ describe('/messages, as built', { skip }, () => {
     assert.ok(!body.includes('ana@example.com'));
     assert.equal(asked.length, 0);
   });
+
+  const expiredToken = () => sign(key, { user_role: 'owner', exp: Math.floor(Date.now() / 1000) - 60 });
+
+  it('renews an expired token before reading', async () => {
+    const renewed = await sign(key, { user_role: 'owner', renewed: true });
+    refresh = async () => ({ ...session(renewed), refresh_token: 'next' });
+    const { status, body, cookies } = await page(await expiredToken(), '/messages/', true);
+    assert.equal(status, 200);
+    assert.ok(body.includes('ana@example.com'));
+    assert.equal(asked[0].authorization, `Bearer ${renewed}`);
+    assert.ok(cookies.some((c) => c.startsWith('sb-127-auth-token=base64-') && /httponly/i.test(c)));
+  });
+
+  it('treats an expired token that cannot be renewed as no session', async () => {
+    const { status, location, body } = await page(await expiredToken(), '/messages/', true);
+    assert.equal(status, 307);
+    assert.equal(location, login);
+    assert.ok(!body.includes('ana@example.com'));
+    assert.equal(asked.length, 0);
+  });
+
+  it('asks for the newest ones only, and says when there are more', async () => {
+    total = 1234;
+    const { body } = await page(await owner());
+    assert.match(asked[0].url, /[?&]limit=200(&|$)/);
+    assert.equal(asked[0].prefer, 'count=exact');
+    assert.ok(body.includes('Showing the latest 1 of 1234 messages.'));
+    total = undefined;
+    assert.ok(!(await page(await owner())).body.includes('Showing the latest'));
+  });
+
+  for (const [name, kind] of [['a Supabase that never answers', 'hang'], ['a dropped connection', 'drop']] as const) {
+    it(`ends in the error state on ${name}, within the deadline`, async () => {
+      fault = kind;
+      const token = await owner();
+      const start = Date.now();
+      const { status, body } = await page(token);
+      assert.equal(status, 200);
+      assert.ok(body.includes('The messages could not be loaded.'));
+      assert.ok(Date.now() - start < 6000, `took ${Date.now() - start} ms`);
+    });
+  }
+
+  // The panel is translated in the browser: the script of the page, on the texts the server wrote
+  for (const [lang, expected] of [
+    ['en', { title: 'Contact messages', status: 'Email sent', more: 'Showing the latest 1 of 9 messages.', tab: 'Messages · Dashboards', date: /20 Dec 2026/ }],
+    ['es', { title: 'Mensajes de contacto', status: 'Aviso enviado', more: 'Se muestran los 1 mensajes más recientes de 9.', tab: 'Mensajes · Dashboards', date: /20 dic 2026/ }],
+  ] as const) {
+    it(`puts the panel in the visitor's language (${lang})`, async () => {
+      total = 9;
+      const { body } = await page(await owner());
+      const texts = [...body.matchAll(/data-i18n="([^"]+)">([^<]*)</g)].map(([, i18n, textContent]) => ({ dataset: { i18n }, textContent }));
+      const note = { dataset: { shown: '1', total: '9' }, textContent: '' };
+      const time = { dateTime: ROW.created_at, textContent: '' };
+      const found: Record<string, unknown[]> = { '[data-i18n]': texts, '.truncated': [note], '.message time': [time] };
+      const document = { documentElement: { dataset: {}, lang: '' }, cookie: `moilolon-lang=${lang}`, head: {}, title: '', querySelectorAll: (selector: string) => found[selector] ?? [], getElementById: () => null };
+      const globals = { document, navigator: { language: 'en' }, location: { search: '' }, localStorage: { getItem: () => null }, sessionStorage: { getItem: () => null }, MutationObserver: class { observe() {} } };
+      const before = Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+      try {
+        for (const [name, value] of Object.entries(globals)) {
+          Object.defineProperty(globalThis, name, { value, configurable: true });
+        }
+        startMessages();
+      } finally {
+        for (const [name, descriptor] of before) {
+          if (descriptor) {
+            Object.defineProperty(globalThis, name, descriptor);
+          } else {
+            Reflect.deleteProperty(globalThis, name);
+          }
+        }
+      }
+      const text = (i18n: string) => texts.find((el) => el.dataset.i18n === i18n)?.textContent;
+      assert.equal(text('messages.title'), expected.title);
+      assert.equal(text('messages.status.sent'), expected.status);
+      assert.equal(note.textContent, expected.more);
+      assert.equal(document.title, expected.tab);
+      assert.match(time.textContent, expected.date);
+    });
+  }
 });

@@ -48,7 +48,8 @@ function Card({ message }: { message: Message }) {
 export default async function Messages() {
   // The gate: without a session, the sign-in; with another role, «no access»
   await requireRole('owner');
-  const messages = await readMessages();
+  const read = await readMessages();
+  const messages = read?.messages;
 
   return (
     <>
@@ -56,13 +57,19 @@ export default async function Messages() {
 
       <main className="page">
         <div className="title"><span data-i18n="messages.title">Contact messages</span></div>
-        {messages === null && (
+        {read === null && (
           <p className="card failure" role="alert">
             <span className="dot bad" />
             <span data-i18n="messages.loadError">The messages could not be loaded.</span>
           </p>
         )}
         {messages?.length === 0 && <p className="card empty" data-i18n="messages.empty">No messages yet.</p>}
+        {read && read.total > read.messages.length && (
+          // The script of the page writes it again in the visitor's language
+          <p className="truncated" data-shown={read.messages.length} data-total={read.total}>
+            {`Showing the latest ${read.messages.length} of ${read.total} messages.`}
+          </p>
+        )}
         {!!messages?.length && (
           <ul className="messages">
             {messages.map((message) => <Card key={message.id} message={message} />)}
