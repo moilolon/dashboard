@@ -8,7 +8,9 @@ type Click = { target: Element; composedPath: () => Element[]; stopPropagation: 
 
 class Element {
   hidden = false;
-  innerHTML = '';
+  children: Element[] = [];
+  dataset: Record<string, string> = {};
+  private html = '';
   className = '';
   attributes: Record<string, string> = {};
   listeners: ((event: Click) => void)[] = [];
@@ -16,6 +18,19 @@ class Element {
 
   constructor(parent?: Element) {
     this.parent = parent;
+    parent?.children.push(this);
+  }
+
+  get innerHTML() {
+    return this.html;
+  }
+
+  // As in a browser, writing it takes out what was inside
+  set innerHTML(html: string) {
+    this.html = html;
+    this.children.splice(0).forEach((child) => {
+      child.parent = undefined;
+    });
   }
 
   addEventListener(_type: string, listener: (event: Click) => void) {
@@ -26,8 +41,9 @@ class Element {
     this.attributes[name] = value;
   }
 
-  closest() {
-    return null;
+  // Only for the selector of the menu: an option of the settings
+  closest(selector: string) {
+    return selector === 'button[data-key]' && this.dataset.key ? this : null;
   }
 
   appendChild() {}
@@ -60,10 +76,15 @@ describe('the settings of the menu', () => {
   // The account button of nav.js, which closes its menu on any click outside that reaches the page
   const inPage: Element[] = [];
 
+  const saved: Record<string, string> = {};
+
   before(() => {
     panel.hidden = true;
     const ids: Record<string, Element> = { 'menu': menu, 'settings': panel, 'settings-button': button };
-    Object.assign(globalThis, {
+    const globals = {
+      localStorage: { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value) },
+      sessionStorage: { getItem: () => null },
+      window: { dispatchEvent: () => true },
       document: Object.assign(page, {
         documentElement: { dataset: {}, lang: '' },
         cookie: '',
@@ -71,9 +92,15 @@ describe('the settings of the menu', () => {
         getElementById: (id: string) => ids[id],
         createElement: () => new Element(),
       }),
-      location: { search: '' },
-    });
+      location: { search: '', hostname: 'localhost' },
+    };
+    for (const [name, value] of Object.entries(globals)) {
+      Object.defineProperty(globalThis, name, { value, configurable: true });
+    }
     renderMenu('', 'summary');
+    // They are what the menu's markup makes, so they hang from it once it is written
+    panel.parent = menu;
+    button.parent = menu;
     page.addEventListener('click', (event) => inPage.push(event.target));
   });
 
@@ -92,6 +119,18 @@ describe('the settings of the menu', () => {
     assert.equal(panel.hidden, false);
     elsewhere.click();
     assert.equal(panel.hidden, true);
+  });
+
+  it('stay open when choosing an option redraws them under the click', () => {
+    button.click();
+    const option = new Element(panel);
+    option.dataset = { key: 'mode', value: 'dark' };
+    option.click();
+    assert.equal(option.parent, undefined, 'the panel was drawn again');
+    assert.equal(JSON.parse(saved.settings).mode, 'dark');
+    assert.match(panel.innerHTML, /data-value="dark" class="current"/);
+    assert.equal(panel.hidden, false);
+    button.click();
   });
 
   it('let their clicks reach the page, so the account menu closes', () => {
