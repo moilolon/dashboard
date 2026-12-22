@@ -59,8 +59,28 @@ const avatar = (address: string | null) => address && URL.canParse(address) && n
   ? `<img src="${esc(address)}" alt="">`
   : icon('user');
 
+// The width under which the stylesheet puts the bottom of the menu before the pages
+const PHONE = '(max-width: 430px)';
+
+// The keyboard follows the document, not the order of the stylesheet: on a phone the bottom of the
+// menu moves before the pages there too
+function followWidth(menu: HTMLElement) {
+  const phone = window.matchMedia(PHONE);
+  const arrange = () => {
+    const bottom = document.getElementById('bottom')!;
+    const focused = document.activeElement as HTMLElement | null;
+    menu.insertBefore(bottom, phone.matches ? document.getElementById('entries') : null);
+    // Moving an element takes the focus from it
+    if (focused && bottom.contains(focused)) {
+      focused.focus();
+    }
+  };
+  phone.addEventListener('change', arrange);
+  arrange();
+}
+
 // A button of the bottom of the menu and the panel it opens: a click outside closes it, and so
-// only one is open at a time.
+// only one is open at a time. Escape closes it too and goes back to the button.
 function popup(button: HTMLElement, panel: HTMLElement, opening: () => void) {
   const open = (show: boolean) => {
     panel.hidden = !show;
@@ -75,6 +95,12 @@ function popup(button: HTMLElement, panel: HTMLElement, opening: () => void) {
     const path = event.composedPath();
     if (!path.includes(panel) && !path.includes(button)) {
       open(false);
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !panel.hidden) {
+      open(false);
+      button.focus();
     }
   });
 }
@@ -93,8 +119,14 @@ function renderAccount(user: User | null, current: string, root: string) {
   }
 
   // The name comes from GitHub
-  slot.innerHTML = `<button class="item" id="account-entry" aria-expanded="false">${avatar(user.avatar)}<span class="who">${esc(user.name)}</span></button>`;
+  const label = esc(t('account.of', { name: user.name }));
+  // Whoever had the keyboard on the sign-in keeps it on what replaces it
+  const focused = document.activeElement === document.getElementById('account-entry');
+  slot.innerHTML = `<button class="item" id="account-entry" aria-expanded="false" aria-label="${label}" title="${label}">${avatar(user.avatar)}<span class="who">${esc(user.name)}</span></button>`;
   const button = document.getElementById('account-entry')!;
+  if (focused) {
+    button.focus();
+  }
   const panel = document.getElementById('account-panel')!;
   panel.innerHTML = `<div class="who">${esc(user.name)}</div><form method="post" action="${LOGOUT}"><input type="hidden" name="next" id="account-next"><button type="submit">${t('account.out')}</button></form>`;
   const image = button.querySelector('img');
@@ -134,12 +166,13 @@ export function renderMenu(root: string, current: string) {
   const onPrivate = isPrivate(current);
   menu.innerHTML = `<div class="brand">${icon('brand')}<moilolon-nav current="dashboard"><a href="${root || './'}">Dashboards</a></moilolon-nav></div>`
     + `<div class="entries" id="entries">${sections(onPrivate)}</div>`
-    + `<div class="bottom">
+    + `<div class="bottom" id="bottom">
         <button class="item" id="settings-button" aria-expanded="false">${icon('settings')}${t('menu.settings')}</button>
         <span class="account-slot" id="account"></span>
         <div class="settings" id="settings" hidden></div>
         <div class="settings account" id="account-panel" hidden></div>
       </div>`;
+  followWidth(menu);
 
   // Until home answers, and when there is no session, the entry is the sign-in
   renderAccount(null, current, root);
@@ -149,7 +182,13 @@ export function renderMenu(root: string, current: string) {
     }
     renderAccount(user, current, root);
     if (user.role === 'owner' && !onPrivate) {
-      document.getElementById('entries')!.innerHTML = sections(true);
+      const entries = document.getElementById('entries')!;
+      // Drawn again, its links are new ones: the keyboard goes back to the one it was on
+      const focused = entries.contains(document.activeElement) ? document.activeElement!.getAttribute('href') : null;
+      entries.innerHTML = sections(true);
+      if (focused !== null) {
+        entries.querySelector<HTMLElement>(`a[href="${focused}"]`)?.focus();
+      }
     }
   });
 

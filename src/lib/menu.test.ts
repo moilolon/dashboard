@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
-import { page as settings } from './format.ts';
+import { page as settings, setLanguage } from './format.ts';
 import { logoutNext, renderMenu, visibleMenu } from './menu.ts';
 import type { User } from './session.ts';
 
 // Just enough of a page for renderMenu: a click goes from its target up to the document, as far
 // as nobody stops it.
-type Click = { target: Element; composedPath: () => Element[]; stopPropagation: () => void };
+type Click = { target: Element; key?: string; composedPath: () => Element[]; stopPropagation: () => void };
 
 class Element {
   hidden = false;
@@ -15,7 +15,7 @@ class Element {
   private html = '';
   className = '';
   attributes: Record<string, string> = {};
-  listeners: ((event: Click) => void)[] = [];
+  listeners: { type: string; listener: (event: Click) => void }[] = [];
   parent?: Element;
 
   constructor(parent?: Element) {
@@ -35,8 +35,26 @@ class Element {
     });
   }
 
-  addEventListener(_type: string, listener: (event: Click) => void) {
-    this.listeners.push(listener);
+  addEventListener(type: string, listener: (event: Click) => void) {
+    this.listeners.push({ type, listener });
+  }
+
+  getAttribute(name: string) {
+    return this.attributes[name] ?? null;
+  }
+
+  contains(other: Element | null | undefined): boolean {
+    return !!other && (other === this || this.contains(other.parent));
+  }
+
+  insertBefore(child: Element, next: Element | null) {
+    this.children = this.children.filter((c) => c !== child);
+    this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, child);
+    child.parent = this;
+  }
+
+  focus() {
+    (globalThis.document as unknown as { activeElement: Element }).activeElement = this;
   }
 
   setAttribute(name: string, value: string) {
@@ -59,6 +77,14 @@ class Element {
   }
 
   click() {
+    this.dispatch('click');
+  }
+
+  press(key: string) {
+    this.dispatch('keydown', key);
+  }
+
+  private dispatch(type: string, key?: string) {
     const path: Element[] = [this];
     while (path.at(-1)!.parent) {
       path.push(path.at(-1)!.parent!);
@@ -67,9 +93,9 @@ class Element {
     const stop = () => {
       stopped = true;
     };
-    const event = { target: this as Element, composedPath: () => path, stopPropagation: stop };
+    const event = { target: this as Element, key, composedPath: () => path, stopPropagation: stop };
     for (const element of path) {
-      element.listeners.forEach((listener) => listener(event));
+      element.listeners.filter((l) => l.type === type).forEach(({ listener }) => listener(event));
       if (stopped) {
         break;
       }
@@ -79,20 +105,57 @@ class Element {
 
 // A page with the elements the menu's markup makes, drawn as on the given entry. Home answers
 // `user`; `asked` holds the requests made to it.
-async function draw({ current = 'summary', root = '', address = 'https://dashboard.moilolon.com/', cookie = '', user = null as User | null } = {}) {
+async function draw({ current = 'summary', root = '', address = 'https://dashboard.moilolon.com/', cookie = '', user = null as User | null, phone = false, early = (() => {}) as (parts: { entry: () => Element; entries: Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
-  const [entries, settingsPanel, settingsButton, account, accountEntry, accountPanel, accountNext] = [inMenu(), inMenu(), inMenu(), inMenu(), inMenu(), inMenu(), inMenu()];
+  const [entries, bottom] = [inMenu(), inMenu()];
+  const inBottom = () => new Element(bottom);
+  const [settingsPanel, settingsButton, account, accountPanel, accountNext] = [inBottom(), inBottom(), inBottom(), inBottom(), inBottom()];
+  let accountEntry = new Element(account);
+  const width = Object.assign(new Element(), { matches: phone });
   settingsPanel.hidden = true;
   accountPanel.hidden = true;
-  const ids: Record<string, Element> = { 'menu': menu, 'entries': entries, 'settings': settingsPanel, 'settings-button': settingsButton, 'account': account, 'account-entry': accountEntry, 'account-panel': accountPanel, 'account-next': accountNext };
+  const ids: Record<string, Element> = { 'menu': menu, 'entries': entries, 'bottom': bottom, 'settings': settingsPanel, 'settings-button': settingsButton, 'account': account, 'account-entry': accountEntry, 'account-panel': accountPanel, 'account-next': accountNext };
+  // As in a browser, writing a part of the menu makes new elements and drops the focus on the old
+  const rewritten = (part: Element, renew: () => void) => {
+    let html = '';
+    Object.defineProperty(part, 'innerHTML', {
+      get: () => html,
+      set: (next: string) => {
+        html = next;
+        const doc = globalThis.document as unknown as { activeElement?: Element };
+        if (part.contains(doc.activeElement)) {
+          doc.activeElement = undefined;
+        }
+        renew();
+      },
+    });
+  };
+  rewritten(account, () => {
+    accountEntry.parent = undefined;
+    accountEntry = new Element(account);
+    ids['account-entry'] = accountEntry;
+  });
+  let links: Element[] = [];
+  const link = (href: string) => {
+    const element = new Element(entries);
+    element.setAttribute('href', href);
+    return element;
+  };
+  rewritten(entries, () => {
+    links.forEach((old) => {
+      old.parent = undefined;
+    });
+    links = [...entries.innerHTML.matchAll(/href="([^"]*)"/g)].map((m) => link(m[1]));
+  });
+  entries.querySelector = ((selector: string) => links.find((a) => selector === `a[href="${a.getAttribute('href')}"]`) ?? null) as () => null;
   const saved: Record<string, string> = {};
   const asked: string[] = [];
   const globals = {
     localStorage: { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value) },
     sessionStorage: { getItem: () => null },
-    window: { dispatchEvent: () => true },
+    window: { dispatchEvent: () => true, matchMedia: () => width },
     document: Object.assign(page, {
       documentElement: { dataset: {}, lang: '' },
       cookie,
@@ -110,13 +173,34 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
   for (const [name, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, name, { value, configurable: true });
   }
+  rewritten(menu, () => {
+    for (const part of [entries, bottom]) {
+      part.parent = menu;
+    }
+    menu.children = [entries, bottom];
+  });
   renderMenu(root, current);
-  // They are what the menu's markup makes, so they hang from it once it is written
-  for (const element of [entries, settingsPanel, settingsButton, account, accountEntry, accountPanel, accountNext]) {
-    element.parent = menu;
-  }
+  early({ entry: () => accountEntry, entries });
   await new Promise((done) => setTimeout(done, 10));
-  return { page, menu, entries, settingsPanel, settingsButton, account, accountEntry, accountPanel, accountNext, saved, asked };
+  return {
+    page,
+    menu,
+    entries,
+    bottom,
+    settingsPanel,
+    settingsButton,
+    account,
+    accountPanel,
+    accountNext,
+    saved,
+    asked,
+    width,
+    get accountEntry() {
+      return accountEntry;
+    },
+    focused: () => (globalThis.document as unknown as { activeElement?: Element }).activeElement,
+    links: () => links,
+  };
 }
 
 const OWNER: User = { name: 'Ana <b>', avatar: 'https://example.com/a.png', role: 'owner' };
@@ -201,6 +285,73 @@ describe('the account entry', () => {
     drawn.accountEntry.click();
     assert.equal((drawn.accountNext as Element & { value?: string }).value, 'https://dashboard.moilolon.com/');
     assert.equal(logoutNext('summary', '', 'https://dashboard.moilolon.com/?lang=es'), 'https://dashboard.moilolon.com/?lang=es');
+  });
+
+  it('says whose account its button is, in both languages', async () => {
+    const english = await draw({ cookie: SIGNED, user: OWNER });
+    assert.match(english.account.innerHTML, /aria-label="Account of Ana &lt;b&gt;" title="Account of Ana &lt;b&gt;"/);
+    setLanguage('es');
+    try {
+      const spanish = await draw({ cookie: SIGNED, user: OWNER });
+      assert.match(spanish.account.innerHTML, /aria-label="Cuenta de Ana &lt;b&gt;"/);
+    } finally {
+      setLanguage('en');
+    }
+  });
+
+  it('keeps the keyboard on the entry that replaces the sign-in when home answers', async () => {
+    let signIn: Element | undefined;
+    const drawn = await draw({ cookie: SIGNED, user: OWNER, early: ({ entry }) => (signIn = entry()).focus() });
+    assert.notEqual(drawn.accountEntry, signIn);
+    assert.equal(drawn.focused(), drawn.accountEntry);
+  });
+
+  it('keeps the keyboard on the page\'s link when the owner\'s entries are drawn', async () => {
+    const drawn = await draw({
+      cookie: SIGNED,
+      user: OWNER,
+      early: ({ entries }) => {
+        const before = new Element(entries);
+        before.setAttribute('href', 'groceries/');
+        before.focus();
+      },
+    });
+    assert.equal(drawn.focused(), drawn.links().find((a) => a.getAttribute('href') === 'groceries/'));
+  });
+
+  it('takes no focus of its own when home answers', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    assert.equal(drawn.focused(), undefined);
+  });
+
+  it('has the bottom of the menu before the pages on a phone, for the keyboard, and after them otherwise', async () => {
+    const drawn = await draw({ phone: true });
+    const before = () => drawn.menu.children.indexOf(drawn.bottom) < drawn.menu.children.indexOf(drawn.entries);
+    assert.equal(before(), true);
+    drawn.settingsButton.focus();
+    drawn.width.matches = false;
+    drawn.width.listeners.forEach(({ listener }) => listener({} as Click));
+    assert.equal(before(), false);
+    assert.equal(drawn.focused(), drawn.settingsButton);
+  });
+
+  it('closes a panel with Escape and goes back to its button', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    const { accountPanel, settingsPanel, settingsButton, page } = drawn;
+    for (const [button, panel] of [[settingsButton, settingsPanel], [drawn.accountEntry, accountPanel]]) {
+      button.click();
+      new Element(page).focus();
+      panel.press('Tab');
+      assert.equal(panel.hidden, false);
+      panel.press('Escape');
+      assert.equal(panel.hidden, true);
+      assert.equal(button.attributes['aria-expanded'], 'false');
+      assert.equal(drawn.focused(), button);
+    }
+    const elsewhere = new Element(page);
+    elsewhere.focus();
+    elsewhere.press('Escape');
+    assert.equal(drawn.focused(), elsewhere, 'with nothing open, Escape moves nothing');
   });
 
   it('has only one panel open at a time', async () => {
