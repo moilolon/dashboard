@@ -22,11 +22,16 @@ A Next.js site with **dashboards that draw data from home**. Its public pages ar
 build, with no server code: what is on `main` is the site. Their data is not edited here by hand:
 n8n writes it from the NAS at home, and each dashboard reads it when it loads.
 
-| | Panel | | What it shows |
-|---|---|:---:|---|
-| 🏠 | [**Summary**](https://dashboard.moilolon.com/) | 🌐 | A card per dashboard with its figures, and alerts of what has changed |
-| 🛒 | [**Groceries**](https://dashboard.moilolon.com/groceries/) | 🌐 | What each product costs at Mercadona and Gadis, which store is cheapest and how the prices change |
-| ✉️ | [**Messages**](https://dashboard.moilolon.com/messages/) | 🔒 | The messages sent through the contact form of my portfolio |
+<table>
+  <thead>
+    <tr><th colspan="3">Panel</th><th>What it shows</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>🏠</td><td><a href="https://dashboard.moilolon.com/"><b>Summary</b></a></td><td align="center">🌐</td><td>A card per dashboard with its figures, and alerts of what has changed</td></tr>
+    <tr><td>🛒</td><td><a href="https://dashboard.moilolon.com/groceries/"><b>Groceries</b></a></td><td align="center">🌐</td><td>What each product costs at Mercadona and Gadis, which store is cheapest and how the prices change</td></tr>
+    <tr><td>✉️</td><td><a href="https://dashboard.moilolon.com/messages/"><b>Messages</b></a></td><td align="center">🔒</td><td>The messages sent through the contact form of my portfolio</td></tr>
+  </tbody>
+</table>
 
 🌐 Public: anyone with the address can open it. 🔒 Private: only I can, signed in, and it is served per request.
 
