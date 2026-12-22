@@ -27,9 +27,9 @@ n8n writes it from the NAS at home, and each dashboard reads it when it loads.
     <tr><th colspan="3">Panel</th><th>What it shows</th></tr>
   </thead>
   <tbody>
-    <tr><td>🏠</td><td><a href="https://dashboard.moilolon.com/"><b>Summary</b></a></td><td align="center"><span role="img" aria-label="Public" title="Public">🌐</span></td><td>A card per dashboard with its figures, and alerts of what has changed</td></tr>
-    <tr><td>🛒</td><td><a href="https://dashboard.moilolon.com/groceries/"><b>Groceries</b></a></td><td align="center"><span role="img" aria-label="Public" title="Public">🌐</span></td><td>What each product costs at Mercadona and Gadis, which store is cheapest and how the prices change</td></tr>
-    <tr><td>✉️</td><td><a href="https://dashboard.moilolon.com/messages/"><b>Messages</b></a></td><td align="center"><span role="img" aria-label="Private" title="Private">🔒</span></td><td>The messages sent through the contact form of my portfolio</td></tr>
+    <tr><td>🏠</td><td><a href="https://dashboard.moilolon.com/"><b>Summary</b></a></td><td align="center"><span title="Public">🌐</span></td><td>A card per dashboard with its figures, and alerts of what has changed</td></tr>
+    <tr><td>🛒</td><td><a href="https://dashboard.moilolon.com/groceries/"><b>Groceries</b></a></td><td align="center"><span title="Public">🌐</span></td><td>What each product costs at Mercadona and Gadis, which store is cheapest and how the prices change</td></tr>
+    <tr><td>✉️</td><td><a href="https://dashboard.moilolon.com/messages/"><b>Messages</b></a></td><td align="center"><span title="Private">🔒</span></td><td>The messages sent through the contact form of my portfolio</td></tr>
   </tbody>
 </table>
 

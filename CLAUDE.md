@@ -71,7 +71,7 @@ the process).
   (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one is
   `private: true` in `MENU`. That table is in HTML, for the *Panel* header to span three cells; the
   third cell of every row marks its access: 🌐 for a public panel, 🔒 for a private one, each in a
-  `<span>` that names it (`role="img"`, `aria-label` and `title`: *Public* or *Private*).
+  `<span>` that names it (`title`: *Public* or *Private*; GitHub strips `aria-label`).
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
   `light`, `dark`) and `width` (`narrow`, `full`) fix that frame's settings without saving them.
   Embedded, the links to the stores open in the whole window (`storeLinkTarget` in `prices.ts`):
