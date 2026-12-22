@@ -9,11 +9,19 @@ const css = readFileSync('src/app/globals.css', 'utf8').replaceAll('\r\n', '\n')
 
 describe('the top bar', () => {
   it('keeps its own height on a narrow window', () => {
-    assert.match(css, /@media \(max-width: 800px\) \{\n {2}body \{[^}]*grid-template-rows: auto 1fr;/);
+    assert.match(css, /@media \(max-width: 800px\) \{\n[^@]*? {2}body \{[^}]*grid-template-rows: auto 1fr;/);
   });
 
   it('keeps its own height with the menu set at the top', () => {
     assert.match(css, /^:root\[data-menu="top"\] body \{[^}]*grid-template-rows: auto 1fr;/m);
+  });
+
+  // The scrollbar comes with the content: without its room kept, the bar is painted wider than it
+  // ends up, and at some widths it goes from one row to two
+  it('keeps the room of the scrollbar from the start, except embedded, where there is no bar', () => {
+    assert.match(css, /@media \(max-width: 800px\) \{\n {2}:root:not\(\[data-embed="true"\]\) \{ scrollbar-gutter: stable; \}/);
+    assert.match(css, /^:root\[data-menu="top"\]:not\(\[data-embed="true"\]\) \{ scrollbar-gutter: stable; \}/m);
+    assert.equal(css.match(/scrollbar-gutter/g)!.length, 2);
   });
 
   it('leaves the embedded page, which has no menu, on a row of the whole window', () => {

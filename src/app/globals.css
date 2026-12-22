@@ -287,8 +287,11 @@ a.offer:hover { background: var(--active); }
 dialog .offers { margin: 10px 0; }
 
 /* On narrow screens the menu becomes a bar at the top. As a bar (here or by the setting below), it
-   keeps its own height and the page takes the rest of the window. */
+   keeps its own height and the page takes the rest of the window. The room of the scrollbar is kept
+   from the start: coming with the content, it would narrow the bar and could send it to a second
+   row. */
 @media (max-width: 800px) {
+  :root:not([data-embed="true"]) { scrollbar-gutter: stable; }
   body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 10px; }
   .menu .brand { border: 0; margin: 0; padding: 2px 8px; }
@@ -300,6 +303,7 @@ dialog .offers { margin: 10px 0; }
 }
 
 /* Settings: menu at the top and narrow width. */
+:root[data-menu="top"]:not([data-embed="true"]) { scrollbar-gutter: stable; }
 :root[data-menu="top"] body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
 :root[data-menu="top"] .menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 14px; }
 :root[data-menu="top"] .menu .brand { border: 0; margin: 0; padding: 2px 12px 2px 4px; }
