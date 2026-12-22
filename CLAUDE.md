@@ -69,7 +69,7 @@ the process).
 - **Adding a dashboard:** its folder in `src/app/` with its `page.tsx`, its script in `src/lib/`
   started from `Boot.tsx`, its entry in `MENU` (`menu.ts`), its texts in both languages
   (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one is
-  `private: true` in `MENU` and has 🔒 as its icon, in the first column of that table.
+  `private: true` in `MENU` and has 🔒 in the *Access* column of that table, which the public ones leave empty.
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
   `light`, `dark`) and `width` (`narrow`, `full`) fix that frame's settings without saving them.
   Embedded, the links to the stores open in the whole window (`storeLinkTarget` in `prices.ts`):
