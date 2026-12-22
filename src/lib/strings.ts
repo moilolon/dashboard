@@ -12,11 +12,15 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
   en: {
     'menu.general': 'General',
     'menu.shopping': 'Shopping',
-    'menu.private': 'Private',
+    'menu.portfolio': 'Portfolio',
     'menu.messages': 'Messages',
     'menu.summary': 'Summary',
     'menu.groceries': 'Groceries',
     'menu.settings': 'Settings',
+
+    'account.in': 'Sign in',
+    'account.out': 'Sign out',
+    'account.of': 'Account of {name}',
 
     'settings.lang': 'Language',
     'settings.theme': 'Theme',
@@ -125,11 +129,15 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
   es: {
     'menu.general': 'General',
     'menu.shopping': 'Compra',
-    'menu.private': 'Privado',
+    'menu.portfolio': 'Portfolio',
     'menu.messages': 'Mensajes',
     'menu.summary': 'Resumen',
     'menu.groceries': 'Supermercado',
     'menu.settings': 'Ajustes',
+
+    'account.in': 'Entrar',
+    'account.out': 'Salir',
+    'account.of': 'Cuenta de {name}',
 
     'settings.lang': 'Idioma',
     'settings.theme': 'Tema',

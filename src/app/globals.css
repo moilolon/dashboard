@@ -81,6 +81,9 @@ a { color: inherit; text-decoration: none; }
 /* The site switcher (https://moilolon.com/nav.js) wears the colours of the page. */
 moilolon-nav { --moilolon-nav-surface: var(--surface); --moilolon-nav-text: var(--text); --moilolon-nav-border: var(--border); }
 
+/* The entries are wrapped only to be drawn again when home says who is visiting */
+.menu .entries { display: contents; }
+
 .menu .group {
   color: var(--text-3);
   font-size: 10px;
@@ -91,6 +94,7 @@ moilolon-nav { --moilolon-nav-surface: var(--surface); --moilolon-nav-text: var(
 
 .menu a.item {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 10px;
   padding: 7px 8px;
@@ -101,11 +105,7 @@ moilolon-nav { --moilolon-nav-surface: var(--surface); --moilolon-nav-text: var(
 .menu a.item:hover { background: var(--active); }
 .menu a.item.current { background: var(--active); color: var(--text); font-weight: 600; }
 .menu svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.menu .bottom { margin-top: auto; border-top: 1px solid var(--border); padding-top: 8px; display: flex; align-items: center; gap: 6px; }
-
-/* The account button (also nav.js's) wears the colours of the page, as the switcher does. */
-moilolon-account { flex: none; width: 36px; height: 36px; color: var(--text-2); --moilolon-account-border: var(--border); --moilolon-account-border-hover: var(--text-3); --moilolon-account-background: var(--surface); --moilolon-nav-surface: var(--surface); --moilolon-nav-text: var(--text); --moilolon-nav-border: var(--border); }
-moilolon-account:hover { color: var(--text); }
+.menu .bottom { margin-top: auto; border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 2px; }
 
 /* Content */
 
@@ -284,7 +284,8 @@ dialog .offers { margin: 10px 0; }
   .menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 10px; }
   .menu .brand { border: 0; margin: 0; padding: 2px 8px; }
   .menu .group { display: none; }
-  .menu .bottom { margin: 0 0 0 auto; border: 0; padding: 0; }
+  .menu .bottom { flex-direction: row; min-width: 0; margin: 0 0 0 auto; border: 0; padding: 0; }
+  .menu .item .who { max-width: 14ch; }
   .page { padding: 12px 12px 40px; }
   input.field { min-width: 0; flex: 1 1 160px; }
 }
@@ -294,7 +295,8 @@ dialog .offers { margin: 10px 0; }
 :root[data-menu="top"] .menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 14px; }
 :root[data-menu="top"] .menu .brand { border: 0; margin: 0; padding: 2px 12px 2px 4px; }
 :root[data-menu="top"] .menu .group { display: none; }
-:root[data-menu="top"] .menu .bottom { margin: 0 0 0 auto; border: 0; padding: 0; }
+:root[data-menu="top"] .menu .bottom { flex-direction: row; min-width: 0; margin: 0 0 0 auto; border: 0; padding: 0; }
+:root[data-menu="top"] .menu .item .who { max-width: 14ch; }
 :root[data-width="narrow"] .page { max-width: 1100px; width: 100%; margin: 0 auto; }
 
 .menu .bottom { position: relative; }
@@ -309,6 +311,16 @@ dialog .offers { margin: 10px 0; }
 .settings .button-group button { flex: 1; justify-content: center; }
 .settings .swatch { display: inline-flex; border-radius: 3px; overflow: hidden; }
 .settings .swatch i { width: 10px; height: 14px; display: block; }
+
+/* The account: an entry like the others, whose panel is made like the settings one */
+.menu .account-slot { display: contents; }
+.menu .item img { width: 16px; height: 16px; flex: none; border-radius: 50%; object-fit: cover; }
+.menu .item .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings.account { width: 220px; }
+.account .who { margin-bottom: 8px; overflow-wrap: anywhere; }
+.account form { display: grid; margin: 0; }
+.account button { font: inherit; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 10px; cursor: pointer; }
+.account button:hover { background: var(--active); color: var(--text); }
 
 @media (max-width: 800px) {
   .settings { left: auto; right: 0; bottom: auto; top: calc(100% + 8px); }
@@ -339,8 +351,19 @@ dialog .offers { margin: 10px 0; }
 p.card.empty, p.card.failure { margin: 0; padding: 14px; max-width: 860px; }
 p.card.failure { display: flex; align-items: center; gap: 8px; }
 
-/* Narrow phones: less air in the bar, so that the owner's fits in two rows. data-menu is
-   always set: the selectors need it to come after the rules of the menu at the top. */
+/* Phones: the site and the entries of the bottom take the first row of the bar and the pages the
+   second, so that the owner's, signed in, fits in two. The name is cut when it has no room.
+   data-menu is always set: the selectors need it to come after the rules of the menu at the top. */
+@media (max-width: 430px) {
+  :root[data-menu] .menu .brand { order: -2; }
+  :root[data-menu] .menu .bottom { order: -1; flex: 1 1 0; justify-content: flex-end; }
+  /* Ends the first row, whatever room it has left */
+  :root[data-menu] .menu::after { content: ""; order: -1; width: 100%; }
+  :root[data-menu] .menu .bottom button.item { min-width: 0; }
+  :root[data-menu] .menu .bottom #settings-button { flex: none; }
+}
+
+/* The narrowest: less air */
 @media (max-width: 374px) {
   :root[data-menu] .menu { padding-left: 6px; padding-right: 6px; column-gap: 0; }
   :root[data-menu] .menu .brand { padding-left: 4px; padding-right: 4px; }

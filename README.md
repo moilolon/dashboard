@@ -20,14 +20,15 @@
 
 A Next.js site with **dashboards that draw data from home**. Its public pages are made in the
 build, with no server code: what is on `main` is the site. Their data is not edited here by hand:
-n8n writes it from the NAS at home, and each dashboard reads it when it loads. One panel is
-private: it is served per request, and only to me.
+n8n writes it from the NAS at home, and each dashboard reads it when it loads.
 
 | | Dashboard | What it shows |
 |---|---|---|
 | 🏠 | [**Summary**](https://dashboard.moilolon.com/) | A card per dashboard with its figures, and alerts of what has changed |
 | 🛒 | [**Groceries**](https://dashboard.moilolon.com/groceries/) | What each product costs at Mercadona and Gadis, which store is cheapest and how the prices change |
-| ✉️ | [**Messages**](https://dashboard.moilolon.com/messages/) | Private: the messages sent through the contact form of my portfolio |
+| ✉️ | [**Messages**](https://dashboard.moilolon.com/messages/) 🔒 | The messages sent through the contact form of my portfolio |
+
+🔒 Private panel: only I can open it, signed in, and it is served per request.
 
 ---
 

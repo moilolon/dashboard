@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isOwner } from './session.ts';
+import { readSession } from './session.ts';
+
+const OWNER = { name: 'Ana', avatar: null, role: 'owner' };
 
 // What home's /api/session answers, and how many times it was asked
 const home = (user: unknown, status = 200) => {
@@ -12,26 +14,26 @@ const home = (user: unknown, status = 200) => {
   return { ask, asked };
 };
 
-describe('the private entry of the menu', () => {
+describe('the session', () => {
   it('asks nothing without the moilolon-session cookie', async () => {
-    const { ask, asked } = home({ role: 'owner' });
-    assert.equal(await isOwner('moilolon-lang=es; not-moilolon-session=1', ask), false);
+    const { ask, asked } = home(OWNER);
+    assert.equal(await readSession('moilolon-lang=es; not-moilolon-session=1', ask), null);
     assert.equal(asked.length, 0);
   });
 
-  it('is shown to the owner, asked once with their cookies', async () => {
-    const { ask, asked } = home({ role: 'owner' });
-    assert.equal(await isOwner('moilolon-lang=es; moilolon-session=1', ask), true);
+  it('is what home answers, asked once with the visitor\'s cookies', async () => {
+    const { ask, asked } = home(OWNER);
+    assert.deepEqual(await readSession('moilolon-lang=es; moilolon-session=1', ask), OWNER);
     assert.deepEqual(asked, [{ url: 'https://moilolon.com/api/session', credentials: 'include' }]);
   });
 
-  it('is not shown to another role, to nobody or when home fails', async () => {
-    for (const { ask } of [home({ role: 'viewer' }), home(null), home({ role: 'owner' }, 500)]) {
-      assert.equal(await isOwner('moilolon-session=1', ask), false);
+  it('is nobody when home says so or fails', async () => {
+    for (const { ask } of [home(null), home(OWNER, 500)]) {
+      assert.equal(await readSession('moilolon-session=1', ask), null);
     }
     const down = (async () => {
       throw new TypeError('fetch failed');
     }) as typeof fetch;
-    assert.equal(await isOwner('moilolon-session=1', down), false);
+    assert.equal(await readSession('moilolon-session=1', down), null);
   });
 });
