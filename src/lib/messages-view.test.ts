@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { type Filters, fold, inPeriod, type Item, matches, NO_FILTERS, perWeek, replyLink, searchText, statistics } from './messages-view.ts';
+import { type Filters, fold, inPeriod, type Item, matches, NO_FILTERS, perWeek, replyLinks, searchText, statistics } from './messages-view.ts';
 
 // A Tuesday. Times are at noon, so the day is the same in any time zone
 const TODAY = '2026-12-22';
@@ -139,23 +139,50 @@ describe('the messages of each week', () => {
   });
 });
 
-describe('the reply link', () => {
-  it('answers with Re: and the subject', () => {
-    assert.equal(replyLink('ana@example.com', 'Hello there'), 'mailto:ana@example.com?subject=Re%3A%20Hello%20there');
+describe('the reply links', () => {
+  const hrefs = (email: string, subject = 's') => replyLinks(email, subject).map((piece) => piece.href);
+  const to = (address: string) => `mailto:${address}?subject=Re%3A%20s`;
+
+  it('answers one address with Re: and the subject', () => {
+    assert.deepEqual(replyLinks('ana@example.com', 'Hello there'), [{ text: 'ana@example.com', href: 'mailto:ana@example.com?subject=Re%3A%20Hello%20there' }]);
   });
 
-  it('keeps what the visitor wrote from adding recipients or headers', () => {
-    assert.equal(replyLink('ana+web@example.com', 'a&bcc=eve@example.com\r\nx'), 'mailto:ana%2Bweb@example.com?subject=Re%3A%20a%26bcc%3Deve%40example.com%0D%0Ax');
-    assert.equal(replyLink('a?bcc=x@example.com', 's'), 'mailto:a%3Fbcc%3Dx@example.com?subject=Re%3A%20s');
+  it('gives each of two or three addresses its own link', () => {
+    assert.deepEqual(hrefs('ana@example.com, eve@example.com'), [to('ana@example.com'), to('eve@example.com')]);
+    assert.deepEqual(hrefs(' a@x.es;b@y.es  c@z.es, '), [to('a@x.es'), to('b@y.es'), to('c@z.es')]);
   });
 
-  it('has none when the email is not one address', () => {
-    for (const email of ['', 'ana', 'a@b.com,c@d.com', 'a@b.com?bcc=c', 'a b@c.com', '<a@b.com>']) {
-      assert.equal(replyLink(email, 's'), null, email);
+  it('leaves what is not an address without a link', () => {
+    assert.deepEqual(replyLinks('Ana ana@example.com; phone', 's'), [
+      { text: 'Ana', href: null },
+      { text: 'ana@example.com', href: to('ana@example.com') },
+      { text: 'phone', href: null },
+    ]);
+  });
+
+  it('has nothing to link in an empty field', () => {
+    assert.deepEqual(replyLinks(' ,; ', 's'), []);
+  });
+
+  it('takes no other scheme, parameter or wrapper as an address', () => {
+    for (const email of ['ana', 'a@b.com?bcc=c@d.com', 'a@b.com&cc=c', 'a@b.com%0Abcc', 'mailto:a@b.com', 'javascript:alert(1)@x', 'https://example.com', '<a@b.com>', 'a@b@c.com', 'a\u0000@b.com', 'a\u202e@b.com']) {
+      assert.deepEqual(hrefs(email), [null], email);
     }
   });
 
+  it('encodes what could add recipients or parameters', () => {
+    assert.deepEqual(hrefs('ana+web@example.com'), [to('ana%2Bweb@example.com')]);
+    assert.deepEqual(hrefs('a?bcc=x@example.com'), [to('a%3Fbcc%3Dx@example.com')]);
+    assert.deepEqual(hrefs('a%0Abcc@example.com'), [to('a%250Abcc@example.com')]);
+    assert.deepEqual(hrefs('ana@example.com', 'a&bcc=eve@example.com'), ['mailto:ana@example.com?subject=Re%3A%20a%26bcc%3Deve%40example.com']);
+  });
+
+  it('keeps line breaks out of the link', () => {
+    assert.deepEqual(hrefs('ana@example.com\r\nbcc:eve@example.com'), [to('ana@example.com'), null]);
+    assert.deepEqual(hrefs('ana@example.com', 'a\r\nBcc: x\u2028y'), ['mailto:ana@example.com?subject=Re%3A%20a%20Bcc%3A%20x%20y']);
+  });
+
   it('does not fail on half a character', () => {
-    assert.match(replyLink('ana@example.com', '\ud800')!, /^mailto:/);
+    assert.match(replyLinks('ana@example.com', '\ud800')[0].href!, /^mailto:/);
   });
 });

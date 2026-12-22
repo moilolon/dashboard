@@ -93,15 +93,22 @@ export function perWeek(items: Item[], today: string) {
   return [...weeks].reverse().map(([start, count]) => ({ start, count }));
 }
 
+// One address and nothing that a mailto: would read as more: no separator, no scheme (:), no
+// control or invisible character, and a domain without the marks that start a parameter
+const ADDRESS = /^[^\s\p{Cc}\p{Cf}@,;:<>"]+@[^\s\p{Cc}\p{Cf}@,;:<>"?&#%/\\]+$/u;
+
+// Half of a surrogate pair would make encodeURIComponent throw
+const encode = (text: string) => encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\ufffd'));
+
 /**
- * The address that answers a message, or `null` when what was written as email is not one
- * address. Both parts are what a visitor typed: encoded, they cannot add recipients or headers.
+ * What was written as email, piece by piece (commas, semicolons and spaces part them), each with
+ * the address that answers it, or `null` when it is not an email address. All of it is what a
+ * visitor typed: a link has that one recipient and the subject, on one line, and nothing else.
  */
-export function replyLink(email: string, subject: string) {
-  if (!/^[^\s@,;<>"]+@[^\s@,;<>"?&#%/\\]+$/.test(email)) {
-    return null;
-  }
-  // Half of a surrogate pair would make encodeURIComponent throw
-  const encode = (text: string) => encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\ufffd'));
-  return `mailto:${encode(email).replace('%40', '@')}?subject=${encode(`Re: ${subject}`)}`;
+export function replyLinks(email: string, subject: string) {
+  const query = `?subject=${encode(`Re: ${subject.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')}`)}`;
+  return email.split(/[\s,;]+/).filter(Boolean).map((text) => ({
+    text,
+    href: ADDRESS.test(text) ? `mailto:${encode(text).replace('%40', '@')}${query}` : null,
+  }));
 }

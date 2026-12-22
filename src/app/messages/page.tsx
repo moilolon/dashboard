@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
+import { Fragment } from 'react';
 import { requireRole } from '@moilolon/auth';
 import Boot from '@/components/Boot';
 import { readMessages, SHOWN, type Message } from '@/lib/messages-data';
-import { replyLink } from '@/lib/messages-view';
+import { replyLinks } from '@/lib/messages-view';
 
 // Served per request and never kept: it reads the session of whoever asks
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,7 @@ const fallbackDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', tim
 // Everything the visitor wrote goes in as text of an element, which React escapes
 function Card({ message }: { message: Message }) {
   const known = Object.hasOwn(STATUS_TEXTS, message.status);
-  const reply = replyLink(message.email, message.subject);
+  const addresses = replyLinks(message.email, message.subject);
   return (
     <li className="card message" data-status={message.status}>
       <div className="head">
@@ -39,9 +40,14 @@ function Card({ message }: { message: Message }) {
       </div>
       <p className="from">
         <span className="name" dir="auto">{message.name}</span>
-        {reply
-          ? <a className="email" dir="auto" href={reply}>{message.email}</a>
-          : <span className="email" dir="auto">{message.email}</span>}
+        <span className="email">
+          {addresses.map(({ text, href }, i) => (
+            <Fragment key={i}>
+              {i > 0 && ' '}
+              {href ? <a dir="auto" href={href}>{text}</a> : <span dir="auto">{text}</span>}
+            </Fragment>
+          ))}
+        </span>
         <time dateTime={message.created_at}>{`${fallbackDate.format(new Date(message.created_at))} UTC`}</time>
       </p>
       <p className="body" dir="auto">{message.message}</p>

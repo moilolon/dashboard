@@ -159,10 +159,16 @@ describe('/messages, as built', { skip }, () => {
     }
   });
 
-  it('links the email to an answer, and only when it is one address', async () => {
-    assert.ok((await page(await owner())).body.includes('href="mailto:ana@example.com?subject=Re%3A%20%3Cscript%3Ealert(1)%3C%2Fscript%3E"'));
-    rows = [{ ...ROW, email: 'ana@example.com,eve@example.com' }];
-    assert.ok(!(await page(await owner())).body.includes('mailto:'));
+  it('links each address of the email to an answer, and nothing else', async () => {
+    const link = (address: string) => `href="mailto:${address}?subject=Re%3A%20%3Cscript%3Ealert(1)%3C%2Fscript%3E"`;
+    assert.ok((await page(await owner())).body.includes(link('ana@example.com')));
+    rows = [{ ...ROW, email: 'ana@example.com,eve@example.com; javascript:alert(1)' }];
+    const { body } = await page(await owner());
+    assert.ok(body.includes(link('ana@example.com')));
+    assert.ok(body.includes(link('eve@example.com')));
+    assert.equal(body.match(/href="mailto:/g)!.length, 2);
+    assert.ok(!body.includes('href="javascript:'));
+    assert.ok(body.includes('>javascript:alert(1)</span>'));
   });
 
   it('gives the figures what the server knows: the total, and whether some are left out', async () => {
