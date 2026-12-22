@@ -27,17 +27,19 @@ function readEntry(element: HTMLElement): Entry {
   };
 }
 
-function renderStats(box: HTMLElement, entries: Entry[]) {
+// The figures of what the filters leave, of all the messages on the page
+function renderStats(box: HTMLElement, entries: Entry[], filters: Filters) {
   const total = box.dataset.total === undefined ? null : Number(box.dataset.total);
   const more = box.dataset.more !== undefined;
-  const stats = statistics(entries, total, more, today());
+  const stats = statistics(entries, filters, total, more, today());
+  const filtered = !!(filters.status || filters.period || filters.text.trim());
   const count = ({ n, plus }: Count) => `${n}${plus ? '+' : ''}`;
   const unsent = `<div class="split"><span><span class="dot bad"></span>${t('messages.failed')} ${stats.failed}</span><span><span class="dot warn"></span>${t('messages.pending')} ${stats.pending}</span></div>`;
   const cards = [
-    [t('messages.total'), count(stats.total), t('messages.totalDetail'), ''],
+    [t('messages.total'), count(stats.total), t(filtered ? 'messages.totalFiltered' : 'messages.totalDetail'), ''],
     [t('messages.recent'), count(stats.recent), t('messages.recentDetail'), ''],
     [t('messages.unsent'), String(stats.failed + stats.pending), more ? t('messages.amongLatest', { shown: entries.length }) : t('messages.unsentDetail'), unsent],
-    [t('messages.last'), stats.last ? ago(dayOf(stats.last)) : '—', stats.last ? fmt.dateTime.format(new Date(stats.last)) : t('messages.empty'), ''],
+    [t('messages.last'), stats.last ? ago(dayOf(stats.last)) : '—', stats.last ? fmt.dateTime.format(new Date(stats.last)) : t(entries.length ? 'messages.noMatch' : 'messages.empty'), ''],
   ];
   box.innerHTML = cards.map(([label, value, detail, parts]) => `<div class="card stat"><div class="label">${label}</div><div class="value">${value}</div><div class="detail">${detail}</div>${parts}</div>`).join('');
 }
@@ -45,7 +47,7 @@ function renderStats(box: HTMLElement, entries: Entry[]) {
 function renderWeeks(entries: Entry[]) {
   const name = t('menu.messages');
   const groups = perWeek(entries, today()).map((week) => ({ label: fmt.dayMonth.format(day(week.start)), values: { [name]: week.count } }));
-  barChart($('weeks'), groups, [{ name, cls: 's1' }], { title: t('messages.perWeek'), height: 150 });
+  barChart($('weeks'), groups, [{ name, cls: 's1' }], { title: t('messages.perWeek'), height: 150, empty: t('messages.noMatch') });
   $('weeks-table').innerHTML = `<table><thead><tr><th>${t('messages.colWeek')}</th><th class="num">${name}</th></tr></thead><tbody>${groups.map((g) => `<tr><td>${g.label}</td><td class="num">${g.values[name]}</td></tr>`).reverse().join('')}</tbody></table>`;
 }
 
@@ -56,24 +58,22 @@ function showMore(entry: Entry) {
   entry.more.hidden = !open && entry.body.scrollHeight <= entry.body.clientHeight + 1;
 }
 
-// Searches and filters. Returns what draws the list again.
-function startList(entries: Entry[]) {
+// Searches and filters. Returns what draws the figures, the chart and the list again.
+function startList(stats: HTMLElement, entries: Entry[]) {
   const filters: Filters = { ...NO_FILTERS };
   const search = $('search') as HTMLInputElement;
 
   const render = () => {
     const now = today();
-    let shown = 0;
+    const shown = entries.filter((entry) => matches(entry, filters, now));
     entries.forEach((entry) => {
-      const visible = matches(entry, filters, now);
-      entry.element.hidden = !visible;
-      if (visible) {
-        shown++;
-        showMore(entry);
-      }
+      entry.element.hidden = !shown.includes(entry);
     });
-    $('count').textContent = t('messages.count', { shown, loaded: entries.length });
-    $('none').hidden = shown > 0;
+    shown.forEach(showMore);
+    $('count').textContent = t('messages.count', { shown: shown.length, loaded: entries.length });
+    $('none').hidden = shown.length > 0;
+    renderStats(stats, entries, filters);
+    renderWeeks(shown);
   };
 
   const groups = ['status', 'period'] as const;
@@ -129,12 +129,11 @@ function startPanel() {
     return;
   }
   const entries = [...document.querySelectorAll<HTMLElement>('.message')].map(readEntry);
-  renderStats(stats, entries);
   if (!entries.length) {
+    renderStats(stats, entries, NO_FILTERS);
     return;
   }
-  renderWeeks(entries);
-  const render = startList(entries);
+  const render = startList(stats, entries);
   const toggle = document.querySelector<HTMLButtonElement>('button[data-table]')!;
   toggle.addEventListener('click', () => {
     const table = $(toggle.dataset.table!);
@@ -150,10 +149,7 @@ function startPanel() {
     }
     width = window.innerWidth;
     clearTimeout(wait);
-    wait = setTimeout(() => {
-      renderWeeks(entries);
-      render();
-    }, 150);
+    wait = setTimeout(render, 150);
   });
 }
 

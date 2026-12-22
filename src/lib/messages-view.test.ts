@@ -73,9 +73,10 @@ describe('the filters', () => {
 
 describe('the statistics', () => {
   const items = [item('2026-12-22', 'pending'), item('2026-12-01', 'failed'), item('2026-10-01')];
+  const figures = (list: Item[], filters: Partial<Filters> = {}, total: number | null = list.length, more = false) => statistics(list, { ...NO_FILTERS, ...filters }, total, more, TODAY);
 
   it('counts the total, the last 30 days, the unsent and the last arrival', () => {
-    assert.deepEqual(statistics(items, 3, false, TODAY), {
+    assert.deepEqual(figures(items), {
       total: { n: 3, plus: false },
       recent: { n: 2, plus: false },
       failed: 1,
@@ -85,21 +86,43 @@ describe('the statistics', () => {
   });
 
   it('with no messages', () => {
-    assert.deepEqual(statistics([], 0, false, TODAY), { total: { n: 0, plus: false }, recent: { n: 0, plus: false }, failed: 0, pending: 0, last: null });
+    assert.deepEqual(figures([]), { total: { n: 0, plus: false }, recent: { n: 0, plus: false }, failed: 0, pending: 0, last: null });
   });
 
-  it('takes the total of the database when some are left out', () => {
-    assert.deepEqual(statistics(items, 500, true, TODAY).total, { n: 500, plus: false });
+  it('follows the state', () => {
+    assert.deepEqual(figures(items, { status: 'failed' }), { total: { n: 1, plus: false }, recent: { n: 1, plus: false }, failed: 1, pending: 0, last: at('2026-12-01') });
+  });
+
+  it('follows the period', () => {
+    assert.deepEqual(figures(items, { period: '7' }), { total: { n: 1, plus: false }, recent: { n: 1, plus: false }, failed: 0, pending: 1, last: at('2026-12-22') });
+  });
+
+  it('follows the search, also when nothing matches', () => {
+    assert.equal(figures(items, { text: 'ana' }).total.n, 3);
+    assert.deepEqual(figures(items, { text: 'nobody' }), { total: { n: 0, plus: false }, recent: { n: 0, plus: false }, failed: 0, pending: 0, last: null });
+  });
+
+  it('takes the total of the database when some are left out and nothing filters', () => {
+    assert.deepEqual(figures(items, {}, 500, true).total, { n: 500, plus: false });
+    assert.deepEqual(figures(items, { text: '  ' }, 500, true).total, { n: 500, plus: false });
   });
 
   it('with an unknown total, says there can be more only when some may be left out', () => {
-    assert.deepEqual(statistics(items, null, false, TODAY).total, { n: 3, plus: false });
-    assert.deepEqual(statistics(items, null, true, TODAY).total, { n: 3, plus: true });
+    assert.deepEqual(figures(items, {}, null, false).total, { n: 3, plus: false });
+    assert.deepEqual(figures(items, {}, null, true).total, { n: 3, plus: true });
+  });
+
+  it('says a filtered count can be more only when the period reaches the oldest one here', () => {
+    assert.deepEqual(figures(items, { status: 'failed' }, 500, true).total, { n: 1, plus: true });
+    assert.deepEqual(figures(items, { period: 'year' }, 500, true).total, { n: 3, plus: true });
+    assert.deepEqual(figures(items, { period: '30' }, 500, true).total, { n: 2, plus: false });
   });
 
   it('says the last 30 days can be more when all those here are that recent', () => {
-    assert.deepEqual(statistics(items.slice(0, 2), 500, true, TODAY).recent, { n: 2, plus: true });
-    assert.deepEqual(statistics(items, 500, true, TODAY).recent, { n: 2, plus: false });
+    assert.deepEqual(figures(items.slice(0, 2), {}, 500, true).recent, { n: 2, plus: true });
+    assert.deepEqual(figures(items.slice(0, 2), { status: 'failed' }, 500, true).recent, { n: 1, plus: true });
+    assert.deepEqual(figures(items.slice(0, 2), { period: '7' }, 500, true).recent, { n: 1, plus: false });
+    assert.deepEqual(figures(items, {}, 500, true).recent, { n: 2, plus: false });
   });
 });
 

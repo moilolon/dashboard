@@ -49,19 +49,26 @@ export interface Count {
 }
 
 /**
- * The figures of the messages on the page, newest first. `total` is what the database says there
- * are (`null` when it does not say) and `more` that the page may have left older ones out.
+ * The figures of the messages that the filters leave, of those on the page (newest first).
+ * `total` is what the database says there are (`null` when it does not say) and `more` that the
+ * page may have left older ones out.
  */
-export function statistics(items: Item[], total: number | null, more: boolean, today: string) {
-  const recent = items.filter((item) => inPeriod(item.created, '30', today)).length;
-  const count = (status: string) => items.filter((item) => item.status === status).length;
+export function statistics(items: Item[], filters: Filters, total: number | null, more: boolean, today: string) {
+  const shown = items.filter((item) => matches(item, filters, today));
+  const recent = shown.filter((item) => inPeriod(item.created, '30', today)).length;
+  const count = (status: string) => shown.filter((item) => item.status === status).length;
+  const filtered = !!(filters.status || filters.period || filters.text.trim());
+  // Those left out are older than the oldest one here: they can only count in a period that
+  // reaches that far back
+  const oldest = items.at(-1)?.created;
+  const reaches = (period: Filters['period']) => more && !!oldest && inPeriod(oldest, period, today);
+  const inFilter = reaches(filters.period);
   return {
-    total: total === null ? { n: items.length, plus: more } : { n: total, plus: false },
-    // When even the oldest one here is that recent, those left out can be too
-    recent: { n: recent, plus: more && recent === items.length },
+    total: filtered ? { n: shown.length, plus: inFilter } : total === null ? { n: shown.length, plus: more } : { n: total, plus: false },
+    recent: { n: recent, plus: inFilter && reaches('30') },
     failed: count('failed'),
     pending: count('pending'),
-    last: items[0]?.created ?? null,
+    last: shown[0]?.created ?? null,
   };
 }
 

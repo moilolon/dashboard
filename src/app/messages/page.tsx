@@ -70,6 +70,25 @@ export default async function Messages() {
             <span data-i18n="messages.loadError">The messages could not be loaded.</span>
           </p>
         )}
+        {!!messages?.length && (
+          <div className="toolbar filters">
+            <div className="button-group" id="status" role="group" data-i18n-label="messages.state">
+              <button type="button" data-value="" className="current" data-i18n="messages.all">All</button>
+              <button type="button" data-value="sent"><span className="dot ok" /><span data-i18n="messages.sent">Sent</span></button>
+              <button type="button" data-value="pending"><span className="dot warn" /><span data-i18n="messages.pending">Pending</span></button>
+              <button type="button" data-value="failed"><span className="dot bad" /><span data-i18n="messages.failed">Failed</span></button>
+            </div>
+            <div className="button-group" id="period" role="group" data-i18n-label="messages.period">
+              <button type="button" data-value="" className="current" data-i18n="messages.allTime">All</button>
+              <button type="button" data-value="7" data-i18n="messages.days7">7 days</button>
+              <button type="button" data-value="30" data-i18n="messages.days30">30 days</button>
+              <button type="button" data-value="year" data-i18n="messages.thisYear">This year</button>
+            </div>
+            <input className="field" id="search" type="search" autoComplete="off" data-i18n-placeholder="messages.search" data-i18n-label="messages.search" />
+            <span className="spacer" />
+            <span className="note" id="count" role="status" />
+          </div>
+        )}
         {messages && (
           // The script of the page draws the figures from the messages below
           <section className="grid stats" id="stats" data-total={read!.total ?? undefined} data-more={more || undefined} />
@@ -85,24 +104,6 @@ export default async function Messages() {
               </div>
               <div className="chart" id="weeks" />
               <div className="wide-table" id="weeks-table" hidden />
-            </div>
-
-            <div className="toolbar filters">
-              <div className="button-group" id="status" role="group" data-i18n-label="messages.state">
-                <button type="button" data-value="" className="current" data-i18n="messages.all">All</button>
-                <button type="button" data-value="sent"><span className="dot ok" /><span data-i18n="messages.sent">Sent</span></button>
-                <button type="button" data-value="pending"><span className="dot warn" /><span data-i18n="messages.pending">Pending</span></button>
-                <button type="button" data-value="failed"><span className="dot bad" /><span data-i18n="messages.failed">Failed</span></button>
-              </div>
-              <div className="button-group" id="period" role="group" data-i18n-label="messages.period">
-                <button type="button" data-value="" className="current" data-i18n="messages.allTime">All</button>
-                <button type="button" data-value="7" data-i18n="messages.days7">7 days</button>
-                <button type="button" data-value="30" data-i18n="messages.days30">30 days</button>
-                <button type="button" data-value="year" data-i18n="messages.thisYear">This year</button>
-              </div>
-              <input className="field" id="search" type="search" autoComplete="off" data-i18n-placeholder="messages.search" data-i18n-label="messages.search" />
-              <span className="spacer" />
-              <span className="note" id="count" role="status" />
             </div>
 
             {more && (
