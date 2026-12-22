@@ -8,7 +8,8 @@ export interface User {
 }
 
 // Where the last answer of home is kept. In localStorage, so that a new tab and the next visit
-// have it too. It is only read with the session cookie, and forgotten without it.
+// have it too. It is only read with the session cookie, and forgotten when a page is next opened
+// without it: a session that ended elsewhere leaves it until then.
 const KEY = 'account';
 
 export const hasSession = (cookie: string) => /(?:^|; )moilolon-session=/.test(cookie);

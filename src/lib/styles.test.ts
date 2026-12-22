@@ -36,7 +36,10 @@ describe('the menu before its script draws it', () => {
 
   it('keeps the height of the bar, of one row and of the two of a phone', () => {
     assert.match(css, /^:root\[data-menu="top"\] \.menu:empty \{ min-height: 50px; \}/m);
+    assert.match(css, /@media \(max-width: 520px\) \{\n[^@]*\.menu:empty \{ min-height: 85px; \}/);
     assert.match(css, /@media \(max-width: 430px\) \{\n[^@]*\.menu:empty \{ min-height: 87px; \}/);
+    // Both weigh the same: the phone's comes later to win
+    assert.ok(css.indexOf('min-height: 85px') < css.indexOf('min-height: 87px'));
   });
 });
 

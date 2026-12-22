@@ -348,6 +348,10 @@ dialog .offers { margin: 10px 0; }
 @media (max-width: 800px) {
   .menu:empty { min-height: 50px; }
 }
+/* Up to here the bar takes two rows, whoever is signed in */
+@media (max-width: 520px) {
+  :root[data-menu] .menu:empty { min-height: 85px; }
+}
 
 /* Embedded (?embed=1, inside Home Assistant for instance): no menu, and a link back
    to the summary on the other pages. */

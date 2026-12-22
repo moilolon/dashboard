@@ -6,13 +6,13 @@ import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { authMatcher } from '@moilolon/auth';
 import { config } from '../proxy.ts';
+import { freePort } from './free-port.ts';
 import { startMessages } from './messages.ts';
 
 // /messages on the built site (`next start`, so it needs `npm run build` first) against a
 // Supabase made here: it signs the tokens with its own key and serves the table. Nothing
 // reaches the network or the real project.
-const PORT = 3191;
-const BASE = `http://localhost:${PORT}`;
+let BASE: string;
 const built = existsSync('.next/BUILD_ID');
 const skip = built ? false : 'no build in .next: run `npm run build` first';
 
@@ -103,20 +103,18 @@ describe('/messages, as built', { skip }, () => {
     });
     await new Promise<void>((done) => supabase.listen(0, '127.0.0.1', done));
 
-    const taken = await fetch(BASE + '/', { signal: AbortSignal.timeout(2000) }).then(() => true, (error: Error) => error.name === 'TimeoutError');
-    if (taken) {
-      throw new Error(`port ${PORT} is already taken`);
-    }
+    const port = await freePort();
+    BASE = `http://localhost:${port}`;
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       SUPABASE_URL: `http://127.0.0.1:${(supabase.address() as AddressInfo).port}`,
       SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
-      AUTH_ALLOWED_HOSTS: `localhost:${PORT}`,
+      AUTH_ALLOWED_HOSTS: `localhost:${port}`,
       AUTH_COOKIE_DOMAIN: '',
       AUTH_LOGIN_URL: '',
     };
     let failure: string | undefined;
-    server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(PORT)], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(port)], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     // The end of what it writes, to say why it exited. Reading it also keeps the pipes from filling
     let output = '';
     for (const stream of [server.stdout!, server.stderr!]) {
@@ -234,12 +232,12 @@ describe('/messages, as built', { skip }, () => {
     assert.ok(!body.includes('a raw error of the database'));
   });
 
-  const login = `https://moilolon.com/login?next=${encodeURIComponent(`${BASE}/messages/`)}`;
+  const login = () => `https://moilolon.com/login?next=${encodeURIComponent(`${BASE}/messages/`)}`;
 
   it('without a session, goes to the sign-in with this page as next', async () => {
     const { status, location } = await page();
     assert.equal(status, 307);
-    assert.equal(location, login);
+    assert.equal(location, login());
     assert.equal(asked.length, 0);
   });
 
@@ -256,7 +254,7 @@ describe('/messages, as built', { skip }, () => {
     // Says owner and names the right key, but another one signed it
     const { status, location, body } = await page(await sign(await newKey(), { user_role: 'owner' }));
     assert.equal(status, 307);
-    assert.equal(location, login);
+    assert.equal(location, login());
     assert.ok(!body.includes('ana@example.com'));
     assert.equal(asked.length, 0);
   });
@@ -276,7 +274,7 @@ describe('/messages, as built', { skip }, () => {
   it('treats an expired token that cannot be renewed as no session', async () => {
     const { status, location, body } = await page(await expiredToken(), '/messages/', true);
     assert.equal(status, 307);
-    assert.equal(location, login);
+    assert.equal(location, login());
     assert.ok(!body.includes('ana@example.com'));
     assert.equal(asked.length, 0);
   });

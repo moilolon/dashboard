@@ -104,6 +104,7 @@ function popup(button: HTMLElement, panel: HTMLElement, opening: () => void, sig
       button.focus();
     }
   }, { signal });
+  return open;
 }
 
 // The account entry: a link to the sign-in, or who is signed in and the way out. `drawn` ends
@@ -113,7 +114,10 @@ function renderAccount(user: User | null, current: string, root: string, drawn: 
   const panel = document.getElementById('account-panel')!;
   // Whoever had the keyboard on the entry, or in its panel, keeps it on what replaces it
   const active = document.activeElement;
-  const focused = !!active && (active === document.getElementById('account-entry') || panel.contains(active));
+  const inPanel = !!active && panel.contains(active);
+  const focused = inPanel || (!!active && active === document.getElementById('account-entry'));
+  // An open panel stays open while there is somebody to show in it
+  const wasOpen = !panel.hidden;
   panel.hidden = true;
   if (!user) {
     panel.innerHTML = '';
@@ -133,9 +137,6 @@ function renderAccount(user: User | null, current: string, root: string, drawn: 
   const label = esc(t('account.of', { name: user.name }));
   slot.innerHTML = `<button class="item" id="account-entry" aria-expanded="false" aria-label="${label}" title="${label}">${avatar(user.avatar)}<span class="who">${esc(user.name)}</span></button>`;
   const button = document.getElementById('account-entry')!;
-  if (focused) {
-    button.focus();
-  }
   // Home gives a name, a picture and a role: only the owner's role says something to them
   const role = user.role === 'owner' ? `<div class="role">${t('account.owner')}</div>` : '';
   panel.innerHTML = `<div class="profile"><span class="picture">${avatar(user.avatar)}</span><div class="about"><div class="name" title="${esc(user.name)}">${esc(user.name)}</div>${role}</div></div>`
@@ -146,9 +147,15 @@ function renderAccount(user: User | null, current: string, root: string, drawn: 
       image.outerHTML = icon('user');
     });
   }
-  popup(button, panel, () => {
+  const open = popup(button, panel, () => {
     (document.getElementById('account-next') as HTMLInputElement).value = logoutNext(current, root, location.href);
   }, drawn);
+  if (wasOpen) {
+    open(true);
+  }
+  if (focused) {
+    (inPanel && wasOpen ? panel.querySelector('button')! : button).focus();
+  }
 }
 
 const sameUser = (a: User | null, b: User | null) => a?.name === b?.name && a?.avatar === b?.avatar && a?.role === b?.role;
@@ -227,7 +234,8 @@ export function renderMenu(root: string, current: string) {
       const focused = entries.contains(document.activeElement) ? document.activeElement!.getAttribute('href') : null;
       entries.innerHTML = sections(isOwner());
       if (focused !== null) {
-        entries.querySelector<HTMLElement>(`a[href="${focused}"]`)?.focus();
+        // The one it was on may be gone with the role: then, the entry of this page
+        (entries.querySelector<HTMLElement>(`a[href="${focused}"]`) ?? entries.querySelector<HTMLElement>('a.current'))?.focus();
       }
     }
   });

@@ -121,7 +121,7 @@ class Element {
 
 // A page with the elements the menu's markup makes, drawn as on the given entry. Home answers
 // `user`; `asked` holds the requests made to it.
-async function draw({ current = 'summary', root = '', address = 'https://dashboard.moilolon.com/', cookie = '', user = null as User | null, phone = false, kept = null as string | null, fails = false, early = (() => {}) as (parts: { entry: () => Element; entries: Element; accountPanel: Element }) => void } = {}) {
+async function draw({ current = 'summary', root = '', address = 'https://dashboard.moilolon.com/', cookie = '', user = null as User | null, phone = false, kept = null as string | null, fails = false, early = (() => {}) as (parts: { entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
@@ -165,9 +165,12 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
     links.forEach((old) => {
       old.parent = undefined;
     });
-    links = [...entries.innerHTML.matchAll(/href="([^"]*)"/g)].map((m) => link(m[1]));
+    links = [...entries.innerHTML.matchAll(/<a class="([^"]*)" href="([^"]*)"/g)].map((m) => Object.assign(link(m[2]), { className: m[1] }));
   });
-  entries.querySelector = ((selector: string) => links.find((a) => selector === `a[href="${a.getAttribute('href')}"]`) ?? null) as () => null;
+  entries.querySelector = ((selector: string) => links.find((a) => (selector === 'a.current' ? a.className.includes('current') : selector === `a[href="${a.getAttribute('href')}"]`)) ?? null) as () => null;
+  // The way out, inside the panel of the account
+  const signOut = new Element(accountPanel);
+  accountPanel.querySelector = ((selector: string) => (selector === 'img' ? accountPanel.img : selector === 'button' ? signOut : null)) as () => null;
   const saved: Record<string, string> = kept === null ? {} : { account: kept };
   const asked: string[] = [];
   const globals = {
@@ -203,7 +206,7 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
   renderMenu(root, current);
   // As the menu is before home answers
   const first = { account: account.innerHTML, groups: entries.innerHTML || menu.innerHTML };
-  early({ entry: () => accountEntry, entries, accountPanel });
+  early({ entry: () => accountEntry, entries, accountPanel, signOut: () => signOut });
   await new Promise((done) => setTimeout(done, 10));
   return {
     page,
@@ -216,6 +219,7 @@ async function draw({ current = 'summary', root = '', address = 'https://dashboa
     accountPanel,
     accountNext,
     saved,
+    signOut,
     first,
     asked,
     width,
@@ -445,6 +449,46 @@ describe('the remembered account', () => {
     assert.equal(JSON.parse(drawn.saved.account).role, 'viewer');
     drawn.accountEntry.click();
     assert.equal(drawn.accountPanel.hidden, false);
+  });
+
+  it('keeps its open panel open, and the keyboard in it, when home says someone else is signed in', async () => {
+    const drawn = await draw({
+      cookie: SIGNED,
+      user: { ...OWNER, name: 'Eve', role: 'viewer' },
+      kept,
+      early: ({ entry, signOut }) => {
+        entry().click();
+        signOut().focus();
+      },
+    });
+    assert.equal(drawn.accountPanel.hidden, false);
+    assert.equal(drawn.accountEntry.attributes['aria-expanded'], 'true');
+    assert.match(drawn.accountPanel.innerHTML, /Eve/);
+    assert.equal(drawn.focused(), drawn.signOut);
+    assert.equal((drawn.accountNext as Element & { value?: string }).value, 'https://dashboard.moilolon.com/');
+    drawn.accountEntry.click();
+    assert.equal(drawn.accountPanel.hidden, true, 'one click still closes it');
+  });
+
+  it('closes the open panel when there is nobody any more', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: null, kept, early: ({ entry }) => entry().click() });
+    assert.equal(drawn.accountPanel.hidden, true);
+  });
+
+  it('moves the keyboard from an entry that goes with the role to the one of the page', async () => {
+    const drawn = await draw({
+      current: 'groceries',
+      root: '../',
+      cookie: SIGNED,
+      user: { ...OWNER, role: 'viewer' },
+      kept,
+      early: ({ entries }) => {
+        const messages = new Element(entries);
+        messages.setAttribute('href', '../messages/');
+        messages.focus();
+      },
+    });
+    assert.equal(drawn.focused(), drawn.links().find((a) => a.getAttribute('href') === '../groceries/'));
   });
 
   it('stays when home does not answer', async () => {
