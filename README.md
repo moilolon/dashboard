@@ -19,9 +19,9 @@
 ## ✨ What this is
 
 A Next.js site with **dashboards that draw data from home**. Its public pages are made in the
-build,
-with no server code: what is on `main` is the site. The data is not edited here by hand: n8n
-writes it from the NAS at home, and each dashboard reads it when it loads.
+build, with no server code: what is on `main` is the site. Their data is not edited here by hand:
+n8n writes it from the NAS at home, and each dashboard reads it when it loads. One panel is
+private: it is served per request, and only to me.
 
 | | Dashboard | What it shows |
 |---|---|---|
