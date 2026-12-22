@@ -9,8 +9,9 @@ it. What is built is what `main` holds; this file is the plan for the rest.
 
 1. Next.js pages (App Router, TypeScript) with hand-written SVG charts: no charting libraries.
    The public pages are made in the build, with no server code; a private page (today only
-   `/messages`) is served per request behind the owner's session, through `src/proxy.ts`, which
-   covers only the private routes.
+   `/messages`) is served per request, and its gate is `requireRole('owner')` in the page itself
+   (`src/app/messages/page.tsx`). `src/proxy.ts` is no gate: it only renews the session, on the
+   private routes alone.
 2. The repo is public and holds only what the stores already show (`CLAUDE.md`, *The data*).
 3. No phase touches `groceries/prices.json`: who writes it is in `.claude/rules/git-workflow.md`,
    *This repo*, and what a change to its shape takes in `CLAUDE.md`, *Checks*.
