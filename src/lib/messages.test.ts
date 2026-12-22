@@ -58,6 +58,16 @@ describe('the proxy', () => {
   });
 });
 
+// Read from the source: the tests below end in the error state whatever the deadline is, and
+// timing it would depend on how busy the machine is
+describe('the read of the messages', () => {
+  it('is given up after 4 seconds', () => {
+    const source = readFileSync('src/lib/messages-data.ts', 'utf8');
+    assert.match(source, /^const DEADLINE = 4000;/m);
+    assert.match(source, /\.abortSignal\(AbortSignal\.timeout\(DEADLINE\)\)/);
+  });
+});
+
 describe('/messages, as built', { skip }, () => {
   let supabase: Server;
   let server: ChildProcess | undefined;
