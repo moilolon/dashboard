@@ -26,6 +26,9 @@ const FILE: PricesFile = {
   },
 };
 
+/** Other prices of that same day, for what the ones above do not have. */
+const fileOf = (...offers: RawOffer[]): PricesFile => ({ updated: FILE.updated, products: Object.fromEntries(offers.map((o, i) => [`${o.store.toLowerCase()}:${i}`, o])) });
+
 const OPTIONS: Record<string, string[]> = {
   category: ['', 'Dairy', 'Fruit', 'Pantry', '-'],
   cheapest: ['', 'Mercadona', 'Gadis'],
@@ -85,8 +88,14 @@ class FakeElement {
 /** The texts of some markup, a line per piece that `per` separates. */
 const texts = (html: string, per: RegExp) => html.split(per).slice(1).map((part) => part.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
 
+// The prices are kept some minutes for the visit: each page opens an hour after the one before, to
+// ask for its own
+let clock = 0;
+Date.now = () => clock;
+
 /** Opens the page as if the visitor came back to it with these filters. */
-async function open(filters: Record<string, unknown> = {}, search = '') {
+async function open(filters: Record<string, unknown> = {}, search = '', file = FILE) {
+  clock += 60 * 60 * 1000;
   const ids: Record<string, FakeElement> = {};
   const $ = (id: string) => (ids[id] ??= new FakeElement(id));
   const onWindow: Record<string, (event: unknown) => void> = {};
@@ -108,7 +117,7 @@ async function open(filters: Record<string, unknown> = {}, search = '') {
     localStorage: { getItem: () => null },
     sessionStorage: { getItem: () => null },
     history,
-    fetch: async () => Response.json(FILE),
+    fetch: async () => Response.json(file),
   };
   for (const [name, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, name, { value, configurable: true });
@@ -178,6 +187,38 @@ describe('the figures of groceries', () => {
     assert.equal((await open({ category: 'Fruit' })).stats()[1], 'Basket change No change since 23 Sept 26');
   });
 
+  it('take the cheapest offer by the reference price, not by the pack', async () => {
+    // Six eggs for 6.00 are cheaper than one for 1.20
+    const page = await open({}, '', fileOf(
+      offer('Eggs', 'Mercadona', 'Dairy', [['2026-01-05', 6]], { ref: [1, 'ud'] }),
+      offer('Eggs', 'Gadis', 'Dairy', [['2026-01-05', 1.2]], { ref: [1.2, 'ud'] }),
+    ));
+    const [cost, , saving, cheapest] = page.stats();
+    assert.equal(cost, 'Basket cost €6.00 each product at its cheapest store Mercadona €6.00 Gadis €0.00');
+    assert.match(saving, /^Saving €1\.20 .*\(-16\.7%\)$/);
+    assert.match(cheapest, /Mercadona 1 Gadis 0$/);
+    assert.match(page.card('Eggs'), /€6\.00 \/unit · Mercadona Mercadona €6\.00 €1\.00\/ud cheapest Gadis €1\.20 €1\.20\/ud \+20%$/);
+  });
+
+  it('compare with the store that was the cheapest then, not with the one of today', async () => {
+    // From 2.00 at Gadis to 1.80 at Mercadona, where it was 3.00
+    const page = await open({}, '', fileOf(
+      offer('Milk', 'Mercadona', 'Dairy', [['2026-01-05', 3], ['2026-12-01', 1.8]]),
+      offer('Milk', 'Gadis', 'Dairy', [['2026-01-05', 2]]),
+    ));
+    assert.equal(page.stats()[1], 'Basket change ▼ €0.20 -10% since 23 Sept 26');
+    assert.match(page.card('Milk'), /€1\.80 \/unit · Mercadona ▼ -10% /);
+  });
+
+  it('save against the dearest of all the offers', async () => {
+    const page = await open({}, '', fileOf(
+      offer('Rice', 'Mercadona', 'Pantry', [['2026-01-05', 1]]),
+      offer('Rice', 'Gadis', 'Pantry', [['2026-01-05', 1.5]]),
+      offer('Rice', 'Gadis', 'Pantry', [['2026-01-05', 1.1]]),
+    ));
+    assert.match(page.stats()[2], /^Saving €0\.50 /);
+  });
+
   it('are nothing when no product is left', async () => {
     const page = await open({ text: 'nothing' });
     assert.deepEqual(page.stats().map((s) => s.split(' ').slice(0, 4).join(' ')), ['Basket cost €0.00 each', 'Basket change No change', 'Saving €0.00 against each', 'Cheapest at 0 products', 'Price changes ▲ 0', 'Products 0 in 0']);
@@ -207,6 +248,16 @@ describe('the filters of groceries', () => {
     assert.deepEqual(await named({ cheapest: 'Gadis' }), ['Apples', 'Atún', 'Oil']);
   });
 
+  it('by being in several stores, not by having several offers', async () => {
+    const file = fileOf(
+      offer('Soap', 'Gadis', 'Home', [['2026-01-05', 1]]),
+      offer('Soap', 'Gadis', 'Home', [['2026-01-05', 2]]),
+      offer('Rice', 'Gadis', 'Pantry', [['2026-01-05', 1]]),
+      offer('Rice', 'Mercadona', 'Pantry', [['2026-01-05', 2]]),
+    );
+    assert.deepEqual((await open({ several: true }, '', file)).products(), ['Rice']);
+  });
+
   it('all at once', async () => {
     assert.deepEqual(await named({ store: 'Gadis', category: 'Pantry', several: true, cheapest: 'Gadis', text: 'o' }), ['Oil']);
     assert.deepEqual(await named({ store: 'Gadis', category: 'Pantry', cheapest: 'Mercadona' }), []);
@@ -214,6 +265,7 @@ describe('the filters of groceries', () => {
 
   it('search in the product and the article, whatever the case and the spaces around', async () => {
     assert.deepEqual(await named({ text: '  OIL ' }), ['Oil']);
+    assert.deepEqual(await named({ text: 'il' }), ['Milk', 'Oil'], 'anywhere in the name');
     assert.deepEqual(await named({ text: 'larsa' }), ['Milk']);
     assert.deepEqual(await named({ text: 'ATÚN' }), ['Atún']);
   });
@@ -261,6 +313,16 @@ describe('the order of the products', () => {
       assert.deepEqual((await open({ sort })).products(), expected);
     });
   }
+
+  it('by change takes what was free as if it had cost 1', async () => {
+    const file = fileOf(
+      offer('Bag', 'Gadis', 'Home', [['2026-01-05', 0], ['2026-12-01', 0.5]]),
+      offer('Cup', 'Gadis', 'Home', [['2026-01-05', 1], ['2026-12-01', 2]]),
+      offer('Dip', 'Gadis', 'Home', [['2026-01-05', 0]]),
+      offer('Egg', 'Gadis', 'Home', [['2026-01-05', 1], ['2026-12-01', 1.1]]),
+    );
+    assert.deepEqual((await open({ sort: 'change' }, '', file)).products(), ['Cup', 'Bag', 'Egg', 'Dip']);
+  });
 });
 
 describe('the changes per week', () => {
@@ -276,6 +338,18 @@ describe('the changes per week', () => {
   it('counts by store what changed after the period starts, not the first price', async () => {
     assert.deepEqual(some(await open()), ['14 Dec 0 1', '30 Nov 1 0', '12 Oct 0 1']);
     assert.deepEqual(some(await open({ days: 365 })), ['14 Dec 0 1', '30 Nov 1 0', '12 Oct 0 1', '21 Sept 2 0', '5 Jan 0 1']);
+  });
+
+  it('draws in the chart what the table says', async () => {
+    // The place of the week, the store and how many: the axis goes up to 4, in 178 px
+    const bars = async (days: number) => {
+      const { $ } = await open({ days });
+      return [...$('weeks').innerHTML.matchAll(/<g data-i="(\d+)">(.*?)<\/g>/g)]
+        .flatMap(([, week, inside]) => [...inside.matchAll(/class="bar-(\w+)".*? height="([\d.]+)"/g)].map(([, cls, height]) => `${week} ${cls} ${Math.round((Number(height) + 2) / (178 / 4))}`));
+    };
+    assert.deepEqual(await bars(90), ['3 s3 1', '10 s1 1', '12 s3 1']);
+    assert.deepEqual(await bars(365), ['2 s3 1', '39 s1 2', '42 s3 1', '49 s1 1', '51 s3 1']);
+    assert.match(texts((await open()).$('weeks').innerHTML, /<g class="axis">/)[0], /^0 2 4 21 Sept 21 Dec$/);
   });
 
   it('counts only the products the filters leave', async () => {
@@ -297,15 +371,27 @@ describe('the cost of the basket over the period', () => {
     assert.deepEqual((await open()).rows('basket-table'), expected);
   });
 
+  it('draws in the chart what the table says', async () => {
+    const chart = (await open()).$('basket').innerHTML;
+    // From 12.35 to 10.70, with a fifth of that above and below
+    assert.match(texts(chart, /<g class="axis">/)[0], /^€10\.37 €11\.5\d €12\.68 23 Sept 26 22 Dec 26/);
+    const line = chart.match(/<path class="line [^>]* d="([^"]*)"/)![1];
+    const heights = [...line.matchAll(/[,V]([\d.]+)/g)].map((m) => Math.round(Number(m[1])));
+    // 12.35, 10.85, 10.85, 11.00, 10.70 and 10.70
+    assert.deepEqual(heights, [35, 151, 151, 139, 163, 163]);
+  });
+
   it('is drawn again with the filters when the width changes', async (test) => {
     const page = await open({ category: 'Fruit' });
-    const [basket, weeks] = [page.rows('basket-table'), page.rows('weeks-table')];
-    page.$('basket-table').innerHTML = page.$('weeks-table').innerHTML = '';
+    const drawn = () => ['basket', 'basket-table', 'weeks', 'weeks-table'].map((id) => page.$(id).innerHTML);
+    const first = drawn();
+    for (const id of ['basket', 'basket-table', 'weeks', 'weeks-table']) {
+      page.$(id).innerHTML = '';
+    }
     test.mock.timers.enable({ apis: ['setTimeout'] });
     page.onWindow.resize({ isTrusted: false });
     test.mock.timers.tick(150);
-    assert.deepEqual(page.rows('basket-table'), basket);
-    assert.deepEqual(page.rows('weeks-table'), weeks);
+    assert.deepEqual(drawn(), first);
   });
 });
 
@@ -314,6 +400,32 @@ describe('a product', () => {
     const page = await open();
     assert.match(page.card('Oil'), /Oil Pantry €4\.00 \/unit · Gadis ▼ -27\.3% Gadis €4\.00 €4\.00\/l cheapest Mercadona €12\.00 €6\.00\/l \+50%$/);
     assert.match(page.card('Atún'), /Atún No category €2\.70 \/unit ▼ -10% Gadis €2\.70 —$/);
+  });
+
+  it('marks as the cheapest only those that cost the same, but for the rounding', async () => {
+    const page = await open({}, '', fileOf(
+      offer('Rice', 'Mercadona', 'Pantry', [['2026-01-05', 1]]),
+      offer('Rice', 'Gadis', 'Pantry', [['2026-01-05', 1.01]]),
+      offer('Salt', 'Mercadona', 'Pantry', [['2026-01-05', 0.5]], { ref: [1, 'kg'] }),
+      offer('Salt', 'Gadis', 'Pantry', [['2026-01-05', 0.8]], { ref: [1.0004, 'kg'] }),
+    ));
+    assert.match(page.card('Rice'), /Mercadona €1\.00 — cheapest Gadis €1\.01 — \+1%$/);
+    assert.match(page.card('Salt'), /Mercadona .* cheapest Gadis .* cheapest$/);
+  });
+
+  it('draws how its price moved from the start of the period', async () => {
+    const { $ } = await open({ category: 'Pantry' });
+    const path = $('products').innerHTML.match(/class="spark".*? d="([^"]*)"/)![1];
+    // Oil, from 5.50 to 4.00 on the day 21 of 90; the hour changes meanwhile in some places
+    assert.equal(path.replace(/[\d.]+/g, (n) => String(Math.round(Number(n)))), 'M2,3H21V19H82');
+  });
+
+  it('does not draw it for a move at another store', async () => {
+    const { $ } = await open({}, '', fileOf(
+      offer('Rice', 'Mercadona', 'Pantry', [['2026-11-10', 1]]),
+      offer('Rice', 'Gadis', 'Pantry', [['2026-01-05', 1.5], ['2026-12-01', 1.6]]),
+    ));
+    assert.doesNotMatch($('products').innerHTML, /class="spark"/);
   });
 
   it('draws how its price moved only when it did in the period', async () => {
