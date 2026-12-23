@@ -21,9 +21,10 @@ the process).
   `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries) and `prices.ts` (the
   data, the `STORES` list and `storeLink`).
   The pages are drawn in the browser by `summary.ts` and `groceries.ts`, started by the `boot.tsx`
-  beside each `page.tsx`, which holds the HTML. A script starts each time its page is shown and gets
-  a signal that ends when the visitor leaves: whatever it adds to `document` or `window` takes that
-  signal, and after an `await` it checks it.
+  beside each `page.tsx`, which holds the HTML. What groceries shows (filters, figures, changes per
+  week, orders) is worked out in `groceries-view.ts`, from the prices and the filters alone. A script
+  starts each time its page is shown and gets a signal that ends when the visitor leaves: whatever it
+  adds to `document` or `window` takes that signal, and after an `await` it checks it.
 - **The menu is in the first paint.** The build writes its HTML in every page
   (`src/components/Menu.tsx`, from `menu-markup.ts`), with both languages in it and the stylesheet
   showing one. The inline script after it (`paintMenu`) completes it with what the browser remembers:
