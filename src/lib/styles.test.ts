@@ -16,6 +16,19 @@ describe('the top bar', () => {
     assert.match(css, /^:root\[data-menu="top"\] body \{[^}]*grid-template-rows: auto 1fr;/m);
   });
 
+  // Measured in a browser: without this the bar went to two rows when the scrollbar came
+  it('goes to a second row at the same widths with a scrollbar and without', () => {
+    for (const [bar, entry] of [[/\n {2}\.menu \{[^}]*padding: 8px (\d+)px;/, /\n {2}\.menu \.entries a:last-child \{ margin-right: max\(0px, 100% \+ (\d+)px - 100vw \+ 17px\); \}/], [/\n:root\[data-menu="top"\] \.menu \{[^}]*padding: 8px (\d+)px;/, /\n:root\[data-menu="top"\] \.menu \.entries a:last-child \{ margin-right: max\(0px, 100% \+ (\d+)px - 100vw \+ 17px\); \}/]]) {
+      // The entry adds back the padding of both sides of the bar
+      assert.equal(Number(css.match(entry)![1]), 2 * Number(css.match(bar)![1]));
+    }
+    assert.doesNotMatch(css, /scrollbar-gutter/, 'it leaves an empty strip on a short page');
+  });
+
+  it('has two rows from the start while home has not said who is signed in', () => {
+    assert.match(css, /@media \(min-width: 431px\) and \(max-width: 760px\) \{\n {2}:root\[data-visitor="unknown"\] \.menu \.bottom \{ flex: 0 0 calc\(100% - 200px\); justify-content: flex-end; \}/);
+  });
+
   it('leaves the embedded page, which has no menu, on a row of the whole window', () => {
     assert.match(css, /^:root\[data-embed="true"\] body \{[^}]*grid-template-rows: none;/m);
   });
@@ -24,6 +37,21 @@ describe('the top bar', () => {
     const top = css.indexOf('\n:root[data-menu="top"] body {');
     const embed = css.indexOf('\n:root[data-embed="true"] body {');
     assert.ok(top !== -1 && embed > top);
+  });
+});
+
+describe('the room of what is drawn later', () => {
+  it('is as tall as a chart until it is drawn', () => {
+    const height = readFileSync('src/lib/charts.ts', 'utf8').match(/options\.height \|\| (\d+)/)![1];
+    assert.match(css, new RegExp(`^\\.grid\\.two \\.chart:empty \\{ min-height: ${height}px; \\}`, 'm'));
+  });
+
+  it('is longer than the window until the products come, so that the scrollbar is there', () => {
+    assert.match(css, /^#products:empty \{ min-height: 100vh; \}/m);
+  });
+
+  it('is that of the link back in a page that is embedded, and none in the others', () => {
+    assert.match(css, /^:root:not\(\[data-embed="true"\]\) \.back \{ display: none; \}/m);
   });
 });
 

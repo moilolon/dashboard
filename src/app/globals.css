@@ -91,6 +91,8 @@ moilolon-nav:not(:defined) a::after { content: ""; width: 0.9em; height: 0.9em; 
 
 /* The entries are wrapped only to be drawn again when home says who is visiting */
 .menu .entries { display: contents; }
+/* What the build writes of a page in both languages (both.ts): its parts are laid out as if on their own */
+main [data-lang-text] { display: contents; }
 
 .menu .group {
   color: var(--text-3);
@@ -208,6 +210,9 @@ tr.row:hover td { background: var(--active); }
 .change.down .arrow { color: var(--down); }
 
 .empty { color: var(--text-3); padding: 14px 0; }
+/* The prices did not come: the message, and the controls that need them */
+.failure { margin: 0 0 14px; padding: 9px 12px; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--surface); }
+.toolbar :disabled, .link:disabled { opacity: 0.5; cursor: default; }
 
 /* Charts */
 
@@ -216,6 +221,9 @@ tr.row:hover td { background: var(--active); }
 .legend .dash { width: 12px; height: 2px; background: var(--total); display: inline-block; }
 
 .chart { position: relative; }
+/* The room of what is drawn later: the charts, and a list always longer than the window */
+.grid.two .chart:empty { min-height: 210px; }
+#products:empty { min-height: 100vh; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart .axis text { fill: var(--text-3); font-size: 10px; }
 .chart .grid-y { stroke: var(--grid); stroke-width: 1; }
@@ -287,12 +295,17 @@ a.offer:hover { background: var(--active); }
 dialog .offers { margin: 10px 0; }
 
 /* On narrow screens the menu becomes a bar at the top. As a bar (here or by the setting below), it
-   keeps its own height and the page takes the rest of the window. */
+   keeps its own height and the page takes the rest of the window.
+   Its last entry asks for the room a scrollbar would take (17px at most, less what the one there is
+   takes): that way the bar goes to a second row at the same widths with a scrollbar and without.
+   The bottom of the menu is pushed to the end anyway, so that room is never seen. In a margin,
+   100% is the bar without its padding. */
 @media (max-width: 800px) {
   body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 10px; }
   .menu .brand { border: 0; margin: 0; padding: 2px 8px; }
   .menu .group { display: none; }
+  .menu .entries a:last-child { margin-right: max(0px, 100% + 20px - 100vw + 17px); }
   .menu .bottom { flex-direction: row; min-width: 0; margin: 0 0 0 auto; border: 0; padding: 0; }
   .menu .item .who { max-width: 14ch; }
   .page { padding: 12px 12px 40px; }
@@ -304,6 +317,7 @@ dialog .offers { margin: 10px 0; }
 :root[data-menu="top"] .menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 14px; }
 :root[data-menu="top"] .menu .brand { border: 0; margin: 0; padding: 2px 12px 2px 4px; }
 :root[data-menu="top"] .menu .group { display: none; }
+:root[data-menu="top"] .menu .entries a:last-child { margin-right: max(0px, 100% + 28px - 100vw + 17px); }
 :root[data-menu="top"] .menu .bottom { flex-direction: row; min-width: 0; margin: 0 0 0 auto; border: 0; padding: 0; }
 :root[data-menu="top"] .menu .item .who { max-width: 14ch; }
 :root[data-width="narrow"] .page { max-width: 1100px; width: 100%; margin: 0 auto; }
@@ -354,6 +368,7 @@ dialog .offers { margin: 10px 0; }
    to the summary on the other pages. */
 :root[data-embed="true"] body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
 :root[data-embed="true"] #menu { display: none; }
+:root:not([data-embed="true"]) .back { display: none; }
 .back svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); margin-bottom: 10px; }
 .back:hover { color: var(--text); }
@@ -368,6 +383,14 @@ dialog .offers { margin: 10px 0; }
   :root[data-menu] .menu::after { content: ""; order: -1; width: 100%; }
   :root[data-menu] .menu .bottom button.item { min-width: 0; }
   :root[data-menu] .menu .bottom #settings-button { flex: none; }
+  :root[data-menu] .menu .entries a:last-child { margin-right: 0; }
+}
+
+/* Signed in, but home has not said yet who it is (the first page after the sign-in): its answer may
+   bring what makes the bar need two rows. It has them from the start, and keeps them while the page
+   is there. The bottom of the menu leaves in its row the room of one entry. */
+@media (min-width: 431px) and (max-width: 760px) {
+  :root[data-visitor="unknown"] .menu .bottom { flex: 0 0 calc(100% - 200px); justify-content: flex-end; }
 }
 
 /* The narrowest: less air */

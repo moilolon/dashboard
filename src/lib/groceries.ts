@@ -130,7 +130,7 @@ function split(count: (store: string) => string | number) {
   return `<div class="split">${STORES.map((s) => `<span><span class="dot ${s.cls}"></span>${s.name} ${count(s.name)}</span>`).join('')}</div>`;
 }
 
-function renderStats(rows: Row[], from: string) {
+function statsMarkup(rows: Row[], from: string) {
   const offers = rows.flatMap((r) => r.offers);
   const now = rows.reduce((sum, r) => sum + r.now, 0);
   const before = rows.reduce((sum, r) => sum + r.before, 0);
@@ -149,7 +149,7 @@ function renderStats(rows: Row[], from: string) {
     [t('groceries.changes'), `▲ ${up.length} · ▼ ${down.length}`, since, split((s) => `▲ ${at(up, s)} ▼ ${at(down, s)}`)],
     [t('groceries.products'), String(rows.length), t('groceries.offersCount', { n: offers.length }), split((s) => at(offers, s))],
   ];
-  $('stats').innerHTML = stats.map(([label, value, detail, parts]) => `<div class="card stat"><div class="label">${label}</div><div class="value">${value}</div><div class="detail">${detail}</div>${parts}</div>`).join('');
+  return stats.map(([label, value, detail, parts]) => `<div class="card stat"><div class="label">${label}</div><div class="value">${value}</div><div class="detail">${detail}</div>${parts}</div>`).join('');
 }
 
 function renderBasket(rows: Row[], from: string) {
@@ -249,11 +249,27 @@ function openDetail(name: string) {
   linesChart($('detail-chart'), lines, { title: t('groceries.priceOf', { name: p.name }), height: 190, to: today() });
 }
 
+// The option without a category has an empty value and its text in the current language.
+const categoriesOf = (prices: Prices) => [...new Set(prices.groups.map((p) => p.category || ''))].sort((a, b) => a.localeCompare(b, 'es'));
+
+/** What the build writes of the page, as it opens: with no filter (page.tsx). */
+export function builtGroceries(prices: Prices) {
+  data = prices;
+  Object.assign(state, START);
+  return {
+    categories: categoriesOf(prices),
+    stats: () => {
+      const from = periodStart();
+      return statsMarkup(visible().map((p) => summarise(p, from)), from);
+    },
+  };
+}
+
 function render() {
   keepFilters();
   const from = periodStart();
   const rows = visible().map((p) => summarise(p, from));
-  renderStats(rows, from);
+  $('stats').innerHTML = statsMarkup(rows, from);
   renderBasket(rows, from);
   renderWeeks(rows, from);
   renderProducts(rows, from);
@@ -280,6 +296,18 @@ function buttonGroup<T>(id: string, key: 'days' | 'store', attribute: string, co
   });
 }
 
+// Without the prices what the build wrote stays, and it is said beside the filters, which need them
+function showFailure() {
+  $('failure').textContent = t('groceries.loadFailure');
+  $('failure').hidden = false;
+  document.querySelectorAll<HTMLButtonElement>('.toolbar button, .toolbar select, .toolbar input, [data-table]').forEach((control) => {
+    control.disabled = true;
+  });
+  lineChart($('basket'), []);
+  barChart($('weeks'), [], STORES);
+  $('products').innerHTML = `<p class="empty">${t('groceries.loadError')}</p>`;
+}
+
 export async function startGroceries(leaving: AbortSignal) {
   setup();
   applyTexts();
@@ -288,7 +316,7 @@ export async function startGroceries(leaving: AbortSignal) {
     data = await pricesOfVisit();
   } catch {
     if (!leaving.aborted) {
-      $('products').innerHTML = `<p class="empty">${t('groceries.loadError')}</p>`;
+      showFailure();
     }
     return;
   }
@@ -297,13 +325,6 @@ export async function startGroceries(leaving: AbortSignal) {
     return;
   }
   $('updated').textContent = t('groceries.updated', { when: ago(today()), date: fmt.longDate.format(day(today())) });
-  // The stores come from the list of prices.ts: a new one is a line there.
-  $('store').insertAdjacentHTML('beforeend', STORES.map((s) => `<button data-store="${s.name}"><span class="dot ${s.cls}"></span>${s.name}</button>`).join(''));
-  $('cheapest').insertAdjacentHTML('beforeend', STORES.map((s) => `<option value="${s.name}">${t('groceries.cheapestIn', { store: s.name })}</option>`).join(''));
-  $('weeks-legend').innerHTML = STORES.map((s) => `<span><span class="dot ${s.cls}"></span>${s.name}</span>`).join('');
-  // The option without a category has an empty value and its text in the current language.
-  const categories = [...new Set(data.groups.map((p) => p.category || ''))].sort((a, b) => a.localeCompare(b, 'es'));
-  $('category').insertAdjacentHTML('beforeend', categories.map((c) => `<option value="${esc(c || '-')}">${esc(c || t('groceries.noCategory'))}</option>`).join(''));
 
   restoreFilters();
   const value = (id: string) => ($(id) as HTMLInputElement).value;

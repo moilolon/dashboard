@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import { setLanguage } from './format.ts';
+import { builtGroceries } from './groceries.ts';
 import { OWNER_MENU } from './menu-markup.ts';
+import { preparePrices } from './prices.ts';
+import { summaryParts } from './summary.ts';
 
 // The script of the <head> comes from the source of compiled functions (settings.ts). This runs
 // the one that came out of `npm run build`, so a change in how the build writes them is seen.
@@ -63,17 +67,80 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       const slot = { innerHTML: '', dataset: {} as Record<string, string>, querySelector: () => link };
       const entries = { innerHTML: '', dataset: {}, querySelector: () => ({ getAttribute: () => path }) };
       const kept: Record<string, string> = { account: '{"name":"Ana <b>","avatar":"https://example.com/a.png","role":"owner"}', menu: OWNER_MENU };
+      const root = { dataset: { embed: 'false' } as Record<string, string>, lang: 'es' };
       const run = (cookie: string) => {
-        const document = { cookie, documentElement: { dataset: { embed: 'false' }, lang: 'es' }, getElementById: (id: string) => (id === 'account' ? slot : entries) };
+        const document = { cookie, documentElement: root, getElementById: (id: string) => (id === 'account' ? slot : entries) };
         new Function('document', 'location', 'localStorage', script)(document, { href: `https://dashboard.moilolon.com${path}` }, { getItem: (key: string) => kept[key] ?? null });
       };
       run('');
       assert.equal(link.href, `https://moilolon.com/login?next=${encodeURIComponent(`https://dashboard.moilolon.com${path}`)}`);
       assert.equal(slot.innerHTML + entries.innerHTML, '');
+      assert.equal(root.dataset.visitor, undefined);
+      // A session nobody has spoken of yet: the bar is told, and nothing else is drawn or kept
+      const { account, menu } = kept;
+      delete kept.account;
       run('moilolon-session=1');
+      assert.equal(root.dataset.visitor, 'unknown');
+      assert.equal(slot.innerHTML + entries.innerHTML, '');
+      delete root.dataset.visitor;
+      kept.account = account;
+      delete kept.menu;
+      run('moilolon-session=1');
+      assert.equal(root.dataset.visitor, 'unknown', 'an owner whose entries are not kept');
+      delete root.dataset.visitor;
+      kept.menu = menu;
+      run('moilolon-session=1');
+      assert.equal(root.dataset.visitor, undefined);
       assert.match(slot.innerHTML, /aria-label="Cuenta de Ana &lt;b&gt;".*<img src="https:\/\/example\.com\/a\.png" alt="">/);
       assert.match(entries.innerHTML, /href="\/messages\/"/);
       assert.match(entries.innerHTML, new RegExp(`class="item current" href="${path}"`));
     });
   }
+});
+
+// The first paint has the size the page ends up with: what its script draws is already there
+describe('the content of the public pages, as built', { skip: built ? false : 'no build in .next: run `npm run build` first' }, () => {
+  const prices = preparePrices(JSON.parse(readFileSync('groceries/prices.json', 'utf8')));
+  const plain = (html: string) => html.replaceAll('<!-- -->', '');
+
+  it('is what the scripts draw, in both languages', () => {
+    const [summary, groceries] = PAGES.map((page) => plain(readFileSync(page, 'utf8')));
+    const { stats } = builtGroceries(prices);
+    for (const lang of ['en', 'es'] as const) {
+      setLanguage(lang);
+      const parts = summaryParts(prices);
+      for (const part of [parts.headline, parts.alerts, parts.value, parts.sub, parts.lines]) {
+        assert.ok(summary.includes(`<span data-lang-text="${lang}">${part}</span>`), part);
+      }
+      assert.ok(groceries.includes(`<span data-lang-text="${lang}">${stats()}</span>`));
+    }
+    setLanguage('en');
+  });
+
+  it('has the link back to the summary in groceries, for when it is embedded', () => {
+    const [summary, groceries] = PAGES.map((page) => readFileSync(page, 'utf8'));
+    assert.match(groceries, /<main class="page"><a class="back" href="\/"><svg.*?<\/svg><span data-lang-text="en">Summary<\/span><span data-lang-text="es">Resumen<\/span><\/a>/);
+    assert.doesNotMatch(summary, /class="back"/);
+  });
+
+  it('is waited for, and put in the day and the language of the visit', () => {
+    for (const page of PAGES) {
+      const html = readFileSync(page, 'utf8');
+      assert.match(html, /<link rel="expect" href="#page-paint" blocking="render"\/>/);
+      const script = html.match(/<script id="page-paint">([\s\S]*?)<\/script>/)![1];
+      const run = (lang: string, daysAgo: number) => {
+        const date = new Date();
+        date.setDate(date.getDate() - daysAgo);
+        const iso = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+        const ago = { dataset: { ago: iso }, textContent: '', closest: () => ({ dataset: { langText: lang } }) };
+        const option = { dataset: { es: 'Por nombre' }, textContent: 'By name' };
+        const search = { dataset: { esPlaceholder: 'Buscar' }, placeholder: 'Search' };
+        new Function('document', script)({ documentElement: { lang }, querySelectorAll: (which: string) => ({ '[data-ago]': [ago], '[data-es]': [option], '[data-es-placeholder]': [search] })[which] });
+        return [ago.textContent, option.textContent, search.placeholder];
+      };
+      assert.deepEqual(run('en', 0), ['today', 'By name', 'Search']);
+      assert.deepEqual(run('es', 1), ['ayer', 'Por nombre', 'Buscar']);
+      assert.deepEqual(run('es', 5), ['hace 5 días', 'Por nombre', 'Buscar']);
+    }
+  });
 });
