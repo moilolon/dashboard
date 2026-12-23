@@ -296,6 +296,18 @@ function buttonGroup<T>(id: string, key: 'days' | 'store', attribute: string, co
   });
 }
 
+// Without the prices what the build wrote stays, and it is said beside the filters, which need them
+function showFailure() {
+  $('failure').textContent = t('groceries.loadFailure');
+  $('failure').hidden = false;
+  document.querySelectorAll<HTMLButtonElement>('.toolbar button, .toolbar select, .toolbar input, [data-table]').forEach((control) => {
+    control.disabled = true;
+  });
+  lineChart($('basket'), []);
+  barChart($('weeks'), [], STORES);
+  $('products').innerHTML = `<p class="empty">${t('groceries.loadError')}</p>`;
+}
+
 export async function startGroceries(leaving: AbortSignal) {
   setup();
   applyTexts();
@@ -304,7 +316,7 @@ export async function startGroceries(leaving: AbortSignal) {
     data = await pricesOfVisit();
   } catch {
     if (!leaving.aborted) {
-      $('products').innerHTML = `<p class="empty">${t('groceries.loadError')}</p>`;
+      showFailure();
     }
     return;
   }

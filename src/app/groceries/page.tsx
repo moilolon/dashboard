@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Drawn, Option, PagePaint, Text } from '@/components/Built';
+import { Back, Drawn, Option, PagePaint, Text } from '@/components/Built';
 import { inSpanish, updatedMark } from '@/lib/both';
 import { builtPrices } from '@/lib/built-prices';
 import { t } from '@/lib/format';
@@ -18,6 +18,7 @@ export default async function Groceries() {
   return (
     <>
       <main className="page">
+        <Back />
         <div className="toolbar">
           <div className="button-group" id="period" role="group" data-i18n-label="groceries.period">
             <button data-days="30"><Text k="groceries.days30" /></button>
@@ -43,6 +44,7 @@ export default async function Groceries() {
           <Drawn as="span" className="note" id="updated" draw={() => updatedMark(prices.updated)} />
         </div>
 
+        <p className="failure" id="failure" role="alert" hidden />
         <Drawn as="section" className="grid stats" id="stats" draw={stats} />
 
         <section className="grid two">

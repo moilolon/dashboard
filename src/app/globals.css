@@ -210,6 +210,9 @@ tr.row:hover td { background: var(--active); }
 .change.down .arrow { color: var(--down); }
 
 .empty { color: var(--text-3); padding: 14px 0; }
+/* The prices did not come: the message, and the controls that need them */
+.failure { margin: 0 0 14px; padding: 9px 12px; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--surface); }
+.toolbar :disabled, .link:disabled { opacity: 0.5; cursor: default; }
 
 /* Charts */
 
@@ -365,6 +368,7 @@ dialog .offers { margin: 10px 0; }
    to the summary on the other pages. */
 :root[data-embed="true"] body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
 :root[data-embed="true"] #menu { display: none; }
+:root:not([data-embed="true"]) .back { display: none; }
 .back svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); margin-bottom: 10px; }
 .back:hover { color: var(--text); }

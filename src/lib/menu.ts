@@ -128,9 +128,9 @@ export function startMenu(path: string) {
   setup();
   let entry = entryAt(path);
 
-  // Embedded there is no menu: the other pages get a link back to the summary.
+  // Embedded there is no menu: the other pages get a link back to the summary, unless the build wrote it.
   if (page.embed) {
-    if (entry && entry.id !== 'summary') {
+    if (entry && entry.id !== 'summary' && !document.querySelector('.page .back')) {
       document.querySelector('.page')?.insertAdjacentHTML('afterbegin', `<a class="back" href="/">${icon('back')}${t('summary.back')}</a>`);
     }
     return () => {};

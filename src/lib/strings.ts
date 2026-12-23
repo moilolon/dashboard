@@ -52,7 +52,6 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
 
     'summary.title': 'Summary',
     'summary.back': 'Summary',
-    'summary.loading': 'Loading prices…',
     'summary.loadError': 'The prices could not be loaded.',
     'summary.noChanges': 'No price changes in the last 7 days',
     'summary.changed': ({ n }) => `${n} ${n === 1 ? 'price has' : 'prices have'} changed in the last 7 days`,
@@ -77,6 +76,7 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'groceries.search': 'Search product or article',
     'groceries.updated': 'Updated {when}, on {date}',
     'groceries.loadError': 'The prices could not be loaded.',
+    'groceries.loadFailure': 'The prices could not be loaded. The figures are those of the last update, and the filters are off. Reload the page to try again.',
     'groceries.basketCost': 'Basket cost',
     'groceries.basketDetail': 'each product at its cheapest store',
     'groceries.basketChange': 'Basket change',
@@ -202,7 +202,6 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
 
     'summary.title': 'Resumen',
     'summary.back': 'Resumen',
-    'summary.loading': 'Cargando los precios…',
     'summary.loadError': 'No se han podido cargar los precios.',
     'summary.noChanges': 'Sin cambios de precio en los últimos 7 días',
     'summary.changed': ({ n }) => `${n} ${n === 1 ? 'precio ha cambiado' : 'precios han cambiado'} en los últimos 7 días`,
@@ -227,6 +226,7 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'groceries.search': 'Buscar producto o artículo',
     'groceries.updated': 'Actualizado {when}, el {date}',
     'groceries.loadError': 'No se han podido cargar los precios.',
+    'groceries.loadFailure': 'No se han podido cargar los precios. Las cifras son las de la última actualización y los filtros están desactivados. Recarga la página para volver a intentarlo.',
     'groceries.basketCost': 'Coste de la cesta',
     'groceries.basketDetail': 'cada producto en su tienda más barata',
     'groceries.basketChange': 'Variación de la cesta',

@@ -117,6 +117,12 @@ describe('the content of the public pages, as built', { skip: built ? false : 'n
     setLanguage('en');
   });
 
+  it('has the link back to the summary in groceries, for when it is embedded', () => {
+    const [summary, groceries] = PAGES.map((page) => readFileSync(page, 'utf8'));
+    assert.match(groceries, /<main class="page"><a class="back" href="\/"><svg.*?<\/svg><span data-lang-text="en">Summary<\/span><span data-lang-text="es">Resumen<\/span><\/a>/);
+    assert.doesNotMatch(summary, /class="back"/);
+  });
+
   it('is waited for, and put in the day and the language of the visit', () => {
     for (const page of PAGES) {
       const html = readFileSync(page, 'utf8');
