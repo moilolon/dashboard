@@ -221,8 +221,25 @@ describe('the figures of groceries', () => {
 
   it('are nothing when no product is left', async () => {
     const page = await open({ text: 'nothing' });
-    assert.deepEqual(page.stats().map((s) => s.split(' ').slice(0, 4).join(' ')), ['Basket cost €0.00 each', 'Basket change No change', 'Saving €0.00 against each', 'Cheapest at 0 products', 'Price changes ▲ 0', 'Products 0 in 0']);
+    assert.deepEqual(page.stats(), [
+      'Basket cost €0.00 each product at its cheapest store Mercadona €0.00 Gadis €0.00',
+      'Basket change No change since 23 Sept 26',
+      'Saving €0.00 against each product at its dearest store ()',
+      'Cheapest at 0 products in several stores Mercadona 0 Gadis 0',
+      'Price changes ▲ 0 · ▼ 0 since 23 Sept 26 Mercadona ▲ 0 ▼ 0 Gadis ▲ 0 ▼ 0',
+      'Products 0 in 0 offers Mercadona 0 Gadis 0',
+    ]);
     assert.match(page.$('products').innerHTML, /No product matches the filters/);
+  });
+
+  it('give no percentage to a basket that was free', async () => {
+    const page = await open({}, '', fileOf(offer('Bag', 'Gadis', 'Home', [['2026-01-05', 0], ['2026-12-01', 0.5]])));
+    assert.equal(page.stats()[1], 'Basket change ▲ €0.50 since 23 Sept 26');
+  });
+
+  it('say the date of the prices', async () => {
+    // How long ago it was depends on the day of the visit
+    assert.match((await open()).$('updated').textContent, /^Updated .+, on 22 December 2026$/);
   });
 });
 
@@ -449,5 +466,17 @@ describe('a product', () => {
       '5 January 2026 Mercadona €1.00',
       '2 June 2025 Gadis €1.10',
     ]);
+  });
+
+  it('opens with all its offers, and says when they are compared by reference price', async () => {
+    const page = await open({}, '?p=mercadona:2');
+    assert.equal(page.$('detail-sub').textContent, 'Pantry · price per unit · compared by reference price');
+    assert.deepEqual(texts(page.$('detail-offers').innerHTML, /<li>/), ['Gadis €4.00 €4.00/l cheapest', 'Mercadona €12.00 €6.00/l +50%']);
+  });
+
+  it('opens with a chart of every store, up to the date of the prices', async () => {
+    const chart = (await open({}, '?p=mercadona:2')).$('detail-chart').innerHTML;
+    assert.deepEqual([...chart.matchAll(/<path class="line (\w+)"/g)].map((m) => m[1]), ['s3', 's1']);
+    assert.match(texts(chart, /<g class="axis">/)[0], /^€2\.40 €8\.00 €13\.60 5 Jan 26 22 Dec 26/);
   });
 });
