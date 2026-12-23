@@ -95,12 +95,12 @@ function split(count: (store: string) => string | number) {
 }
 
 function statsMarkup(view: View) {
-  const { now, before, dearest, saving, compared, up, down, products, offers, perStore } = totals(view);
+  const { now, before, moved, saving, saved, compared, up, down, products, offers, perStore } = totals(view);
   const since = t('groceries.since', { date: fmt.shortDate.format(day(view.from)) });
   const stats = [
     [t('groceries.basketCost'), fmt.money.format(now), t('groceries.basketDetail'), split((s) => fmt.money.format(perStore[s].now))],
-    [t('groceries.basketChange'), now === before ? t('groceries.noChange') : (now > before ? '▲ ' : '▼ ') + fmt.money.format(Math.abs(now - before)), `${now === before || !before ? '' : fmt.percent.format((now - before) / before) + ' '}${since}`, ''],
-    [t('groceries.saving'), fmt.money.format(saving), t('groceries.savingDetail', { percent: dearest ? fmt.percent.format((now - dearest) / dearest) : '' }), ''],
+    [t('groceries.basketChange'), now === before ? t('groceries.noChange') : (now > before ? '▲ ' : '▼ ') + fmt.money.format(Math.abs(now - before)), `${now === before || moved === null ? '' : fmt.percent.format(moved) + ' '}${since}`, ''],
+    [t('groceries.saving'), fmt.money.format(saving), t('groceries.savingDetail', { percent: saved === null ? '' : fmt.percent.format(saved) }), ''],
     [t('groceries.cheapestAt'), String(compared), t('groceries.cheapestDetail'), split((s) => perStore[s].cheapest)],
     [t('groceries.changes'), `▲ ${up} · ▼ ${down}`, since, split((s) => `▲ ${perStore[s].up} ▼ ${perStore[s].down}`)],
     [t('groceries.products'), String(products), t('groceries.offersCount', { n: offers }), split((s) => perStore[s].offers)],

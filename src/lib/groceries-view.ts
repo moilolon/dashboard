@@ -51,7 +51,7 @@ export function periodStart(prices: Prices, days: number) {
  * The products that pass the filters. A product keeps all its offers, also when the filter is a
  * store: the comparison is the point of the card.
  */
-export function visible(prices: Prices, filters: Filters) {
+function visible(prices: Prices, filters: Filters) {
   const text = filters.text.trim().toLowerCase();
   return prices.groups
     .filter((p) => !filters.store || p.offers.some((o) => o.store === filters.store))
@@ -65,7 +65,7 @@ const apart = (least: number, price: number) => (least ? (price - least) / least
 
 export function summarise(p: Product, from: string, today: string): Row {
   const offers = [...p.offers].sort((a, b) => comparable(a, today) - comparable(b, today));
-  const best = offers[0];
+  const best = cheapestOffer(p, today);
   return {
     p,
     offers,
@@ -90,6 +90,7 @@ export function totals({ from, today, rows }: View) {
   const offers = rows.flatMap((r) => r.offers);
   const cost = (list: Row[]) => list.reduce((sum, r) => sum + r.now, 0);
   const now = cost(rows);
+  const before = rows.reduce((sum, r) => sum + r.before, 0);
   // What the same basket would cost with every product at its dearest store.
   const dearest = rows.reduce((sum, r) => sum + r.now * (1 + r.gap), 0);
   const compared = rows.filter((r) => r.offers.length > 1);
@@ -98,9 +99,12 @@ export function totals({ from, today, rows }: View) {
   const at = (list: Offer[], store: string) => list.filter((o) => o.store === store).length;
   return {
     now,
-    before: rows.reduce((sum, r) => sum + r.before, 0),
-    dearest,
+    before,
+    // How much the basket has moved, over what it cost; null when it cost nothing
+    moved: before ? (now - before) / before : null,
     saving: dearest - now,
+    // The same for what it costs less than at the dearest stores
+    saved: dearest ? (now - dearest) / dearest : null,
     compared: compared.length,
     up: up.length,
     down: down.length,
