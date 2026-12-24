@@ -1,7 +1,7 @@
 // The summary page: a card per dashboard with its figures, and the alerts of what has changed.
 
 import { $, ago, applyTexts, change, esc, fmt, minusDays, setup, t } from './format.ts';
-import { priceAt, type Prices, pricesOfVisit, productPrice } from './prices.ts';
+import { priceOn, type Prices, pricesOfVisit, productPrice } from './prices.ts';
 
 /** What the page shows of the prices, in the current language. The build writes it too (page.tsx). */
 export function summaryParts(data: Prices, when: (date: string) => string = ago) {
@@ -12,7 +12,7 @@ export function summaryParts(data: Prices, when: (date: string) => string = ago)
   const groups = data.groups;
   const basket = groups.reduce((sum, p) => sum + productPrice(p, today, today), 0);
   const changed = list
-    .map((p) => ({ p, before: priceAt(p, weekAgo) ?? p.prices[0][1], now: p.prices.at(-1)![1] }))
+    .map((p) => ({ p, before: priceOn(p, weekAgo), now: p.prices.at(-1)![1] }))
     .filter((c) => c.before !== c.now)
     .sort((a, b) => Math.abs(b.now - b.before) / b.before - Math.abs(a.now - a.before) / a.before);
   const up = changed.filter((c) => c.now > c.before).length;

@@ -1,6 +1,8 @@
 import { Drawn, PagePaint, Text } from '@/components/Built';
-import { agoMark } from '@/lib/both';
+import { agoMark, inBoth } from '@/lib/both';
 import { builtPrices } from '@/lib/built-prices';
+import { t } from '@/lib/format';
+import { icon } from '@/lib/menu-markup';
 import { summaryParts } from '@/lib/summary';
 import Boot from './boot';
 
@@ -9,6 +11,7 @@ import Boot from './boot';
 export default async function Summary() {
   const prices = await builtPrices();
   const parts = () => summaryParts(prices, agoMark);
+  const head = `${icon('basket')}<h2>${inBoth(() => t('menu.groceries'))}</h2><span class="spacer"></span><span class="dot ${parts().status}" id="groceries-dot"></span>`;
   return (
     <>
       <main className="page">
@@ -18,10 +21,7 @@ export default async function Summary() {
         <div className="section"><Text k="menu.shopping" /></div>
         <div className="grid summary">
           <a className="card summary" href="/groceries/" id="groceries-card">
-            <div className="head">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6.2" /><circle cx="9" cy="19" r="1.4" /><circle cx="17" cy="19" r="1.4" /></svg>
-              <h2><Text k="menu.groceries" /></h2><span className="spacer" /><span className={`dot ${parts().status}`} id="groceries-dot" suppressHydrationWarning />
-            </div>
+            <div className="head" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: head }} />
             <div className="stat">
               <Drawn className="value" id="groceries-value" draw={() => parts().value} />
               <Drawn className="sub" id="groceries-sub" draw={() => parts().sub} />

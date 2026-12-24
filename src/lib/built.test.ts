@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { setLanguage } from './format.ts';
 import { builtGroceries } from './groceries.ts';
-import { OWNER_MENU } from './menu-markup.ts';
+import { icon, OWNER_MENU } from './menu-markup.ts';
 import { preparePrices } from './prices.ts';
 import { summaryParts } from './summary.ts';
 
@@ -112,9 +112,15 @@ describe('the content of the public pages, as built', { skip: built ? false : 'n
       for (const part of [parts.headline, parts.alerts, parts.value, parts.sub, parts.lines]) {
         assert.ok(summary.includes(`<span data-lang-text="${lang}">${part}</span>`), part);
       }
+      assert.ok(summary.includes(`<span class="dot ${parts.status}" id="groceries-dot"></span>`));
       assert.ok(groceries.includes(`<span data-lang-text="${lang}">${stats()}</span>`));
     }
     setLanguage('en');
+  });
+
+  it('has the icon of the menu in the card of groceries', () => {
+    const summary = readFileSync(PAGES[0], 'utf8');
+    assert.ok(summary.includes(`id="groceries-card"><div class="head">${icon('basket')}<h2><span data-lang-text="en">Groceries</span>`));
   });
 
   it('has the link back to the summary in groceries, for when it is embedded', () => {

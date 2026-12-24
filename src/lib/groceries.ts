@@ -33,6 +33,7 @@ import {
   type View,
   viewOf,
 } from './groceries-view.ts';
+import { onWidthChange, statCards, tableToggle } from './panel.ts';
 import {
   basketSeries,
   type Offer,
@@ -97,15 +98,14 @@ function split(count: (store: string) => string | number) {
 function statsMarkup(view: View) {
   const { now, before, moved, saving, saved, compared, up, down, products, offers, perStore } = totals(view);
   const since = t('groceries.since', { date: fmt.shortDate.format(day(view.from)) });
-  const stats = [
+  return statCards([
     [t('groceries.basketCost'), fmt.money.format(now), t('groceries.basketDetail'), split((s) => fmt.money.format(perStore[s].now))],
     [t('groceries.basketChange'), now === before ? t('groceries.noChange') : (now > before ? '▲ ' : '▼ ') + fmt.money.format(Math.abs(now - before)), `${now === before || moved === null ? '' : fmt.percent.format(moved) + ' '}${since}`, ''],
     [t('groceries.saving'), fmt.money.format(saving), t('groceries.savingDetail', { percent: saved === null ? '' : fmt.percent.format(saved) }), ''],
     [t('groceries.cheapestAt'), String(compared), t('groceries.cheapestDetail'), split((s) => perStore[s].cheapest)],
     [t('groceries.changes'), `▲ ${up} · ▼ ${down}`, since, split((s) => `▲ ${perStore[s].up} ▼ ${perStore[s].down}`)],
     [t('groceries.products'), String(products), t('groceries.offersCount', { n: offers }), split((s) => perStore[s].offers)],
-  ];
-  return stats.map(([label, value, detail, parts]) => `<div class="card stat"><div class="label">${label}</div><div class="value">${value}</div><div class="detail">${detail}</div>${parts}</div>`).join('');
+  ]);
 }
 
 function renderBasket({ from, today, rows }: View) {
@@ -292,29 +292,8 @@ export async function startGroceries(leaving: AbortSignal) {
     }
     openDetail(target.dataset.name!);
   });
-  document.addEventListener('click', (event) => {
-    const link = (event.target as Element).closest<HTMLElement>('button[data-table]');
-    if (!link) {
-      return;
-    }
-    const table = $(link.dataset.table!);
-    table.hidden = !table.hidden;
-    link.textContent = t(table.hidden ? 'groceries.showTable' : 'groceries.hideTable');
-  }, { signal: leaving });
-  // A phone fires resize when its address bar hides or shows, with the same width:
-  // nothing to draw again then. The one settings.ts sends after a change of settings is
-  // not from the browser, and always draws.
-  let wait: ReturnType<typeof setTimeout>;
-  let width = window.innerWidth;
-  window.addEventListener('resize', (event) => {
-    if (event.isTrusted && window.innerWidth === width) {
-      return;
-    }
-    width = window.innerWidth;
-    clearTimeout(wait);
-    wait = setTimeout(renderCharts, 150);
-  }, { signal: leaving });
-  leaving.addEventListener('abort', () => clearTimeout(wait));
+  tableToggle({ show: 'groceries.showTable', hide: 'groceries.hideTable' }, leaving);
+  onWidthChange(renderCharts, leaving);
   $('detail').addEventListener('close', () => keepFilters({ closed: true }));
   render();
 

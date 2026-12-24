@@ -1,7 +1,7 @@
 // The charts, drawn by hand as SVG: no libraries.
 
 import { day, esc, fmt, t } from './format.ts';
-import { type Point, priceAt } from './prices.ts';
+import { type Point, priceOn } from './prices.ts';
 
 export interface Series {
   date: string;
@@ -190,7 +190,7 @@ export function barChart(box: HTMLElement, groups: Group[], series: { name: stri
 
 // Tiny chart of the price of a product between two dates.
 export function sparkline(product: { prices: Point[] }, from: string, to: string) {
-  const points: Point[] = [[from, priceAt(product, from) ?? product.prices[0][1]], ...product.prices.filter(([d]) => d > from && d <= to)];
+  const points: Point[] = [[from, priceOn(product, from)], ...product.prices.filter(([d]) => d > from && d <= to)];
   if (points.length < 2) {
     return '';
   }
