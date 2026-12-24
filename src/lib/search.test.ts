@@ -22,6 +22,13 @@ describe('the search of a panel', () => {
     }
   });
 
+  it('takes what is written as it is, not as a pattern', () => {
+    const text = searchText(['Aceite (1 l)']);
+    for (const [wanted, found] of [['.*', false], ['a.eite', false], ['(', true], ['(1 L)', true], ['[', false]] as const) {
+      assert.equal(finds(text, wanted), found, wanted);
+    }
+  });
+
   it('does not run from one field into the next', () => {
     assert.ok(!finds(searchText(['Lucía', 'Peña']), 'lucia pena'));
     assert.ok(!finds(searchText(['Lucía', 'Peña']), 'luciapena'));

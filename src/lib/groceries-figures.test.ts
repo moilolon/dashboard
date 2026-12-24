@@ -243,6 +243,11 @@ describe('the figures of groceries', () => {
       'Productos 0 en 0 ofertas Mercadona 0 Gadis 0',
     ]);
     assert.match(page.$('products').innerHTML, /Ningún producto coincide con los filtros/);
+    assert.match(page.$('weeks').innerHTML, /Ningún precio ha cambiado en este periodo\./);
+  });
+
+  it('say the percentage of the saving in Spanish too, while there are products', async () => {
+    assert.equal((await open({}, '?embed=1&lang=es')).stats()[2], 'Ahorro 3,10 € frente a cada producto en su tienda más cara (-22,5 %)');
   });
 
   it('draw the basket of no product at zero', async () => {
@@ -314,6 +319,10 @@ describe('the filters of groceries', () => {
     assert.deepEqual(await named({ text: 'il' }), ['Milk', 'Oil'], 'anywhere in the name');
     assert.deepEqual(await named({ text: 'larsa' }), ['Milk']);
     assert.deepEqual(await named({ text: 'ATÚN' }), ['Atún']);
+  });
+
+  it('search nothing in the article of an offer without one', async () => {
+    assert.deepEqual(await named({ text: 'undefined' }), []);
   });
 
   it('search in the product and the article whatever the accents, on either side', async () => {
