@@ -6,6 +6,7 @@ import { readMessages, SHOWN, type Message } from '@/lib/messages-data';
 import { MESSAGES_STRINGS } from '@/lib/messages-strings';
 import { replyLinks } from '@/lib/messages-view';
 import { privatePageScript } from '@/lib/navigation';
+import { MESSAGES_PATH } from '@/lib/private-menu';
 import Boot from './boot';
 import './messages.css';
 
@@ -72,7 +73,7 @@ export default async function Messages() {
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: privatePageScript }} />
-      <PrivateMenu path="/p/messages/" />
+      <PrivateMenu path={MESSAGES_PATH} />
 
       <main className="page">
         {/* For screen readers: on screen the page starts with its toolbar */}

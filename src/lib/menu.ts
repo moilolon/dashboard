@@ -213,8 +213,10 @@ export function startMenu(path: string) {
   const ask = async () => {
     const turn = ++asked;
     const late = () => leaving || turn !== asked;
+    // Another tab may sign out, and forget, while an answer is on its way: it must not be kept again
+    const signedOut = () => !hasSession(document.cookie);
     const answer = await readSession(document.cookie);
-    if (answer === undefined || late()) {
+    if (answer === undefined || late() || (answer && signedOut())) {
       return;
     }
     const owner = answer?.role === 'owner';
@@ -232,7 +234,7 @@ export function startMenu(path: string) {
     }
     const menu = await readOwnerMenu();
     const groups = html.toGroups(menu);
-    if ((menu !== null && !groups) || late()) {
+    if ((menu !== null && !groups) || late() || signedOut()) {
       return;
     }
     ownerMenu = groups;

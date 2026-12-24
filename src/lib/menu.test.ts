@@ -723,6 +723,28 @@ describe('the private entries', () => {
     });
     assert.deepEqual(drawn.saved, {});
   });
+
+  // The other tab takes the cookie away and forgets what both had kept
+  it('are not kept, nor who it was, when another tab signs out while an answer is on its way', async () => {
+    const elsewhere = () => {
+      document.cookie = '';
+      localStorage.removeItem('account');
+      localStorage.removeItem('menu');
+    };
+    const atMenu = await draw({
+      cookie: SIGNED,
+      user: OWNER,
+      server: () => {
+        elsewhere();
+        return new Response(`{"menu":${OWNER_MENU}}`);
+      },
+    });
+    assert.equal(atMenu.askedServer(), 1);
+    assert.deepEqual(atMenu.saved, {});
+    const atHome = await draw({ cookie: SIGNED, user: OWNER, kept, early: elsewhere });
+    assert.equal(atHome.asked.length, 1);
+    assert.deepEqual(atHome.saved, {});
+  });
 });
 
 describe('going to another page', () => {

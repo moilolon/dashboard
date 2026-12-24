@@ -90,15 +90,17 @@ the process).
 - The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu.ts`): the
   sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
   summary from a private one. It asks home's `/api/session` once per page shown, only with the
-  `moilolon-session` cookie (`src/lib/session.ts`); the private entries are asked for after its answer.
-  The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn from it
-  until home answers. It is forgotten without the cookie, on *Sign out* and when home says there
-  is nobody; when home does not answer, it stays.
+  `moilolon-session` cookie (`src/lib/session.ts`); the private entries are asked for after its
+  answer. The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn
+  from it until home answers. It is forgotten without the cookie, on *Sign out* and when home says
+  there is nobody; when home does not answer, it stays.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
-  Stylistic, the same as portfolio's. Four test files check the built site (the inline
-  scripts and the menu, what the public scripts say, and the old addresses and `/p/messages`, which start `next start`): they are skipped
-  without a build, so run `npm run build` first, as the `checks` job does.
+  Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and
+  the menu, what the public files say, and the old addresses and `/p/messages`, which start
+  `next start`): they are skipped without a build, so run `npm run build` first, as the `checks`
+  job does. `messages.test.ts` also runs the built page alone, without the proxy, so that its own
+  gate is tested.
 - **`/index.html` and `/groceries/index.html` are kept:** while the site was a folder of HTML files
   they answered with the page, and something outside links to them. `next.config.ts` rewrites them
   to `/` and `/groceries/` (a rewrite, not a redirect, so the query string goes along and Vercel
@@ -122,11 +124,11 @@ the process).
   started from its `boot.tsx`, its entry in `MENU` (`menu-markup.ts`), its texts in both languages
   (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one has
   its folder in `src/app/p/`, with `requireRole` first and then `<PrivateMenu>`, its entry in
-  `private-menu.ts` instead of `MENU`, its title in `generateMetadata` once the session is checked, its
-  texts in a file of their own that only the server imports (added to `PRIVATE_TEXTS` in
-  `public-scripts.test.ts`) and no card. That table is in HTML, for the *Panel* header to span three cells; the
-  third cell of every row marks its access: 🌐 for a public panel, 🔒 for a private one, each in a
-  `<span>` that names it (`title`: *Public* or *Private*; GitHub strips `aria-label`).
+  `private-menu.ts` instead of `MENU`, its title in `generateMetadata` once the session is checked,
+  its texts in a `src/lib/*-strings.ts` that only the server imports (`public-scripts.test.ts`
+  finds it by that name) and no card. That table is in HTML, for the *Panel* header to span three
+  cells; the third cell of every row marks its access: 🌐 for a public panel, 🔒 for a private one,
+  each in a `<span>` that names it (`title`: *Public* or *Private*; GitHub strips `aria-label`).
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
   `light`, `dark`) and `width` (`narrow`, `full`) fix that frame's settings without saving them.
   Embedded, the links to the stores open in the whole window (`storeLinkTarget` in `prices.ts`):

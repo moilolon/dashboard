@@ -26,6 +26,7 @@ export async function proxy(request: NextRequest) {
   }
   const away = NextResponse.redirect(role === undefined ? login : new URL('/no-access', login));
   away.headers.set('Cache-Control', 'private, no-store');
+  away.headers.set('Vary', 'Cookie');
   // What the renewal changed in the cookies goes along
   response.headers.getSetCookie().forEach((cookie) => away.headers.append('Set-Cookie', cookie));
   return away;

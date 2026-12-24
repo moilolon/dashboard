@@ -9,7 +9,7 @@ import { config } from '../proxy.ts';
 import { freePort } from './free-port.ts';
 import { startMessages } from './messages.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
-import { ownerMenu } from './private-menu.ts';
+import { MESSAGES_PATH, ownerMenu } from './private-menu.ts';
 
 // /p/messages on the built site (`next start`, so it needs `npm run build` first) against a
 // Supabase made here: it signs the tokens with its own key and serves the table. Nothing
@@ -64,6 +64,7 @@ describe('the proxy', () => {
 describe('/p/messages, as built', { skip }, () => {
   let supabase: Server;
   let server: ChildProcess | undefined;
+  let env: NodeJS.ProcessEnv;
   let key: CryptoKeyPair;
   let rows: unknown[] | null;
   // What the database says there are: the rows it sends, unless set; '*' is no count
@@ -75,7 +76,7 @@ describe('/p/messages, as built', { skip }, () => {
 
   const page = async (session?: string, path = '/p/messages/', expired = false) => {
     const response = await fetch(BASE + path, { redirect: 'manual', headers: session ? { cookie: cookie(session, expired) } : {} });
-    return { status: response.status, location: response.headers.get('location'), cache: response.headers.get('cache-control'), cookies: response.headers.getSetCookie(), body: await response.text() };
+    return { status: response.status, location: response.headers.get('location'), cache: response.headers.get('cache-control'), vary: response.headers.get('vary'), cookies: response.headers.getSetCookie(), body: await response.text() };
   };
   const owner = () => sign(key, { user_role: 'owner' });
   // What the page shows. The rest of the HTML has every text of the panel, for its script
@@ -110,7 +111,7 @@ describe('/p/messages, as built', { skip }, () => {
 
     const port = await freePort();
     BASE = `http://localhost:${port}`;
-    const env: NodeJS.ProcessEnv = {
+    env = {
       ...process.env,
       SUPABASE_URL: `http://127.0.0.1:${(supabase.address() as AddressInfo).port}`,
       SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
@@ -212,6 +213,10 @@ describe('/p/messages, as built', { skip }, () => {
 
   it('is not kept by a cache nor indexed', async () => {
     const { cache, body } = await page(await owner());
+    // This alone keeps it out of every cache. It cannot say `Vary: Cookie` too, as the redirect and
+    // /p/menu/ do: Next writes the Vary of every page itself, over what the proxy or next.config set,
+    // and a page has no way to set a header
+    assert.match(cache!, /private/);
     assert.match(cache!, /no-store/);
     assert.match(body, /<meta name="robots" content="noindex, nofollow"/);
   });
@@ -287,10 +292,11 @@ describe('/p/messages, as built', { skip }, () => {
   // The redirect of the page has a body, with the addresses of its scripts: the proxy gives none
   it('says nothing of the panel to whoever it sends away', async () => {
     for (const visitor of [undefined, await sign(key, { user_role: 'viewer' }), await sign(await newKey(), { user_role: 'owner' })]) {
-      const { status, body, cache, location } = await page(visitor);
+      const { status, body, cache, vary, location } = await page(visitor);
       assert.equal(status, 307);
       assert.equal(body, location, '`next start` puts in the body the address it sends to');
       assert.match(cache!, /no-store/);
+      assert.match(vary!, /cookie/i);
     }
     assert.ok((await page(await owner())).body.includes('<title>Messages · Dashboards</title>'));
   });
@@ -381,6 +387,75 @@ describe('/p/messages, as built', { skip }, () => {
     assert.equal(location, login());
     assert.ok(!body.includes('ana@example.com'));
     assert.equal(asked.length, 0);
+  });
+
+  // The tests above go through the proxy, which sends away whoever is not the owner before the page
+  // runs. Here the built page answers by itself, as if the proxy let everybody through: its own gate
+  // is what has to stop them (rule 1 of docs/plan.md)
+  describe('the page alone, without the proxy', () => {
+    let alone: ChildProcess | undefined;
+    let address: string;
+
+    before(async () => {
+      alone = spawn(process.execPath, ['src/lib/page-alone.ts', MESSAGES_PATH], { env: { ...env, NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      const port = await new Promise<string>((done, fail) => {
+        let output = '';
+        for (const stream of [alone!.stdout!, alone!.stderr!]) {
+          stream.on('data', (chunk) => {
+            output = (output + chunk).slice(-4000);
+            const written = output.match(/^port (\d+)$/m);
+            if (written) {
+              done(written[1]);
+            }
+          });
+        }
+        alone!.on('error', fail);
+        alone!.on('close', () => fail(new Error(`the page exited before it answered:\n${output}`)));
+      });
+      address = `http://127.0.0.1:${port}${MESSAGES_PATH}`;
+    });
+
+    after(() => {
+      alone?.kill();
+    });
+
+    const visit = async (token?: string, expired = false) => {
+      const response = await fetch(address, { redirect: 'manual', headers: token ? { cookie: cookie(token, expired) } : {} });
+      return { status: response.status, location: response.headers.get('location'), body: await response.text() };
+    };
+    const isSentTo = async (location: string, token?: string, expired = false) => {
+      const answer = await visit(token, expired);
+      assert.equal(answer.status, 307);
+      assert.equal(answer.location, location);
+      for (const secret of ['ana@example.com', '<main', 'private-menu', 'Portfolio', MESSAGES_STRINGS.en['messages.pageTitle'], MESSAGES_STRINGS.en['messages.search']]) {
+        assert.ok(!answer.body.includes(secret), secret);
+      }
+      assert.equal(asked.length, 0, 'the table is not read');
+    };
+    // Only the proxy tells the page which address was asked for: without it there is no ?next=
+    const LOGIN = 'https://moilolon.com/login';
+
+    it('lets the owner in', async () => {
+      const { status, body } = await visit(await owner());
+      assert.equal(status, 200);
+      assert.ok(body.includes('ana@example.com'));
+      assert.equal(asked.length, 1);
+    });
+
+    it('sends to the sign-in without a session', () => isSentTo(LOGIN));
+
+    it('sends to «no access» with another role or none', async () => {
+      await isSentTo('https://moilolon.com/no-access', await sign(key, { user_role: 'viewer' }));
+      await isSentTo('https://moilolon.com/no-access', await sign(key, {}));
+    });
+
+    it('sends to the sign-in with a forged signature', async () => isSentTo(LOGIN, await sign(await newKey(), { user_role: 'owner' })));
+
+    it('sends to the sign-in with an expired token', async () => {
+      await isSentTo(LOGIN, await expiredToken(), true);
+      // Also when the cookie says that it has not expired
+      await isSentTo(LOGIN, await expiredToken());
+    });
   });
 
   it('asks for the newest ones only, and says when there are more', async () => {

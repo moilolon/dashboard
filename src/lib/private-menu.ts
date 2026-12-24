@@ -6,10 +6,13 @@
 
 import { type Group, html, PUBLIC_MENU, type Words } from './menu-markup.ts';
 
+/** The address of the messages panel, which its page marks in the menu too. */
+export const MESSAGES_PATH = '/p/messages/';
+
 export const PRIVATE_MENU: Group[] = [
   {
     title: { en: 'Portfolio', es: 'Portfolio' },
-    entries: [{ path: '/p/messages/', icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>', title: { en: 'Messages', es: 'Mensajes' } }],
+    entries: [{ path: MESSAGES_PATH, icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>', title: { en: 'Messages', es: 'Mensajes' } }],
   },
 ];
 

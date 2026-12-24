@@ -30,7 +30,6 @@ export const LOGIN = `${HOME}/login`;
 export const LOGOUT = `${HOME}/logout`;
 
 export interface Entry {
-  id: string;
   title: string;
   path: string;
   icon: string;
@@ -39,8 +38,8 @@ export interface Entry {
 // A new public dashboard is an entry here, its folder and its card on the summary. A private one
 // goes in private-menu.ts.
 const MENU: { group: string; entries: Entry[] }[] = [
-  { group: 'menu.general', entries: [{ id: 'summary', title: 'menu.summary', path: '/', icon: 'home' }] },
-  { group: 'menu.shopping', entries: [{ id: 'groceries', title: 'menu.groceries', path: '/groceries/', icon: 'basket' }] },
+  { group: 'menu.general', entries: [{ title: 'menu.summary', path: '/', icon: 'home' }] },
+  { group: 'menu.shopping', entries: [{ title: 'menu.groceries', path: '/groceries/', icon: 'basket' }] },
 ];
 const ENTRIES = MENU.flatMap((g) => g.entries);
 
