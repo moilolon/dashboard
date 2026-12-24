@@ -219,17 +219,46 @@ describe('the figures of groceries', () => {
     assert.match(page.stats()[2], /^Saving €0\.50 /);
   });
 
-  it('are nothing when no product is left', async () => {
+  it('are nothing when no product is left, with no percentage of the saving', async () => {
     const page = await open({ text: 'nothing' });
     assert.deepEqual(page.stats(), [
       'Basket cost €0.00 each product at its cheapest store Mercadona €0.00 Gadis €0.00',
       'Basket change No change since 23 Sept 26',
-      'Saving €0.00 against each product at its dearest store ()',
+      'Saving €0.00 against each product at its dearest store',
       'Cheapest at 0 products in several stores Mercadona 0 Gadis 0',
       'Price changes ▲ 0 · ▼ 0 since 23 Sept 26 Mercadona ▲ 0 ▼ 0 Gadis ▲ 0 ▼ 0',
       'Products 0 in 0 offers Mercadona 0 Gadis 0',
     ]);
     assert.match(page.$('products').innerHTML, /No product matches the filters/);
+  });
+
+  it('are nothing in Spanish too', async () => {
+    const page = await open({ text: 'nada' }, '?embed=1&lang=es');
+    assert.deepEqual(page.stats(), [
+      'Coste de la cesta 0,00 € cada producto en su tienda más barata Mercadona 0,00 € Gadis 0,00 €',
+      'Variación de la cesta Sin cambios desde el 23 sept 26',
+      'Ahorro 0,00 € frente a cada producto en su tienda más cara',
+      'Más barato en 0 productos en varias tiendas Mercadona 0 Gadis 0',
+      'Cambios de precio ▲ 0 · ▼ 0 desde el 23 sept 26 Mercadona ▲ 0 ▼ 0 Gadis ▲ 0 ▼ 0',
+      'Productos 0 en 0 ofertas Mercadona 0 Gadis 0',
+    ]);
+    assert.match(page.$('products').innerHTML, /Ningún producto coincide con los filtros/);
+  });
+
+  it('draw the basket of no product at zero', async () => {
+    const page = await open({ text: 'nothing' });
+    assert.deepEqual(page.rows('basket-table'), ['22 December 2026 €0.00', '23 September 2026 €0.00']);
+    assert.doesNotMatch(page.$('basket').innerHTML, /NaN|Infinity/);
+    assert.match(page.$('weeks').innerHTML, /No price has changed in this period/);
+  });
+
+  it('say that nothing is saved with its percentage, while there are products', async () => {
+    assert.equal((await open({ text: 'bread' })).stats()[2], 'Saving €0.00 against each product at its dearest store (0%)');
+  });
+
+  it('give no percentage to the saving of a basket that is free', async () => {
+    const page = await open({}, '', fileOf(offer('Bag', 'Gadis', 'Home', [['2026-01-05', 0]])));
+    assert.equal(page.stats()[2], 'Saving €0.00 against each product at its dearest store');
   });
 
   it('give no percentage to a basket that was free', async () => {
@@ -287,8 +316,31 @@ describe('the filters of groceries', () => {
     assert.deepEqual(await named({ text: 'ATÚN' }), ['Atún']);
   });
 
-  it('search minding the accents, for now', async () => {
-    assert.deepEqual(await named({ text: 'atun' }), []);
+  it('search in the product and the article whatever the accents, on either side', async () => {
+    const file = fileOf(
+      offer('Atún', 'Gadis', 'Pantry', [['2026-01-05', 1]]),
+      offer('Pina', 'Gadis', 'Fruit', [['2026-01-05', 1]], { article: 'Ananas en almibar' }),
+      offer('Tea', 'Gadis', 'Pantry', [['2026-01-05', 1]], { article: 'Té Pingüino de la Montaña' }),
+      offer('Tea', 'Mercadona', 'Pantry', [['2026-01-05', 1]], { article: 'Infusión' }),
+    );
+    const expected: [string, string[]][] = [
+      ['atun', ['Atún']],
+      ['ATÚN', ['Atún']],
+      ['piña', ['Pina']],
+      ['PIÑA', ['Pina']],
+      ['almíbar', ['Pina']],
+      ['montana', ['Tea']],
+      ['MONTAÑA', ['Tea']],
+      ['pinguino', ['Tea']],
+      ['PINGÜINO', ['Tea']],
+      ['infusion', ['Tea']],
+      ['pinguina', []],
+      // The end of the product and the start of its article
+      ['tea te', []],
+    ];
+    for (const [text, products] of expected) {
+      assert.deepEqual((await open({ sort: 'name', text }, '', file)).products(), products, text);
+    }
   });
 });
 

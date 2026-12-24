@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { type Filters, fold, inPeriod, type Item, matches, NO_FILTERS, perWeek, replyLinks, searchText, statistics } from './messages-view.ts';
+import { type Filters, inPeriod, type Item, matches, NO_FILTERS, perWeek, replyLinks, statistics } from './messages-view.ts';
+import { searchText } from './search.ts';
 
 // A Tuesday. Times are at noon, so the day is the same in any time zone
 const TODAY = '2026-12-22';
@@ -22,7 +23,6 @@ describe('the search', () => {
     for (const text of ['LUCIA', 'pena', 'COTIZACIÓN', '  diseno ']) {
       assert.equal(filtered([lucia], { text }).length, 1, text);
     }
-    assert.equal(fold('Ñandú'), 'nandu');
   });
 
   it('does not run from one field into the next', () => {

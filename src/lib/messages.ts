@@ -4,8 +4,9 @@
 
 import { barChart } from './charts.ts';
 import { $, ago, applyTexts, day, fmt, keepTitle, setup, t } from './format.ts';
-import { type Count, dayOf, type Filters, type Item, isFiltered, matches, NO_FILTERS, perWeek, searchText, statistics, WEEKS } from './messages-view.ts';
+import { type Count, dayOf, type Filters, type Item, isFiltered, matches, NO_FILTERS, perWeek, statistics, WEEKS } from './messages-view.ts';
 import { onWidthChange, statCards, tableToggle } from './panel.ts';
+import { searchText } from './search.ts';
 
 interface Entry extends Item {
   element: HTMLElement;
