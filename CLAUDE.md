@@ -20,7 +20,8 @@ the process).
   formats), `strings.ts` (every text, by key, in English and Spanish), `menu-markup.ts`,
   `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries), `panel.ts` (what every
   panel draws and does the same way: the cards of the figures, the button of a chart's table, the
-  redraw when the width changes) and `prices.ts` (the data, the `STORES` list and `storeLink`).
+  redraw when the width changes), `search.ts` (the search of every panel, whatever the case and the
+  accents; "ñ" is a letter of its own) and `prices.ts` (the data, the `STORES` list and `storeLink`).
   The pages are drawn in the browser by `summary.ts` and `groceries.ts`, started by the `boot.tsx`
   beside each `page.tsx`, which holds the HTML. What groceries shows (filters, figures, changes per
   week, orders) is worked out in `groceries-view.ts`, from the prices and the filters alone. A script

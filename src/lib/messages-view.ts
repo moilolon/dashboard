@@ -2,12 +2,13 @@
 // the figures at the top, the messages of each week and the link that answers one.
 
 import { iso, minusDays, monday } from './format.ts';
+import { finds } from './search.ts';
 
 export interface Item {
   status: string;
   // When it arrived, as the database gives it
   created: string;
-  // What the search looks into, already folded (searchText)
+  // What the search looks into, already folded (searchText of search.ts)
   text: string;
 }
 
@@ -21,12 +22,6 @@ export const NO_FILTERS: Filters = { status: '', period: '', text: '' };
 
 export const isFiltered = (filters: Filters) => !!(filters.status || filters.period || filters.text.trim());
 
-/** Lower case and without accents. */
-export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
-// The fields go on lines of their own: a search does not run from one into the next
-export const searchText = (fields: string[]) => fold(fields.join('\n'));
-
 // The day of the visitor on which it arrived
 export const dayOf = (created: string) => iso(new Date(created));
 
@@ -38,10 +33,9 @@ export function inPeriod(created: string, period: Filters['period'], today: stri
 }
 
 export function matches(item: Item, filters: Filters, today: string) {
-  const text = fold(filters.text.trim());
   return (!filters.status || item.status === filters.status)
     && inPeriod(item.created, filters.period, today)
-    && (!text || item.text.includes(text));
+    && finds(item.text, filters.text);
 }
 
 /** A count that may fall short: `plus` says there can be more than `n`. */

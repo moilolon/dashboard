@@ -4,6 +4,7 @@
 
 import { minusDays, monday } from './format.ts';
 import { cheapestOffer, comparable, type Offer, type Prices, priceOn, type Product, productPrice, STORES } from './prices.ts';
+import { finds, searchText } from './search.ts';
 
 export interface Filters {
   // How many days back the period goes; 0 is all of them
@@ -52,13 +53,12 @@ export function periodStart(prices: Prices, days: number) {
  * store: the comparison is the point of the card.
  */
 function visible(prices: Prices, filters: Filters) {
-  const text = filters.text.trim().toLowerCase();
   return prices.groups
     .filter((p) => !filters.store || p.offers.some((o) => o.store === filters.store))
     .filter((p) => !filters.category || (p.category || '-') === filters.category)
     .filter((p) => !filters.several || new Set(p.offers.map((o) => o.store)).size > 1)
     .filter((p) => !filters.cheapest || cheapestOffer(p, prices.updated).store === filters.cheapest)
-    .filter((p) => !text || p.name.toLowerCase().includes(text) || p.offers.some((o) => (o.article || '').toLowerCase().includes(text)));
+    .filter((p) => finds(searchText([p.name, ...p.offers.map((o) => o.article || '')]), filters.text));
 }
 
 const apart = (least: number, price: number) => (least ? (price - least) / least : 0);

@@ -1,6 +1,6 @@
 // The texts of the site, in English and Spanish. settings.ts picks the language and
 // format.ts exposes t(key, values). A text is a string with {placeholders} or,
-// when it depends on a number, a function.
+// when it depends on a value, a function.
 //
 // Product names and categories are not here: they come with the data, as written in
 // the catalogue.
@@ -99,7 +99,7 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'groceries.priceOf': 'Price of {name}',
     'groceries.close': 'Close',
     'groceries.saving': 'Saving',
-    'groceries.savingDetail': 'against each product at its dearest store ({percent})',
+    'groceries.savingDetail': ({ percent }) => `against each product at its dearest store${percent ? ` (${percent})` : ''}`,
     'groceries.cheapestAt': 'Cheapest at',
     'groceries.cheapestDetail': 'products in several stores',
     'groceries.cheapestAny': 'Cheapest at any store',
@@ -249,7 +249,7 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'groceries.priceOf': 'Precio de {name}',
     'groceries.close': 'Cerrar',
     'groceries.saving': 'Ahorro',
-    'groceries.savingDetail': 'frente a cada producto en su tienda más cara ({percent})',
+    'groceries.savingDetail': ({ percent }) => `frente a cada producto en su tienda más cara${percent ? ` (${percent})` : ''}`,
     'groceries.cheapestAt': 'Más barato en',
     'groceries.cheapestDetail': 'productos en varias tiendas',
     'groceries.cheapestAny': 'Más barato en cualquier tienda',
