@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { sparkline } from './charts.ts';
 import { basketSeries, cheapestOffer, type Point, preparePrices, priceAt, priceOn, productPrice, type RawOffer } from './prices.ts';
+import { summaryParts } from './summary.ts';
 
 const offer = (name: string, store: string, prices: Point[], ref?: [number, string]): RawOffer => ({ name, store, unit: 'ud', prices, ref });
 
@@ -88,5 +90,26 @@ describe('the cost of the basket', () => {
 
   it('is nothing without products', () => {
     assert.deepEqual(basketSeries([], '2026-01-01', '2026-02-01'), [{ date: '2026-01-01', value: 0 }, { date: '2026-02-01', value: 0 }]);
+  });
+});
+
+// Before its first price a product has cost that one: being new is not a change
+describe('a product newer than the period', () => {
+  it('starts its small chart at its first price', () => {
+    const path = sparkline({ prices: [['2026-02-10', 2], ['2026-02-20', 1]] }, '2026-01-15', '2026-03-01');
+    assert.deepEqual([...path.matchAll(/[M,V]([\d.]+)(?=[HV"])/g)].map((m) => m[1]), ['3', '3', '19']);
+  });
+
+  it('has changed in the summary since its first price, or not at all', () => {
+    const { headline, alerts } = summaryParts(preparePrices({
+      updated: '2026-03-01',
+      products: {
+        'gadis:1': offer('Milk', 'Gadis', [['2026-02-24', 2], ['2026-02-26', 1]]),
+        'gadis:2': offer('Bread', 'Gadis', [['2026-02-26', 1]]),
+      },
+    }));
+    assert.match(headline, /1 /);
+    assert.equal(alerts.match(/<a /g)!.length, 1);
+    assert.match(alerts, /<b>Milk<\/b>.*-50%/);
   });
 });
