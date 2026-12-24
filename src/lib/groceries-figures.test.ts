@@ -335,10 +335,12 @@ describe('the filters of groceries', () => {
     const expected: [string, string[]][] = [
       ['atun', ['Atún']],
       ['ATÚN', ['Atún']],
-      ['piña', ['Pina']],
-      ['PIÑA', ['Pina']],
+      ['pina', ['Pina']],
+      // "ñ" is not an "n" with an accent
+      ['piña', []],
       ['almíbar', ['Pina']],
-      ['montana', ['Tea']],
+      ['montana', []],
+      ['montaña', ['Tea']],
       ['MONTAÑA', ['Tea']],
       ['pinguino', ['Tea']],
       ['PINGÜINO', ['Tea']],

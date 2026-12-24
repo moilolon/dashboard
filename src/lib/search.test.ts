@@ -4,12 +4,37 @@ import { finds, fold, searchText } from './search.ts';
 
 describe('the search of a panel', () => {
   it('folds case and accents, however the accent is written', () => {
-    assert.equal(fold('Ñandú PINGÜINO'), 'nandu pinguino');
+    assert.equal(fold('Ñandú PINGÜINO'), 'ñandu pinguino');
     assert.equal(fold('Atu\u0301n'), fold('Atún'));
   });
 
+  it('keeps "ñ" as a letter of its own', () => {
+    for (const [field, text, found] of [
+      ['Pañal', 'pañal', true],
+      ['Pañal', 'PAÑAL', true],
+      ['Pañal', 'panal', false],
+      ['Pañal', 'pan', false],
+      ['Año', 'ano', false],
+      ['Baño', 'bano', false],
+      ['Piña', 'pina', false],
+      ['Pina', 'piña', false],
+    ] as const) {
+      assert.equal(finds(searchText([field]), text), found, `${text} in ${field}`);
+    }
+  });
+
+  it('takes "ñ" the same as one character and as "n" with its tilde', () => {
+    const forms = ['\u00f1', '\u00d1', 'n\u0303', 'N\u0303'];
+    for (const field of forms) {
+      for (const text of forms) {
+        assert.ok(finds(searchText([`pi${field}a`]), `PI${text}A`), `${encodeURI(text)} in ${encodeURI(field)}`);
+      }
+      assert.ok(!finds(searchText([`pi${field}a`]), 'pin'), `n in ${encodeURI(field)}`);
+    }
+  });
+
   it('finds with accents what has none, and without them what has them', () => {
-    for (const [field, text] of [['Atún', 'atun'], ['Atun', 'atún'], ['Piña', 'PINA'], ['Pina', 'PIÑA'], ['Pingüino', 'pinguino'], ['Pinguino', 'PINGÜINO']]) {
+    for (const [field, text] of [['Atún', 'atun'], ['Atun', 'atún'], ['Jamón', 'jamon'], ['Café', 'CAFE'], ['Pingüino', 'pinguino'], ['Pinguino', 'PINGÜINO']]) {
       assert.ok(finds(searchText([field]), text), `${text} in ${field}`);
     }
     assert.ok(!finds(searchText(['Atún']), 'atunes'));
@@ -30,7 +55,7 @@ describe('the search of a panel', () => {
   });
 
   it('does not run from one field into the next', () => {
-    assert.ok(!finds(searchText(['Lucía', 'Peña']), 'lucia pena'));
-    assert.ok(!finds(searchText(['Lucía', 'Peña']), 'luciapena'));
+    assert.ok(!finds(searchText(['Lucía', 'Peña']), 'lucia peña'));
+    assert.ok(!finds(searchText(['Lucía', 'Peña']), 'luciapeña'));
   });
 });

@@ -20,8 +20,14 @@ describe('the search', () => {
   });
 
   it('ignores case, accents and the spaces around', () => {
-    for (const text of ['LUCIA', 'pena', 'COTIZACIÓN', '  diseno ']) {
+    for (const text of ['LUCIA', 'peña', 'COTIZACIÓN', '  DISEÑO ']) {
       assert.equal(filtered([lucia], { text }).length, 1, text);
+    }
+  });
+
+  it('does not take "n" for "ñ"', () => {
+    for (const text of ['pena', 'diseno']) {
+      assert.equal(filtered([lucia], { text }).length, 0, text);
     }
   });
 
