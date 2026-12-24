@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { Fragment } from 'react';
-import { requireRole } from '@moilolon/auth';
+import { getSession, requireRole } from '@moilolon/auth';
+import PrivateMenu from '@/components/PrivateMenu';
 import { readMessages, SHOWN, type Message } from '@/lib/messages-data';
+import { MESSAGES_STRINGS } from '@/lib/messages-strings';
 import { replyLinks } from '@/lib/messages-view';
 import { privatePageScript } from '@/lib/navigation';
 import Boot from './boot';
@@ -10,13 +12,17 @@ import './messages.css';
 // Served per request and never kept: it reads the session of whoever asks
 export const dynamic = 'force-dynamic';
 
-// The title is in English; the page puts it in the language of the visitor. What a visitor wrote
-// is plain text: phones must not turn it into links either.
-export const metadata: Metadata = {
-  title: 'Messages · Dashboards',
-  robots: { index: false, follow: false },
-  formatDetection: { email: false, telephone: false, address: false },
-};
+// The title is in English; the page puts it in the language of the visitor. Next writes it in the
+// answer that sends a visitor to the sign-in too, so only the owner gets it. What a visitor wrote is
+// plain text: phones must not turn it into links either.
+export async function generateMetadata(): Promise<Metadata> {
+  const session = await getSession();
+  return {
+    title: session?.role === 'owner' ? MESSAGES_STRINGS.en['messages.pageTitle'] : undefined,
+    robots: { index: false, follow: false },
+    formatDetection: { email: false, telephone: false, address: false },
+  };
+}
 
 const STATUS_DOTS: Record<string, string> = { pending: 'warn', sent: 'ok', failed: 'bad' };
 const STATUS_TEXTS: Record<string, string> = { pending: 'Email pending', sent: 'Email sent', failed: 'Email failed' };
@@ -66,6 +72,7 @@ export default async function Messages() {
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: privatePageScript }} />
+      <PrivateMenu path="/p/messages/" />
 
       <main className="page">
         {/* For screen readers: on screen the page starts with its toolbar */}
@@ -133,7 +140,7 @@ export default async function Messages() {
         )}
       </main>
 
-      <Boot />
+      <Boot texts={MESSAGES_STRINGS} />
     </>
   );
 }

@@ -75,16 +75,20 @@ describe('the old addresses', { skip: existsSync('.next/BUILD_ID') ? false : 'no
 
   // Going to a panel within the site asks for the page as data, and its gate is the same
   for (const [name, headers] of [['asked for', {}], ['brought beforehand', { 'next-router-prefetch': '1' }]] as const) {
-    it(`/messages ${name} as data without a session gives no more than the sign-in, and no cache keeps it`, async () => {
-      // Next.js answers first with its own address for the data, on this site
-      const response = await fetch(`${BASE}/messages/`, { headers: { rsc: '1', ...headers } });
-      const body = await response.text();
-      assert.equal(new URL(response.url).host, new URL(BASE).host);
-      assert.match(response.headers.get('cache-control')!, /no-store/);
-      if (name === 'asked for') {
-        assert.ok(body.includes(`https://moilolon.com/login?next=${encodeURIComponent(`${BASE}/messages/`)}`), body);
+    it(`/p/messages ${name} as data without a session gives no more than the sign-in, and no cache keeps it`, async () => {
+      const ask = (address: string) => fetch(address, { redirect: 'manual', headers: { rsc: '1', ...headers } });
+      // Next.js may answer first with its own address for the data, on this site
+      let response = await ask(`${BASE}/p/messages/`);
+      const own = new URL(response.headers.get('location')!, BASE);
+      if (own.origin === new URL(BASE).origin) {
+        response = await ask(own.href);
       }
-      assert.doesNotMatch(body, /data-status|mailto:|id="stats"/);
+      assert.equal(response.status, 307);
+      const sent = new URL(response.headers.get('location')!);
+      assert.equal(sent.origin + sent.pathname, 'https://moilolon.com/login');
+      assert.match(response.headers.get('cache-control')!, /no-store/);
+      // `next start` puts in the body the address it sends to, and nothing else
+      assert.equal(await response.text(), sent.href);
     });
   }
 

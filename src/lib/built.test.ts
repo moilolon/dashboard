@@ -3,8 +3,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { setLanguage } from './format.ts';
 import { builtGroceries } from './groceries.ts';
-import { icon, OWNER_MENU } from './menu-markup.ts';
+import { icon } from './menu-markup.ts';
 import { preparePrices } from './prices.ts';
+import { ownerMenu } from './private-menu.ts';
 import { summaryParts } from './summary.ts';
 
 // The script of the <head> comes from the source of compiled functions (settings.ts). This runs
@@ -66,7 +67,7 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       const link = { href: 'https://moilolon.com/login' };
       const slot = { innerHTML: '', dataset: {} as Record<string, string>, querySelector: () => link };
       const entries = { innerHTML: '', dataset: {}, querySelector: () => ({ getAttribute: () => path }) };
-      const kept: Record<string, string> = { account: '{"name":"Ana <b>","avatar":"https://example.com/a.png","role":"owner"}', menu: OWNER_MENU };
+      const kept: Record<string, string> = { account: '{"name":"Ana <b>","avatar":"https://example.com/a.png","role":"owner"}', menu: JSON.stringify(ownerMenu()) };
       const root = { dataset: { embed: 'false' } as Record<string, string>, lang: 'es' };
       const run = (cookie: string) => {
         const document = { cookie, documentElement: root, getElementById: (id: string) => (id === 'account' ? slot : entries) };
@@ -92,7 +93,7 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       run('moilolon-session=1');
       assert.equal(root.dataset.visitor, undefined);
       assert.match(slot.innerHTML, /aria-label="Cuenta de Ana &lt;b&gt;".*<img src="https:\/\/example\.com\/a\.png" alt="">/);
-      assert.match(entries.innerHTML, /href="\/messages\/"/);
+      assert.match(entries.innerHTML, /href="\/p\/messages\/"/);
       assert.match(entries.innerHTML, new RegExp(`class="item current" href="${path}"`));
     });
   }

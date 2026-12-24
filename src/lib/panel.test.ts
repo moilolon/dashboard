@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it, type TestContext } from 'node:test';
 import { startGroceries } from './groceries.ts';
 import { startMessages } from './messages.ts';
+import { MESSAGES_STRINGS } from './messages-strings.ts';
 import type { PricesFile } from './prices.ts';
 
 // What both panels draw the same way: the cards of the figures, the button that shows the table of a
@@ -95,7 +96,7 @@ const MESSAGES = [message('failed', new Date(2026, 11, 20, 10)), message('sent',
 
 const PANELS = {
   groceries: { start: startGroceries, tables: ['basket-table', 'weeks-table'], messages: [] },
-  messages: { start: startMessages, tables: ['weeks-table'], messages: MESSAGES },
+  messages: { start: (leaving: AbortSignal) => startMessages(MESSAGES_STRINGS, leaving), tables: ['weeks-table'], messages: MESSAGES },
 };
 type Name = keyof typeof PANELS;
 const NAMES = Object.keys(PANELS) as Name[];

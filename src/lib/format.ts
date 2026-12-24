@@ -34,6 +34,14 @@ export function setup() {
   setLanguage(settings.lang as Lang);
 }
 
+export type Texts = Record<Lang, Record<string, string>>;
+
+// Adds the texts that the server sent with a private page: strings.ts, which is public, has none.
+export function addTexts(texts: Texts) {
+  Object.assign(STRINGS.en, texts.en);
+  Object.assign(STRINGS.es, texts.es);
+}
+
 // The text of a key in the current language, with its {placeholders} filled in.
 export function t(key: string, values: Values = {}): string {
   const text = STRINGS[page.lang][key] ?? STRINGS.en[key] ?? key;

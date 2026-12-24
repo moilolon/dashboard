@@ -8,8 +8,10 @@ import { authMatcher } from '@moilolon/auth';
 import { config } from '../proxy.ts';
 import { freePort } from './free-port.ts';
 import { startMessages } from './messages.ts';
+import { MESSAGES_STRINGS } from './messages-strings.ts';
+import { ownerMenu } from './private-menu.ts';
 
-// /messages on the built site (`next start`, so it needs `npm run build` first) against a
+// /p/messages on the built site (`next start`, so it needs `npm run build` first) against a
 // Supabase made here: it signs the tokens with its own key and serves the table. Nothing
 // reaches the network or the real project.
 let BASE: string;
@@ -43,22 +45,23 @@ const ROW = {
 };
 
 describe('the proxy', () => {
-  it('runs on /messages and nothing else', () => {
-    assert.deepEqual(config.matcher, authMatcher(['/messages'], { authRoutes: false }));
+  it('runs on what hangs from /p and nothing else', () => {
+    assert.deepEqual(config.matcher, authMatcher(['/p'], { authRoutes: false }));
   });
 
   it('as built, leaves the public pages and prices.json out', { skip }, () => {
     const manifest = JSON.parse(readFileSync('.next/server/functions-config-manifest.json', 'utf8'));
     const matchers: RegExp[] = manifest.functions['/_middleware'].matchers.map((m: { regexp: string }) => new RegExp(m.regexp));
     const covers = (path: string) => matchers.some((m) => m.test(path));
-    for (const path of ['/', '/groceries/', '/index.html', '/groceries/index.html', '/groceries/prices.json']) {
+    for (const path of ['/', '/groceries/', '/index.html', '/groceries/index.html', '/groceries/prices.json', '/messages/', '/prices/']) {
       assert.equal(covers(path), false, path);
     }
-    assert.equal(covers('/messages/'), true);
+    assert.equal(covers('/p/messages/'), true);
+    assert.equal(covers('/p/menu/'), true);
   });
 });
 
-describe('/messages, as built', { skip }, () => {
+describe('/p/messages, as built', { skip }, () => {
   let supabase: Server;
   let server: ChildProcess | undefined;
   let key: CryptoKeyPair;
@@ -70,11 +73,13 @@ describe('/messages, as built', { skip }, () => {
   let refresh: (() => Promise<Record<string, unknown>>) | undefined;
   let asked: { url: string; apikey: unknown; authorization: unknown; prefer: unknown }[];
 
-  const page = async (session?: string, path = '/messages/', expired = false) => {
+  const page = async (session?: string, path = '/p/messages/', expired = false) => {
     const response = await fetch(BASE + path, { redirect: 'manual', headers: session ? { cookie: cookie(session, expired) } : {} });
     return { status: response.status, location: response.headers.get('location'), cache: response.headers.get('cache-control'), cookies: response.headers.getSetCookie(), body: await response.text() };
   };
   const owner = () => sign(key, { user_role: 'owner' });
+  // What the page shows. The rest of the HTML has every text of the panel, for its script
+  const main = (body: string) => body.slice(body.indexOf('<main'), body.indexOf('</main>'));
 
   before(async () => {
     key = await newKey();
@@ -239,20 +244,20 @@ describe('/messages, as built', { skip }, () => {
   it('has its own empty state', async () => {
     rows = [];
     const { body } = await page(await owner());
-    assert.ok(body.includes('No messages yet.'));
-    assert.ok(!body.includes('could not be loaded'));
+    assert.ok(main(body).includes('No messages yet.'));
+    assert.ok(!main(body).includes('could not be loaded'));
   });
 
   it('shows a failed read as an error, not as an empty list or the raw error', async () => {
     rows = null;
     const { status, body } = await page(await owner());
     assert.equal(status, 200);
-    assert.ok(body.includes('The messages could not be loaded.'));
-    assert.ok(!body.includes('No messages yet.'));
+    assert.ok(main(body).includes('The messages could not be loaded.'));
+    assert.ok(!main(body).includes('No messages yet.'));
     assert.ok(!body.includes('a raw error of the database'));
   });
 
-  const login = () => `https://moilolon.com/login?next=${encodeURIComponent(`${BASE}/messages/`)}`;
+  const login = () => `https://moilolon.com/login?next=${encodeURIComponent(`${BASE}/p/messages/`)}`;
 
   it('without a session, goes to the sign-in with this page as next', async () => {
     const { status, location } = await page();
@@ -279,12 +284,91 @@ describe('/messages, as built', { skip }, () => {
     assert.equal(asked.length, 0);
   });
 
+  // The redirect of the page has a body, with the addresses of its scripts: the proxy gives none
+  it('says nothing of the panel to whoever it sends away', async () => {
+    for (const visitor of [undefined, await sign(key, { user_role: 'viewer' }), await sign(await newKey(), { user_role: 'owner' })]) {
+      const { status, body, cache, location } = await page(visitor);
+      assert.equal(status, 307);
+      assert.equal(body, location, '`next start` puts in the body the address it sends to');
+      assert.match(cache!, /no-store/);
+    }
+    assert.ok((await page(await owner())).body.includes('<title>Messages · Dashboards</title>'));
+  });
+
+  it('sends whoever is not the owner away from any private address, whether there is a page or not', async () => {
+    const viewer = await sign(key, { user_role: 'viewer' });
+    for (const path of ['/p/', '/p/nothing/', '/p/messages/more/']) {
+      const nobody = await page(undefined, path);
+      assert.equal(nobody.location, `https://moilolon.com/login?next=${encodeURIComponent(BASE + path)}`);
+      const other = await page(viewer, path);
+      assert.equal(other.location, 'https://moilolon.com/no-access');
+      assert.deepEqual([nobody.body, other.body], [nobody.location, other.location]);
+      assert.equal((await page(await owner(), path)).status, 404);
+    }
+  });
+
+  it('answers at its address of before as at any unknown one', async () => {
+    const [old, unknown] = [await page(undefined, '/messages/'), await page(undefined, '/nothing/')];
+    assert.equal(old.status, 404);
+    assert.deepEqual(old, unknown);
+  });
+
+  it('writes the owner\'s menu with its entry marked, for the first paint', async () => {
+    const { body } = await page(await owner());
+    const script = body.match(/<script id="private-menu" data-path="\/p\/messages\/">([\s\S]*?)<\/script>/)![1];
+    assert.ok(body.indexOf(script) < body.indexOf('<main'));
+    assert.match(body, /<link rel="expect" href="#private-menu" blocking="render"\/>/);
+    const entries = { innerHTML: '', dataset: {} as Record<string, string> };
+    new Function('document', script)({ getElementById: () => entries });
+    assert.match(entries.innerHTML, /Portfolio<\/span><\/div><a class="item current" href="\/p\/messages\/" aria-current="page">/);
+    assert.deepEqual(JSON.parse(entries.dataset.painted), ownerMenu());
+  });
+
+  // The rest of the site asks for the private entries here
+  describe('/p/menu/', () => {
+    const ask = async (session?: string, expired = false) => {
+      const response = await fetch(BASE + '/p/menu/', { headers: session ? { cookie: cookie(session, expired) } : {} });
+      return { status: response.status, cache: response.headers.get('cache-control'), vary: response.headers.get('vary'), cookies: response.headers.getSetCookie(), body: await response.text() };
+    };
+
+    it('gives the owner their whole menu', async () => {
+      const { status, body } = await ask(await owner());
+      assert.equal(status, 200);
+      assert.deepEqual(JSON.parse(body), { menu: ownerMenu() });
+    });
+
+    it('says nothing of it to anybody else', async () => {
+      for (const [visitor, status] of [[undefined, 401], [await sign(await newKey(), { user_role: 'owner' }), 401], [await sign(key, { user_role: 'viewer' }), 403], [await sign(key, {}), 403]] as const) {
+        const answer = await ask(visitor);
+        assert.equal(answer.status, status);
+        assert.equal(answer.body, '{"menu":null}');
+      }
+    });
+
+    it('is kept by no cache, whoever asks', async () => {
+      for (const visitor of [undefined, await owner()]) {
+        const { cache, vary } = await ask(visitor);
+        assert.match(cache!, /private/);
+        assert.match(cache!, /no-store/);
+        assert.match(vary!, /cookie/i);
+      }
+    });
+
+    it('renews an expired token first', async () => {
+      const renewed = await sign(key, { user_role: 'owner', renewed: true });
+      refresh = async () => ({ ...session(renewed), refresh_token: 'next' });
+      const { status, cookies } = await ask(await expiredToken(), true);
+      assert.equal(status, 200);
+      assert.ok(cookies.some((c) => c.startsWith('sb-127-auth-token=base64-')));
+    });
+  });
+
   const expiredToken = () => sign(key, { user_role: 'owner', exp: Math.floor(Date.now() / 1000) - 60 });
 
   it('renews an expired token before reading', async () => {
     const renewed = await sign(key, { user_role: 'owner', renewed: true });
     refresh = async () => ({ ...session(renewed), refresh_token: 'next' });
-    const { status, body, cookies } = await page(await expiredToken(), '/messages/', true);
+    const { status, body, cookies } = await page(await expiredToken(), '/p/messages/', true);
     assert.equal(status, 200);
     assert.ok(body.includes('ana@example.com'));
     assert.equal(asked[0].authorization, `Bearer ${renewed}`);
@@ -292,7 +376,7 @@ describe('/messages, as built', { skip }, () => {
   });
 
   it('treats an expired token that cannot be renewed as no session', async () => {
-    const { status, location, body } = await page(await expiredToken(), '/messages/', true);
+    const { status, location, body } = await page(await expiredToken(), '/p/messages/', true);
     assert.equal(status, 307);
     assert.equal(location, login());
     assert.ok(!body.includes('ana@example.com'));
@@ -304,19 +388,19 @@ describe('/messages, as built', { skip }, () => {
     const { body } = await page(await owner());
     assert.match(asked[0].url, /[?&]limit=200(&|$)/);
     assert.equal(asked[0].prefer, 'count=exact');
-    assert.ok(body.includes('Showing the latest 1 of 1234 messages.'));
+    assert.ok(main(body).includes('Showing the latest 1 of 1234 messages.'));
     total = undefined;
-    assert.ok(!(await page(await owner())).body.includes('Showing the latest'));
+    assert.ok(!main((await page(await owner())).body).includes('Showing the latest'));
   });
 
   it('says so without a total when a full list comes with no count', async () => {
     total = '*';
     rows = Array.from({ length: 200 }, (_, i) => ({ ...ROW, id: String(i) }));
     const { body } = await page(await owner());
-    assert.ok(body.includes('Showing the latest 200 messages.'));
+    assert.ok(main(body).includes('Showing the latest 200 messages.'));
     assert.ok(!body.includes('of NaN'));
     rows = [ROW];
-    assert.ok(!(await page(await owner())).body.includes('Showing the latest'));
+    assert.ok(!main((await page(await owner())).body).includes('Showing the latest'));
   });
 
   for (const [name, kind] of [['a Supabase that never answers', 'hang'], ['a dropped connection', 'drop']] as const) {
@@ -327,7 +411,7 @@ describe('/messages, as built', { skip }, () => {
       fault = kind;
       const { status, body } = await page(await owner());
       assert.equal(status, 200);
-      assert.ok(body.includes('The messages could not be loaded.'));
+      assert.ok(main(body).includes('The messages could not be loaded.'));
     });
   }
 
@@ -351,7 +435,7 @@ describe('/messages, as built', { skip }, () => {
         for (const [name, value] of Object.entries(globals)) {
           Object.defineProperty(globalThis, name, { value, configurable: true });
         }
-        startMessages();
+        startMessages(MESSAGES_STRINGS);
       } finally {
         for (const [name, descriptor] of before) {
           if (descriptor) {

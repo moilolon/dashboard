@@ -54,8 +54,7 @@ export function rememberUser(user: User | null, menu: string | null = null) {
 /**
  * The visitor's session: who they are, null when there is nobody, or undefined when home could
  * not say. Home is only asked when its moilolon-session cookie says there may be one, as nav.js
- * does: a visitor without one causes no request. The menu asks once per page shown, and its private
- * entries and its account entry share the answer.
+ * does: a visitor without one causes no request. The menu asks once per page shown.
  */
 export async function readSession(cookie: string, ask: typeof fetch = fetch): Promise<User | null | undefined> {
   if (!hasSession(cookie)) {
@@ -67,6 +66,22 @@ export async function readSession(cookie: string, ask: typeof fetch = fetch): Pr
       return null;
     }
     return response.ok ? toUser((await response.json()).user) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The owner's menu, private entries included, from the server of this site, which checks the session
+ * by itself: null when it says the visitor is not the owner, or undefined when it could not say.
+ */
+export async function readOwnerMenu(ask: typeof fetch = fetch): Promise<unknown> {
+  try {
+    const response = await ask('/p/menu/');
+    if (response.status === 403) {
+      return null;
+    }
+    return response.ok ? (await response.json()).menu : undefined;
   } catch {
     return undefined;
   }

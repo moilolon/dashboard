@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import { page as settings, setLanguage } from './format.ts';
 import { logoutNext, startMenu } from './menu.ts';
-import { entryAt, html, icon, menuMarkup, OWNER_MENU, paintMenu, visibleMenu } from './menu-markup.ts';
+import { entryAt, html, icon, menuMarkup, paintMenu, PUBLIC_MENU } from './menu-markup.ts';
+import { ownerMenu, privateMenuScript } from './private-menu.ts';
 import { rememberedKeys, toUser, type User } from './session.ts';
+
+const OWNER_MENU = JSON.stringify(ownerMenu());
 
 // Just enough of a page for startMenu: a click goes from its target up to the document, as far
 // as nobody stops it.
@@ -137,8 +140,9 @@ class Element {
 
 // A page with the elements the menu's markup makes, as the build writes it for the given address:
 // the script beside it completes it and then the menu starts. Home answers `user` (it can change
-// with `home.user`); `asked` holds the requests made to it.
-async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = OWNER_MENU as string | null, fails = false, early = (() => {}) as (parts: { entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
+// with `home.user`); `asked` holds the requests made to it. The server of the site answers the owner's
+// menu as its session says, which is home's unless `server` is given; `askedServer` counts those.
+async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = OWNER_MENU as string | null, fails = false, server = undefined as (() => Response) | undefined, early = (() => {}) as (parts: { entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
@@ -192,6 +196,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   account.querySelector = () => accountEntry;
   const saved: Record<string, string> = kept === null ? {} : { account: kept, ...(keptMenu === null ? {} : { menu: keptMenu }) };
   const asked: string[] = [];
+  let askedServer = 0;
   let comeBack = () => {};
   const home = { user };
   const root = { dataset: { embed: String(settings.embed) }, lang: settings.lang };
@@ -210,6 +215,10 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
     navigator: { language: settings.lang },
     location: { search: '', hostname: 'localhost', href: address },
     fetch: async (url: string) => {
+      if (url === '/p/menu/') {
+        askedServer++;
+        return server ? server() : home.user?.role === 'owner' ? new Response(`{"menu":${OWNER_MENU}}`) : new Response('{"menu":null}', { status: 403 });
+      }
       asked.push(url);
       if (fails) {
         throw new TypeError('fetch failed');
@@ -228,6 +237,12 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
     paintMenu(html, toUser, rememberedKeys, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'));
   } catch {
     // As in the page: what cannot be read is not painted
+  }
+  // What a private page writes after its gate
+  if (path === '/p/messages/') {
+    ids['private-menu'] = new Element();
+    ids['private-menu'].dataset = { path };
+    new Function('document', privateMenuScript(path))(globalThis.document);
   }
   const beforeStart = { account: account.innerHTML, groups: entries.innerHTML, entry: accountEntry, links, address: (accountEntry as Element & { href?: string }).href };
   const show = startMenu(path);
@@ -253,6 +268,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
     comeBack: () => comeBack(),
     home,
     asked,
+    askedServer: () => askedServer,
     width,
     get accountEntry() {
       return accountEntry;
@@ -269,21 +285,25 @@ const shown = (drawn: { entries: Element }) => drawn.entries.innerHTML;
 const current = (drawn: { links: () => Element[] }) => drawn.links().filter((a) => a.className.includes('current')).map((a) => a.getAttribute('href'));
 
 describe('the groups of the menu', () => {
-  const names = (owner: boolean, menu?: Parameters<typeof visibleMenu>[1]) => visibleMenu(owner, menu).map((g) => [g.group, g.entries.map((e) => e.id)]);
+  const names = (menu: typeof PUBLIC_MENU) => menu.map((g) => [g.title.en, g.entries.map((e) => e.path)]);
 
   it('leave out the private entries, and a group with nothing else, without the owner', () => {
-    assert.deepEqual(names(false), [['menu.general', ['summary']], ['menu.shopping', ['groceries']]]);
+    assert.deepEqual(names(PUBLIC_MENU), [['General', ['/']], ['Shopping', ['/groceries/']]]);
   });
 
   it('put the messages in Portfolio, after the others, for the owner', () => {
-    assert.deepEqual(names(true), [['menu.general', ['summary']], ['menu.shopping', ['groceries']], ['menu.portfolio', ['messages']]]);
+    assert.deepEqual(names(ownerMenu()), [['General', ['/']], ['Shopping', ['/groceries/']], ['Portfolio', ['/p/messages/']]]);
   });
 
   it('may mix public and private entries', () => {
-    const entry = (id: string, isPrivate = false) => ({ id, title: id, path: '', icon: 'home', private: isPrivate });
-    const mixed = [{ group: 'mixed', entries: [entry('open'), entry('closed', true)] }];
-    assert.deepEqual(names(false, mixed), [['mixed', ['open']]]);
-    assert.deepEqual(names(true, mixed), [['mixed', ['open', 'closed']]]);
+    const group = (title: string, path: string) => ({ title: { en: title, es: title }, entries: [{ path, icon: '', title: { en: path, es: path } }] });
+    const open = [group('mixed', 'open'), group('other', 'last')];
+    assert.deepEqual(names(ownerMenu(open, [group('mixed', 'closed'), group('own', 'hidden')])), [['mixed', ['open', 'closed']], ['other', ['last']], ['own', ['hidden']]]);
+    assert.deepEqual(names(open), [['mixed', ['open']], ['other', ['last']]], 'the public menu is not touched');
+  });
+
+  it('have the shape the browser takes', () => {
+    assert.deepEqual(html.toGroups(JSON.parse(OWNER_MENU)), ownerMenu());
   });
 });
 
@@ -301,7 +321,7 @@ describe('the account entry', () => {
     assert.deepEqual(drawn.asked, ['https://moilolon.com/api/session']);
     assert.match(drawn.account.innerHTML, /<img src="https:\/\/example\.com\/a\.png" alt=""><span class="who">Ana &lt;b&gt;<\/span>/);
     assert.match(drawn.accountPanel.innerHTML, /action="https:\/\/moilolon\.com\/logout".*Sign out<\/button>/);
-    assert.match(shown(drawn), /Portfolio<\/span><\/div><a class="item" href="\/messages\/">/);
+    assert.match(shown(drawn), /Portfolio<\/span><\/div><a class="item" href="\/p\/messages\/">/);
   });
 
   it('heads its panel with the picture, the name and, for the owner only, the role', async () => {
@@ -335,9 +355,9 @@ describe('the account entry', () => {
   });
 
   it('asks once on the private page too, which shows its entry from the start', async () => {
-    const drawn = await draw({ path: '/messages/', cookie: SIGNED, user: OWNER });
+    const drawn = await draw({ path: '/p/messages/', cookie: SIGNED, user: OWNER });
     assert.equal(drawn.asked.length, 1);
-    assert.match(drawn.first.groups, /Portfolio<\/span><\/div><a class="item current" href="\/messages\/" aria-current="page">/);
+    assert.match(drawn.first.groups, /Portfolio<\/span><\/div><a class="item current" href="\/p\/messages\/" aria-current="page">/);
   });
 
   it('is not there when embedded, and home is not asked', async () => {
@@ -360,7 +380,7 @@ describe('the account entry', () => {
   });
 
   it('signs out to the summary on a private page', async () => {
-    const drawn = await draw({ path: '/messages/', cookie: SIGNED, user: OWNER });
+    const drawn = await draw({ path: '/p/messages/', cookie: SIGNED, user: OWNER });
     drawn.accountEntry.click();
     assert.equal((drawn.accountNext as Element & { value?: string }).value, 'https://dashboard.moilolon.com/');
     assert.equal(logoutNext(entryAt('/'), 'https://dashboard.moilolon.com/?lang=es'), 'https://dashboard.moilolon.com/?lang=es');
@@ -457,7 +477,7 @@ describe('the remembered account', () => {
     let entry: Element | undefined;
     const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, early: (parts) => (entry = parts.entry()) });
     assert.match(drawn.first.account, /<span class="who">Ana &lt;b&gt;<\/span>/);
-    assert.match(drawn.first.groups, /href="\/messages\/"/);
+    assert.match(drawn.first.groups, /href="\/p\/messages\/"/);
     assert.equal(drawn.accountEntry, entry);
     assert.equal(drawn.asked.length, 1);
   });
@@ -516,7 +536,7 @@ describe('the remembered account', () => {
       kept,
       early: ({ entries }) => {
         const messages = new Element(entries);
-        messages.setAttribute('href', '/messages/');
+        messages.setAttribute('href', '/p/messages/');
         messages.focus();
       },
     });
@@ -531,7 +551,7 @@ describe('the remembered account', () => {
   });
 
   it('keeps the entry of a private page, whatever home says', async () => {
-    const drawn = await draw({ path: '/messages/', cookie: SIGNED, user: null, kept });
+    const drawn = await draw({ path: '/p/messages/', cookie: SIGNED, user: null, kept });
     assert.match(shown(drawn), /Portfolio/);
   });
 
@@ -594,17 +614,21 @@ describe('the menu in the page, before its script starts', () => {
     assert.deepEqual(marked('/_not-found'), []);
   });
 
-  it('says nothing of a private entry, except on its own page', () => {
-    for (const path of ['/', '/groceries/', '/_not-found']) {
+  it('says nothing of a private entry, except what its own page writes after its gate', async () => {
+    for (const path of ['/', '/groceries/', '/_not-found', '/p/messages/']) {
       assert.doesNotMatch(menuMarkup(path), /messages|mensajes|portfolio/i, path);
     }
-    assert.match(menuMarkup('/messages/'), /class="item current" href="\/messages\/" aria-current="page"/);
+    for (const options of [{}, { kept }]) {
+      const drawn = await draw({ path: '/p/messages/', cookie: SIGNED, user: OWNER, ...options });
+      assert.match(drawn.painted.groups, /class="item current" href="\/p\/messages\/" aria-current="page"/);
+      assert.equal(drawn.links(), drawn.painted.links, 'the script leaves it as it is');
+    }
   });
 
   it('has who is signed in and the owner\'s entries, and the script leaves both as they are', async () => {
     const drawn = await draw({ path: '/groceries/', cookie: SIGNED, user: OWNER, kept });
     assert.match(drawn.painted.account, /<span class="who">Ana &lt;b&gt;<\/span>/);
-    assert.match(drawn.painted.groups, /href="\/messages\/"/);
+    assert.match(drawn.painted.groups, /href="\/p\/messages\/"/);
     assert.match(drawn.painted.groups, /class="item current" href="\/groceries\/"/);
     assert.equal(drawn.accountEntry, drawn.painted.entry);
     assert.equal(drawn.links(), drawn.painted.links);
@@ -628,25 +652,76 @@ describe('the menu in the page, before its script starts', () => {
     assert.equal('menu' in (await draw({ cookie: SIGNED, user: null, kept })).saved, false);
   });
 
-  it('is corrected as it starts when the menu kept is of another version of the site', async () => {
+  it('is corrected by the server when the menu kept is of another version of the site', async () => {
     const old = JSON.stringify([{ title: { en: 'Old', es: 'Viejo' }, entries: [{ path: '/old/', icon: '<path d="M0 0"/>', title: { en: 'Old', es: 'Viejo' } }] }]);
-    const drawn = await draw({ cookie: SIGNED, fails: true, kept, keptMenu: old });
+    const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, keptMenu: old });
     assert.match(drawn.painted.groups, /href="\/old\/"/);
-    assert.doesNotMatch(drawn.first.groups, /old/);
-    assert.match(drawn.first.groups, /href="\/messages\/"/);
+    assert.doesNotMatch(shown(drawn), /old/);
+    assert.match(shown(drawn), /href="\/p\/messages\/"/);
+    assert.equal(drawn.saved.menu, OWNER_MENU);
   });
 
   it('paints no menu kept that does not have its shape', async () => {
     const entry = { path: '/x/', icon: '<path d="M0 0"/>', title: { en: 'X', es: 'X' } };
     const group = (change: object) => [{ title: { en: 'G', es: 'G' }, entries: [{ ...entry, ...change }] }];
     for (const tampered of ['not json', 'null', '[]', '{}', '[null]', '[{"title":{"en":"G","es":"G"}}]', ...[{ path: 'javascript:alert(1)' }, { path: '//evil.example/' }, { path: 'https://evil.example/' }, { icon: '<img src=x onerror=alert(1)>' }, { icon: '<path d="M0 0" onclick="x"/>' }, { title: { en: 1, es: 'X' } }].map((c) => JSON.stringify(group(c)))]) {
-      const drawn = await draw({ cookie: SIGNED, fails: true, kept, keptMenu: tampered });
+      const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, keptMenu: tampered });
       assert.match(drawn.painted.groups, /href="\/groceries\/"/, tampered);
       assert.doesNotMatch(drawn.painted.groups, /evil|javascript|onerror|onclick|undefined/, tampered);
-      assert.match(drawn.first.groups, /href="\/messages\/"/, tampered);
+      assert.match(shown(drawn), /href="\/p\/messages\/"/, tampered);
     }
     const written = await draw({ cookie: SIGNED, fails: true, kept, keptMenu: JSON.stringify(group({ title: { en: '<b>', es: '"' } })) });
     assert.match(written.painted.groups, /&lt;b&gt;.*&quot;/);
+  });
+});
+
+describe('the private entries', () => {
+  const kept = JSON.stringify(OWNER);
+
+  it('are asked of the server of the site once per page, and only when home says it is the owner', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    assert.equal(drawn.askedServer(), 1);
+    drawn.show('/groceries/');
+    await answered();
+    assert.equal(drawn.askedServer(), 2);
+    for (const options of [{}, { cookie: SIGNED }, { cookie: SIGNED, user: { ...OWNER, role: 'viewer' } }, { cookie: SIGNED, kept, fails: true }]) {
+      assert.equal((await draw(options)).askedServer(), 0, JSON.stringify(options));
+    }
+  });
+
+  it('are not there, nor kept, when the server says it is not the owner', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, server: () => new Response('{"menu":null}', { status: 403 }) });
+    assert.doesNotMatch(shown(drawn), /messages/);
+    assert.equal('menu' in drawn.saved, false);
+  });
+
+  it('stay as they were when the server cannot say', async () => {
+    const broken = () => {
+      throw new TypeError('fetch failed');
+    };
+    for (const server of [broken, () => new Response('', { status: 500 }), () => new Response('{"menu":null}', { status: 401 }), () => new Response('not json'), () => new Response('{"menu":[{"title":1}]}')]) {
+      const known = await draw({ cookie: SIGNED, user: OWNER, kept, server });
+      assert.equal(known.links(), known.painted.links);
+      assert.equal(known.saved.menu, OWNER_MENU);
+      const unknown = await draw({ cookie: SIGNED, user: OWNER, server });
+      assert.match(unknown.account.innerHTML, /class="who"/);
+      assert.doesNotMatch(shown(unknown), /messages/);
+      assert.equal('menu' in unknown.saved, false);
+    }
+  });
+
+  it('are not kept when their answer comes after signing out', async () => {
+    let signOut = () => {};
+    const drawn = await draw({
+      cookie: SIGNED,
+      user: OWNER,
+      early: ({ accountPanel }) => (signOut = () => accountPanel.submit()),
+      server: () => {
+        signOut();
+        return new Response(`{"menu":${OWNER_MENU}}`);
+      },
+    });
+    assert.deepEqual(drawn.saved, {});
   });
 });
 
@@ -686,7 +761,7 @@ describe('going to another page', () => {
   });
 
   it('takes out the private entry on leaving its page when home has not said who is the owner', async () => {
-    const drawn = await draw({ path: '/messages/', cookie: SIGNED, fails: true });
+    const drawn = await draw({ path: '/p/messages/', cookie: SIGNED, fails: true });
     assert.match(shown(drawn), /messages/);
     drawn.show('/');
     assert.doesNotMatch(shown(drawn), /messages/);
@@ -694,7 +769,7 @@ describe('going to another page', () => {
   });
 
   it('closes an open panel, and signing out follows the page', async () => {
-    const drawn = await draw({ path: '/messages/', cookie: SIGNED, user: OWNER });
+    const drawn = await draw({ path: '/p/messages/', cookie: SIGNED, user: OWNER });
     drawn.accountEntry.click();
     drawn.show('/groceries/');
     assert.equal(drawn.accountPanel.hidden, true);

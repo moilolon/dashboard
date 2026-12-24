@@ -22,8 +22,8 @@ export default function Menu() {
   }, [path]);
 
   useEffect(() => {
-    // A frame follows its links as always, and a private page is left with a full load
-    if (page.embed || entryAt(location.pathname)?.private) {
+    // A frame follows its links as always, and what is not a public panel is left with a full load
+    if (page.embed || !entryAt(location.pathname)) {
       return;
     }
     const stop = new AbortController();
