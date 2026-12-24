@@ -4,7 +4,6 @@ import { describe, it } from 'node:test';
 import { PUBLIC_MENU } from './menu-markup.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
 import { PRIVATE_MENU } from './private-menu.ts';
-import { STRINGS } from './strings.ts';
 
 // Nothing of a private entry may reach a visitor without a session: this reads what the build made
 // for everybody, and looks in it for what private-menu.ts and the texts of a private panel say. The
@@ -16,15 +15,18 @@ const skip = existsSync('.next/BUILD_ID') ? false : 'no build in .next: run `npm
 // The panels whose texts the server sends. A new one with a file of texts goes here.
 const PRIVATE_TEXTS = [MESSAGES_STRINGS];
 
+// What a private panel says with the same words as a public one, so finding it gives nothing away. It is
+// written here by hand: taken from strings.ts, a private text put there by mistake would pass as public.
+const SHARED = ['Week of', 'Semana del', 'Show table', 'Ver tabla', 'Hide table', 'Ocultar tabla', '7 days', '7 días', '30 days', '30 días'];
+
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** What must not be found, by what it is. */
 function forbidden() {
   const found = new Map<string, RegExp>();
-  const isPublic = (value: string) => [STRINGS.en, STRINGS.es].flatMap((texts) => Object.values(texts)).some((other) => typeof other === 'string' && other.includes(value));
   for (const { title, entries } of PRIVATE_MENU) {
     for (const word of [title, ...entries.map((entry) => entry.title)].flatMap((words) => Object.values(words))) {
-      if (!isPublic(word)) {
+      if (!SHARED.includes(word)) {
         found.set(`title: ${word}`, new RegExp(`\\b${escaped(word)}\\b`, 'i'));
       }
     }
@@ -39,7 +41,7 @@ function forbidden() {
   for (const [key, value] of PRIVATE_TEXTS.flatMap((texts) => Object.values(texts)).flatMap((texts) => Object.entries(texts))) {
     found.set(`key: ${key}`, new RegExp(escaped(key)));
     // One word alone («Pending») is in the code of React too: its key is what gives it away
-    if (/\s/.test(value) && !isPublic(value)) {
+    if (/\s/.test(value) && !SHARED.includes(value)) {
       found.set(`text: ${value}`, new RegExp(escaped(value)));
     }
   }
