@@ -45,21 +45,124 @@ function publicSource() {
   return [...seen.values()].join('\n');
 }
 
-// The texts that a public page really shows. A panel may say the same («Show table»), and finding
-// those words gives nothing away. It is not enough for a text to be in strings.ts: a private one put
-// there by mistake is what this looks for.
+// The texts of strings.ts whose key the public pages name
 const source = publicSource();
-const SHOWN = [STRINGS.en, STRINGS.es].flatMap((texts) => Object.entries(texts))
+const NAMED = [STRINGS.en, STRINGS.es].flatMap((texts) => Object.entries(texts))
   .flatMap(([key, text]) => (typeof text === 'string' && [`'${key}'`, `"${key}"`].some((name) => source.includes(name)) ? [text] : []));
+
+/** What can be read in some markup: the text of its elements, and that of the attributes that say something. */
+function readable(html: string) {
+  const markup = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
+  return [/>([^<]+)</g, /\s(?:aria-label|placeholder|title|alt|data-es|data-es-placeholder)="([^"]*)"/g]
+    .flatMap((piece) => [...markup.matchAll(piece)].map(([, text]) => text.trim()));
+}
+
+/** Runs the script of a page on a stand-in of it, and notes what the script writes there. */
+async function draw(run: (leaving: AbortSignal) => unknown, markup: string, lang: string, note: (text: string) => void) {
+  const element = (dataset: Record<string, string> = {}): object => {
+    const children: Record<string, object> = {};
+    return {
+      dataset,
+      value: '',
+      selectedIndex: 0,
+      clientWidth: 600,
+      classList: { toggle() {}, add() {}, remove() {} },
+      set textContent(text: string) {
+        note(text);
+      },
+      set innerHTML(html: string) {
+        readable(`>${html}<`).forEach(note);
+      },
+      setAttribute: (_name: string, text: string) => note(text),
+      querySelector: (selector: string) => (children[selector] ??= element()),
+      querySelectorAll: () => [],
+      addEventListener() {},
+    };
+  };
+  const ids: Record<string, object> = {};
+  const clicks: ((event: unknown) => void)[] = [];
+  // The elements with a data-* attribute, as the build wrote them
+  const having = (attribute: string) => [...markup.matchAll(new RegExp(`\\s${attribute}="([^"]*)"`, 'g'))]
+    .map(([, value]) => element({ [attribute.slice(5).replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase())]: value }));
+  const globals = {
+    document: {
+      documentElement: { dataset: {} },
+      cookie: `moilolon-lang=${lang}`,
+      head: {},
+      set title(text: string) {
+        note(text);
+      },
+      getElementById: (id: string) => (ids[id] ??= element()),
+      querySelector: () => null,
+      querySelectorAll: (selector: string) => having(selector.match(/^\[(data-[\w-]+)\]$/)?.[1] ?? 'data-none'),
+      addEventListener: (type: string, listener: (event: unknown) => void) => type === 'click' && clicks.push(listener),
+    },
+    window: { innerWidth: 1200, addEventListener() {} },
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    navigator: { language: lang },
+    location: { search: '' },
+    localStorage: { getItem: () => null },
+    sessionStorage: { getItem: () => null },
+    history: { state: null, replaceState() {} },
+    fetch: async () => new Response(read('groceries/prices.json')),
+  };
+  const before = Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+  const leaving = new AbortController();
+  try {
+    for (const [name, value] of Object.entries(globals)) {
+      Object.defineProperty(globalThis, name, { value, configurable: true });
+    }
+    await run(leaving.signal);
+    // Every table is opened and closed
+    const buttons = having('data-table');
+    for (const button of [...buttons, ...buttons]) {
+      clicks.forEach((click) => click({ target: { closest: (selector: string) => (selector === 'button[data-table]' ? button : null) } }));
+    }
+  } finally {
+    leaving.abort();
+    for (const [name, descriptor] of before) {
+      if (descriptor) {
+        Object.defineProperty(globalThis, name, descriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, name);
+      }
+    }
+  }
+}
+
+/** What can be read in the public pages: what the build wrote, and what the script that each boot.tsx starts draws, in both languages. */
+async function onScreen() {
+  const texts = new Set<string>();
+  const note = (text: string) => texts.add(text);
+  for (const boot of list('src/app').filter((file) => file.endsWith('boot.tsx') && !file.startsWith('p/'))) {
+    const [, start, script] = read(`src/app/${boot}`).match(/import \{ (start\w+) \} from '@\/lib\/([\w-]+)'/)!;
+    const markup = read(`${APP}/${dirname(boot) === '.' ? 'index' : dirname(boot)}.html`);
+    readable(markup).forEach(note);
+    const run = (await import(`./${script}.ts`))[start];
+    for (const lang of ['en', 'es']) {
+      await draw(run, markup, lang, note);
+    }
+  }
+  return texts;
+}
+
+// The texts that a public page really shows. A panel may say the same («Show table»), and finding
+// those words gives nothing away. It is not enough for a text to be in strings.ts, nor for its key to
+// be named: a private one put there by mistake is what this looks for. Nor is it enough to be in a
+// page: one written there by hand is a leak too.
+const seen = skip ? new Set<string>() : await onScreen();
+const SHOWN = NAMED.filter((text) => seen.has(text));
 
 /** What must not be found, by what it is. */
 function forbidden() {
   const found = new Map<string, RegExp>();
   for (const { title, entries } of PRIVATE_MENU) {
     for (const word of [title, ...entries.map((entry) => entry.title)].flatMap((words) => Object.values(words))) {
-      if (!SHOWN.includes(word)) {
-        found.set(`title: ${word}`, new RegExp(`\\b${escaped(word)}\\b`, 'i'));
-      }
+      // Never let through, whatever the public pages say
+      found.set(`title: ${word}`, new RegExp(`\\b${escaped(word)}\\b`, 'i'));
     }
     for (const { path, icon } of entries) {
       const name = path.split('/').at(-2)!;
@@ -76,7 +179,7 @@ function forbidden() {
     }
     // One word alone («Failed»), or a few that are part of a public text («7 days»), are looked for as
     // a whole text: between quotes or tags
-    const whole = !/\s/.test(value) || SHOWN.some((text) => text.includes(value));
+    const whole = !/\s/.test(value) || NAMED.some((text) => text.includes(value));
     found.set(`text: ${value}`, new RegExp(whole ? `["'\`>]\\s*${escaped(value)}\\s*["'\`<\\\\]` : escaped(value)));
   }
   return found;
@@ -124,8 +227,8 @@ describe('the private panels', () => {
     assert.ok(PRIVATE_TEXTS.length > 0 && PRIVATE_TEXTS.every((texts) => Object.values(texts).every((text) => typeof text === 'string')));
   });
 
-  // Whatever the key, and before any build
-  it('have none of their texts in strings.ts, but for what a public page shows', () => {
+  // Whatever the key. What a public page shows is only known with a build
+  it('have none of their texts in strings.ts, but for what a public page shows', { skip }, () => {
     const texts = PRIVATE_TEXTS.flatMap((all) => Object.values(all)).filter((text) => !SHOWN.includes(text));
     const open = [STRINGS.en, STRINGS.es].flatMap((all) => Object.entries(all));
     assert.deepEqual(open.filter(([, text]) => typeof text === 'string' && texts.includes(text)), []);
