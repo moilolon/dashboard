@@ -95,6 +95,16 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       assert.match(slot.innerHTML, /aria-label="Cuenta de Ana &lt;b&gt;".*<img src="https:\/\/example\.com\/a\.png" alt="">/);
       assert.match(entries.innerHTML, /href="\/p\/messages\/"/);
       assert.match(entries.innerHTML, new RegExp(`class="item current" href="${path}"`));
+      // Kept in one session, it is drawn in that one alone
+      for (const [mark, drawn] of [['b2', false], ['a1', true]] as const) {
+        slot.innerHTML = entries.innerHTML = '';
+        delete root.dataset.visitor;
+        kept.session = 'a1';
+        run(`moilolon-session=${mark}`);
+        assert.equal(slot.innerHTML !== '' && entries.innerHTML !== '', drawn);
+        assert.equal(slot.innerHTML + entries.innerHTML === '', !drawn);
+        assert.equal(root.dataset.visitor, drawn ? undefined : 'unknown');
+      }
     });
   }
 });

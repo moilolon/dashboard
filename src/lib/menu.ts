@@ -4,7 +4,7 @@
 
 import { esc, page, setup, t } from './format.ts';
 import { entryAt, type Group, html, icon, LOGIN, LOGOUT, PUBLIC_MENU, signInHtml } from './menu-markup.ts';
-import { hasSession, readOwnerMenu, readSession, rememberedUser, rememberUser, type User } from './session.ts';
+import { forgetOthers, readOwnerMenu, readSession, rememberedUser, rememberUser, sessionMark, UNMARKED, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
 // The entry of the page shown. Only a private page knows that it is one, and says its path
@@ -156,11 +156,11 @@ export function startMenu(path: string) {
   document.head.appendChild(nav);
   followWidth(document.getElementById('menu')!);
 
-  // What home said last time is in the menu already; its answer corrects it
-  if (!hasSession(document.cookie)) {
-    rememberUser(null);
-  }
-  let user = hasSession(document.cookie) ? rememberedUser() : null;
+  // What home said last time in this session is in the menu already; its answer corrects it. What it
+  // said in another one is not, and is forgotten
+  let mark = sessionMark(document.cookie);
+  forgetOthers(mark);
+  let user = mark === null ? null : rememberedUser();
 
   // On a private page the server has already let only the owner in
   const isOwner = () => !!entry?.private || user?.role === 'owner';
@@ -207,35 +207,60 @@ export function startMenu(path: string) {
     rememberUser(null);
   });
 
+  const draw = (next: User | null) => {
+    if (sameUser(next, user)) {
+      return;
+    }
+    user = next;
+    account.abort();
+    account = new AbortController();
+    renderAccount(user, () => entry, account.signal);
+    renderEntries();
+  };
+
   // Home is asked once per page shown and then, for the owner, the server of this site for their
   // menu. Only what answers the last page counts, and without an answer the menu stays as it was drawn
   let asked = 0;
-  const ask = async () => {
+  const ask = async (): Promise<void> => {
     const turn = ++asked;
     const late = () => leaving || turn !== asked;
-    // Another tab may sign out, and forget, while an answer is on its way: it must not be kept again
-    const signedOut = () => !hasSession(document.cookie);
+    // Another tab may have changed the session since the menu was drawn: what it shows is of the other
+    const before = sessionMark(document.cookie);
+    if (before !== mark) {
+      mark = before;
+      forgetOthers(mark);
+      draw(null);
+    }
     const answer = await readSession(document.cookie);
-    if (answer === undefined || late() || (answer && signedOut())) {
+    if (answer === undefined || late()) {
       return;
     }
-    const owner = answer?.role === 'owner';
-    const remember = () => rememberUser(answer, owner && ownerMenu ? JSON.stringify(ownerMenu) : null);
-    remember();
-    if (!sameUser(answer, user)) {
-      user = answer;
-      account.abort();
-      account = new AbortController();
-      renderAccount(user, () => entry, account.signal);
-      renderEntries();
+    // Another tab may also sign out, and forget, while an answer is on its way: it must not be kept
+    // again, nor kept as of whoever signed in there since: then home is asked anew. Only a cookie that
+    // had no mark may get one in the same session, from the answer itself
+    const now = sessionMark(document.cookie);
+    if (answer && now === null) {
+      return;
     }
+    if (now !== null && now !== before && before !== UNMARKED) {
+      return ask();
+    }
+    mark = now;
+    const owner = answer?.role === 'owner';
+    const remember = () => rememberUser(answer, mark, owner && ownerMenu ? JSON.stringify(ownerMenu) : null);
+    remember();
+    draw(answer);
     if (!owner) {
       return;
     }
     const menu = await readOwnerMenu();
     const groups = html.toGroups(menu);
-    if ((menu !== null && !groups) || late() || signedOut()) {
+    if ((menu !== null && !groups) || late()) {
       return;
+    }
+    const after = sessionMark(document.cookie);
+    if (after !== mark) {
+      return after === null ? undefined : ask();
     }
     ownerMenu = groups;
     remember();

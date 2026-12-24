@@ -94,6 +94,11 @@ the process).
   answer. The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn
   from it until home answers. It is forgotten without the cookie, on *Sign out* and when home says
   there is nobody; when home does not answer, it stays.
+  - What is kept (name and menu) belongs to one session: its mark, the value of `moilolon-session`,
+    goes beside it (`session` in `localStorage`), and with another mark nothing kept is drawn and it
+    is forgotten. The session cookie itself is `httpOnly`, so that value is all a script can compare.
+    While home writes `1` for every session, all of them look the same: telling them apart needs home
+    to write a value per session that stays when the token is renewed and gives nothing of it away.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and

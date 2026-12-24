@@ -8,12 +8,26 @@ export interface User {
 }
 
 // Where the last answer of home is kept, and the menu that goes with it when it is the owner's. In
-// localStorage, so that a new tab and the next visit have it too. It is only read with the session
-// cookie, and forgotten when a page is next opened without it: a session that ended elsewhere
-// leaves it until then.
-export const rememberedKeys = { account: 'account', menu: 'menu' };
+// localStorage, so that a new tab and the next visit have it too. The mark of the session they belong
+// to goes beside them: they are only read in that session, and forgotten when a page is next opened
+// in another one or in none.
+export const rememberedKeys = { account: 'account', menu: 'menu', session: 'session' };
 
-export const hasSession = (cookie: string) => /(?:^|; )moilolon-session=/.test(cookie);
+// What home writes in moilolon-session when it does not say which session it is: every session looks
+// the same. What was kept with no mark is from then.
+export const UNMARKED = '1';
+
+/**
+ * The mark of the session of this browser, or null without one: the value of home's moilolon-session
+ * cookie, the only thing of the session that a script can read. It tells two sessions apart once home
+ * gives each its own, the same after a renewed token. It is also written inline in the page
+ * (menu-markup.ts): it must be self-contained.
+ */
+export function sessionMark(cookie: string): string | null {
+  return cookie.match(/(?:^|; )moilolon-session=([^;]*)/)?.[1] ?? null;
+}
+
+export const hasSession = (cookie: string) => sessionMark(cookie) !== null;
 
 // What home answers and what was kept are both read through this: only what the menu shows, or
 // nobody when it does not have that shape. It is also written inline in the page (menu-markup.ts):
@@ -36,10 +50,21 @@ export function rememberedUser(): User | null {
   }
 }
 
-/** Keeps who the visitor is and, for the owner, their menu; or forgets both with null. */
-export function rememberUser(user: User | null, menu: string | null = null) {
+/** Forgets what was kept in a session that is not the one of `mark`. */
+export function forgetOthers(mark: string | null) {
   try {
-    for (const [key, value] of [[rememberedKeys.account, user && JSON.stringify(user)], [rememberedKeys.menu, menu]] as const) {
+    if ((localStorage.getItem(rememberedKeys.session) ?? UNMARKED) !== mark) {
+      rememberUser(null);
+    }
+  } catch {
+    // No storage: nothing was kept
+  }
+}
+
+/** Keeps who the visitor is, the mark of their session and, for the owner, their menu; or forgets it all with null. */
+export function rememberUser(user: User | null, mark: string | null = null, menu: string | null = null) {
+  try {
+    for (const [key, value] of [[rememberedKeys.account, user && JSON.stringify(user)], [rememberedKeys.menu, menu], [rememberedKeys.session, user && mark]] as const) {
       if (value) {
         localStorage.setItem(key, value);
       } else {

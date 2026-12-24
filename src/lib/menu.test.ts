@@ -4,7 +4,7 @@ import { page as settings, setLanguage } from './format.ts';
 import { logoutNext, startMenu } from './menu.ts';
 import { entryAt, html, icon, menuMarkup, paintMenu, PUBLIC_MENU } from './menu-markup.ts';
 import { ownerMenu, privateMenuScript } from './private-menu.ts';
-import { rememberedKeys, toUser, type User } from './session.ts';
+import { rememberedKeys, sessionMark, toUser, UNMARKED, type User } from './session.ts';
 
 const OWNER_MENU = JSON.stringify(ownerMenu());
 
@@ -142,7 +142,8 @@ class Element {
 // the script beside it completes it and then the menu starts. Home answers `user` (it can change
 // with `home.user`); `asked` holds the requests made to it. The server of the site answers the owner's
 // menu as its session says, which is home's unless `server` is given; `askedServer` counts those.
-async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = OWNER_MENU as string | null, fails = false, server = undefined as (() => Response) | undefined, early = (() => {}) as (parts: { entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
+let homeSays: (user: User | null) => void = () => {};
+async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = OWNER_MENU as string | null, keptMark = null as string | null, fails = false, server = undefined as (() => Response) | undefined, early = (() => {}) as (parts: { entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
@@ -194,11 +195,12 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   const signOut = new Element(accountPanel);
   accountPanel.querySelector = ((selector: string) => (selector === 'img' ? accountPanel.img : selector === 'button' ? signOut : null)) as () => null;
   account.querySelector = () => accountEntry;
-  const saved: Record<string, string> = kept === null ? {} : { account: kept, ...(keptMenu === null ? {} : { menu: keptMenu }) };
+  const saved: Record<string, string> = kept === null ? {} : { account: kept, ...(keptMenu === null ? {} : { menu: keptMenu }), ...(keptMark === null ? {} : { session: keptMark }) };
   const asked: string[] = [];
   let askedServer = 0;
   let comeBack = () => {};
   const home = { user };
+  homeSays = (next) => (home.user = next);
   const root = { dataset: { embed: String(settings.embed) }, lang: settings.lang };
   const globals = {
     localStorage: { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value), removeItem: (key: string) => delete saved[key] },
@@ -234,7 +236,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   account.innerHTML = written.match(/id="account">(.*?)<\/span><div/)![1];
   (accountEntry as Element & { href?: string }).href = 'https://moilolon.com/login';
   try {
-    paintMenu(html, toUser, rememberedKeys, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'));
+    paintMenu(html, toUser, sessionMark, rememberedKeys, UNMARKED, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'));
   } catch {
     // As in the page: what cannot be read is not painted
   }
@@ -601,6 +603,131 @@ describe('the remembered account', () => {
   });
 });
 
+describe('what was kept in another session', () => {
+  const kept = JSON.stringify(OWNER);
+  const VIEWER: User = { name: 'Eve', avatar: null, role: 'viewer' };
+  const session = (mark: string) => `moilolon-lang=en; moilolon-session=${mark}`;
+  const setCookie = (cookie: string) => {
+    (globalThis.document as { cookie: string }).cookie = cookie;
+  };
+  const ofOwner = (menu: { account: string; groups: string }) => /class="who"/.test(menu.account) || /messages/.test(menu.groups);
+
+  it('is neither drawn nor kept, even if home does not answer', async () => {
+    const drawn = await draw({ cookie: session('b2'), kept, keptMark: 'a1', fails: true });
+    assert.equal(ofOwner(drawn.painted), false, 'before the script');
+    assert.equal(ofOwner(drawn.first), false, 'before home answers');
+    assert.equal(ofOwner({ account: drawn.account.innerHTML, groups: shown(drawn) }), false);
+    assert.deepEqual(drawn.saved, {});
+    assert.equal((document.documentElement.dataset as Record<string, string>).visitor, 'unknown', 'the bar keeps room for the answer');
+  });
+
+  it('gives way to who home says is in this one, kept with its mark', async () => {
+    const drawn = await draw({ cookie: session('b2'), user: VIEWER, kept, keptMark: 'a1' });
+    assert.match(drawn.account.innerHTML, /class="who">Eve</);
+    assert.deepEqual(drawn.saved, { account: JSON.stringify(VIEWER), session: 'b2' });
+  });
+
+  it('is not drawn either when it had no mark, or this one has none', async () => {
+    for (const [cookie, keptMark] of [[session('b2'), null], [session('b2'), '1'], [SIGNED, 'a1']] as const) {
+      const drawn = await draw({ cookie, kept, keptMark, fails: true });
+      assert.equal(ofOwner(drawn.painted) || ofOwner(drawn.first), false, `${keptMark} in ${cookie}`);
+      assert.deepEqual(drawn.saved, {});
+    }
+  });
+
+  it('is forgotten, mark and all, without a session', async () => {
+    const drawn = await draw({ kept, keptMark: 'a1' });
+    assert.equal(ofOwner(drawn.painted) || ofOwner(drawn.first), false);
+    assert.deepEqual(drawn.saved, {});
+    assert.equal(drawn.asked.length, 0);
+  });
+
+  it('is told from the same session, drawn at once and left as it is, as after a renewed token', async () => {
+    // A renewal changes the httpOnly cookie alone: the mark is the same
+    const drawn = await draw({ cookie: session('a1'), user: OWNER, kept, keptMark: 'a1' });
+    assert.match(drawn.painted.account, /class="who">Ana/);
+    assert.match(drawn.painted.groups, /messages/);
+    assert.equal(drawn.accountEntry, drawn.painted.entry);
+    assert.equal(drawn.links(), drawn.painted.links);
+    assert.deepEqual(drawn.saved, { account: kept, menu: OWNER_MENU, session: 'a1' });
+  });
+
+  it('is drawn at once while home gives every session the same mark, with a mark kept or not', async () => {
+    for (const keptMark of [null, '1']) {
+      const drawn = await draw({ cookie: SIGNED, kept, keptMark, fails: true });
+      assert.equal(ofOwner(drawn.painted), true);
+      assert.equal(drawn.links(), drawn.painted.links);
+    }
+  });
+
+  it('takes the mark that home gives in its answer to a session that had none, asking once', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, early: () => setCookie(session('a1')) });
+    assert.equal(drawn.asked.length, 1);
+    assert.equal(drawn.links(), drawn.painted.links);
+    assert.equal(drawn.saved.session, 'a1');
+  });
+
+  it('is not kept as of who signs in on another tab while home answers: home is asked anew', async () => {
+    const drawn = await draw({
+      cookie: session('a1'),
+      user: OWNER,
+      kept,
+      keptMark: 'a1',
+      early: () => setCookie(session('b2')),
+    });
+    assert.equal(drawn.asked.length, 2);
+    assert.equal(drawn.saved.session, 'b2');
+  });
+
+  it('is not kept as of who signs in on another tab while the menu is on its way', async () => {
+    let changed = false;
+    const drawn = await draw({
+      cookie: session('a1'),
+      user: OWNER,
+      server: () => {
+        if (!changed) {
+          changed = true;
+          setCookie(session('b2'));
+          homeSays(VIEWER);
+        }
+        return new Response(`{"menu":${OWNER_MENU}}`);
+      },
+    });
+    assert.equal(drawn.asked.length, 2);
+    assert.match(drawn.account.innerHTML, /class="who">Eve</);
+    assert.doesNotMatch(shown(drawn), /messages/);
+    assert.deepEqual(drawn.saved, { account: JSON.stringify(VIEWER), session: 'b2' });
+  });
+
+  it('goes from an open page at the next panel, or when it is brought back, before home answers', async () => {
+    for (const move of ['show', 'comeBack']) {
+      const drawn = await draw({ cookie: session('a1'), user: OWNER });
+      assert.match(shown(drawn), /messages/);
+      setCookie(session('b2'));
+      drawn.home.user = VIEWER;
+      if (move === 'show') {
+        drawn.show('/groceries/');
+      } else {
+        drawn.comeBack();
+      }
+      assert.equal(ofOwner({ account: drawn.account.innerHTML, groups: shown(drawn) }), false, move);
+      assert.deepEqual(drawn.saved, {});
+      await answered();
+      assert.match(drawn.account.innerHTML, /class="who">Eve</);
+      assert.equal(drawn.saved.session, 'b2');
+    }
+  });
+
+  it('leaves what another tab has already kept of the new session', async () => {
+    const drawn = await draw({ cookie: session('a1'), user: OWNER });
+    setCookie(session('b2'));
+    Object.assign(drawn.saved, { account: JSON.stringify(VIEWER), session: 'b2' });
+    delete drawn.saved.menu;
+    drawn.show('/groceries/');
+    assert.deepEqual(drawn.saved, { account: JSON.stringify(VIEWER), session: 'b2' });
+  });
+});
+
 describe('the menu in the page, before its script starts', () => {
   const kept = JSON.stringify(OWNER);
 
@@ -730,6 +857,7 @@ describe('the private entries', () => {
       document.cookie = '';
       localStorage.removeItem('account');
       localStorage.removeItem('menu');
+      localStorage.removeItem('session');
     };
     const atMenu = await draw({
       cookie: SIGNED,
