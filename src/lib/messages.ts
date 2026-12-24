@@ -5,6 +5,7 @@
 import { barChart } from './charts.ts';
 import { $, ago, applyTexts, day, fmt, keepTitle, setup, t } from './format.ts';
 import { type Count, dayOf, type Filters, type Item, isFiltered, matches, NO_FILTERS, perWeek, searchText, statistics, WEEKS } from './messages-view.ts';
+import { onWidthChange, statCards, tableToggle } from './panel.ts';
 
 interface Entry extends Item {
   element: HTMLElement;
@@ -33,13 +34,12 @@ function renderStats(box: HTMLElement, entries: Entry[], filters: Filters) {
   const stats = statistics(entries, filters, total, more, today());
   const count = ({ n, plus }: Count) => `${n}${plus ? '+' : ''}`;
   const unsent = `<div class="split"><span><span class="dot bad"></span>${t('messages.failed')} ${stats.failed}</span><span><span class="dot warn"></span>${t('messages.pending')} ${stats.pending}</span></div>`;
-  const cards = [
+  box.innerHTML = statCards([
     [t('messages.total'), count(stats.total), t(isFiltered(filters) ? 'messages.totalFiltered' : 'messages.totalDetail'), ''],
     [t('messages.recent'), count(stats.recent), t('messages.recentDetail'), ''],
     [t('messages.unsent'), String(stats.failed + stats.pending), more ? t('messages.amongLatest', { shown: entries.length }) : t('messages.unsentDetail'), unsent],
     [t('messages.last'), stats.last ? ago(dayOf(stats.last)) : '—', stats.last ? fmt.dateTime.format(new Date(stats.last)) : t(entries.length ? 'messages.noMatch' : 'messages.empty'), ''],
-  ];
-  box.innerHTML = cards.map(([label, value, detail, parts]) => `<div class="card stat"><div class="label">${label}</div><div class="value">${value}</div><div class="detail">${detail}</div>${parts}</div>`).join('');
+  ]);
 }
 
 // The weeks of the messages that the filters leave, and what the chart cannot show
@@ -148,24 +148,8 @@ function startPanel(leaving: AbortSignal) {
     return;
   }
   const render = startList(stats, entries);
-  const toggle = document.querySelector<HTMLButtonElement>('button[data-table]')!;
-  toggle.addEventListener('click', () => {
-    const table = $(toggle.dataset.table!);
-    table.hidden = !table.hidden;
-    toggle.textContent = t(table.hidden ? 'messages.showTable' : 'messages.hideTable');
-  });
-  // As in groceries: a phone fires resize when its address bar moves, with the same width
-  let wait: ReturnType<typeof setTimeout>;
-  let width = window.innerWidth;
-  window.addEventListener('resize', (event) => {
-    if (event.isTrusted && window.innerWidth === width) {
-      return;
-    }
-    width = window.innerWidth;
-    clearTimeout(wait);
-    wait = setTimeout(render, 150);
-  }, { signal: leaving });
-  leaving.addEventListener('abort', () => clearTimeout(wait));
+  tableToggle({ show: 'messages.showTable', hide: 'messages.hideTable' }, leaving);
+  onWidthChange(render, leaving);
 }
 
 export function startMessages(leaving = new AbortController().signal) {

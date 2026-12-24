@@ -113,7 +113,6 @@ async function open(test: TestContext, name: Name, { lang = 'en', messages = PAN
     head: {},
     title: '',
     getElementById: $,
-    querySelector: () => buttons[0],
     querySelectorAll: (selector: string) => (selector === '.message' ? messages : []),
   });
   const window = Object.assign(new Target(), { innerWidth: 1200 });

@@ -18,8 +18,9 @@ the process).
 - `src/app/globals.css` (themes, light and dark) and `src/lib/` are shared by every page:
   `settings.ts` (the settings and where they come from), `format.ts` (language, texts and
   formats), `strings.ts` (every text, by key, in English and Spanish), `menu-markup.ts`,
-  `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries) and `prices.ts` (the
-  data, the `STORES` list and `storeLink`).
+  `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries), `panel.ts` (what every
+  panel draws and does the same way: the cards of the figures, the button of a chart's table, the
+  redraw when the width changes) and `prices.ts` (the data, the `STORES` list and `storeLink`).
   The pages are drawn in the browser by `summary.ts` and `groceries.ts`, started by the `boot.tsx`
   beside each `page.tsx`, which holds the HTML. What groceries shows (filters, figures, changes per
   week, orders) is worked out in `groceries-view.ts`, from the prices and the filters alone. A script
