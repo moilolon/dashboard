@@ -107,11 +107,13 @@ describe('a product older than the period', () => {
         // The second price is of that very day
         'gadis:1': offer('Milk', 'Gadis', [['2026-01-01', 4], ['2026-02-22', 2], ['2026-02-26', 1]]),
         'gadis:2': offer('Bread', 'Gadis', [['2026-01-01', 4], ['2026-02-01', 2]]),
+        // Of the day after: the first one that counts
+        'gadis:3': offer('Rice', 'Gadis', [['2026-01-01', 4], ['2026-02-23', 3]]),
       },
     }));
-    assert.match(headline, />1 price /);
-    assert.equal(alerts.match(/<a /g)!.length, 1);
-    assert.match(alerts, /<b>Milk<\/b>.*-50%/);
+    assert.match(headline, />2 prices /);
+    assert.equal(alerts.match(/<a /g)!.length, 2);
+    assert.match(alerts, /<b>Milk<\/b>.*-50%.*<b>Rice<\/b>.*-25%/);
   });
 });
 

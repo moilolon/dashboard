@@ -20,16 +20,18 @@ const PRICES: PricesFile = {
 
 type Listener = (event: unknown) => void;
 
-/** Something that listens as the browser does: not any more once its signal has ended. */
+/** Something that listens as the browser does: not any more once its signal has ended, or after one event with `once`. */
 class Target {
-  listeners: { type: string; listener: Listener; signal?: AbortSignal }[] = [];
+  listeners: { type: string; listener: Listener; signal?: AbortSignal; once?: boolean }[] = [];
 
-  addEventListener(type: string, listener: Listener, options?: { signal?: AbortSignal }) {
-    this.listeners.push({ type, listener, signal: options?.signal });
+  addEventListener(type: string, listener: Listener, options?: { signal?: AbortSignal; once?: boolean }) {
+    this.listeners.push({ type, listener, ...options });
   }
 
   send(type: string, event: object) {
-    this.listeners.filter((l) => l.type === type && !l.signal?.aborted).forEach((l) => l.listener(event));
+    const heard = this.listeners.filter((l) => l.type === type && !l.signal?.aborted);
+    this.listeners = this.listeners.filter((l) => !l.once || !heard.includes(l));
+    heard.forEach((l) => l.listener(event));
   }
 }
 
@@ -119,6 +121,7 @@ async function open(test: TestContext, name: Name, { lang = 'en', messages = PAN
     head: {},
     title: '',
     getElementById: $,
+    querySelector: (selector: string) => buttons.find((button) => button.closest(selector)) ?? null,
     querySelectorAll: (selector: string) => (selector === '.message' ? messages : []),
   });
   const window = Object.assign(new Target(), { innerWidth: 1200 });
@@ -284,6 +287,36 @@ describe('a change of the size of the window', () => {
       assert.equal(redrawn(), 0);
     });
   }
+
+  it('keeps the filters of messages', async (test) => {
+    const { $, resize } = await open(test, 'messages');
+    const drawn = () => ['stats', 'weeks', 'weeks-table'].map((id) => $(id).innerHTML);
+    const all = drawn();
+    $('status').send('click', { target: new FakeElement({ value: 'failed' }) });
+    const failed = drawn();
+    failed.forEach((html, i) => assert.notEqual(html, all[i]));
+    $('weeks').innerHTML = $('weeks-table').innerHTML = '';
+    resize(800);
+    test.mock.timers.tick(150);
+    assert.deepEqual(drawn(), failed);
+  });
+
+  it('works out again which messages need the button that shows more', async (test) => {
+    const [body, more] = [new FakeElement(), new FakeElement()];
+    const long = message('sent', new Date(2026, 11, 20, 10));
+    Object.assign(long.inside, { '.body': body, '.more': more });
+    const { resize } = await open(test, 'messages', { messages: [long] });
+    assert.equal(more.hidden, true);
+    // Narrower, the text takes more lines than the ones that show
+    Object.assign(body, { scrollHeight: 200, clientHeight: 100 });
+    resize(400);
+    test.mock.timers.tick(150);
+    assert.equal(more.hidden, false);
+    body.scrollHeight = 100;
+    resize(1200);
+    test.mock.timers.tick(150);
+    assert.equal(more.hidden, true);
+  });
 
   // New <img> would leave the photos blank until each one loads again
   it('leaves the products of groceries as they are', async (test) => {
