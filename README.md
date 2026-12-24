@@ -29,7 +29,7 @@ n8n writes it from the NAS at home, and each dashboard reads it when it loads.
   <tbody>
     <tr><td>🏠</td><td><a href="https://dashboard.moilolon.com/"><b>Summary</b></a></td><td align="center"><span title="Public">🌐</span></td><td>A card per dashboard with its figures, and alerts of what has changed</td></tr>
     <tr><td>🛒</td><td><a href="https://dashboard.moilolon.com/groceries/"><b>Groceries</b></a></td><td align="center"><span title="Public">🌐</span></td><td>What each product costs at Mercadona and Gadis, which store is cheapest and how the prices change</td></tr>
-    <tr><td>✉️</td><td><a href="https://dashboard.moilolon.com/messages/"><b>Messages</b></a></td><td align="center"><span title="Private">🔒</span></td><td>The messages sent through the contact form of my portfolio</td></tr>
+    <tr><td>✉️</td><td><a href="https://dashboard.moilolon.com/p/messages/"><b>Messages</b></a></td><td align="center"><span title="Private">🔒</span></td><td>The messages sent through the contact form of my portfolio</td></tr>
   </tbody>
 </table>
 
@@ -111,7 +111,7 @@ flowchart LR
   minute or so, including the ones n8n makes after each reading of the prices (`Prices: N changes`).
 - **One dashboard per page**, with its script and its data file. The charts are hand-written
   SVG: no charting libraries to update.
-- **The private panel.** `/messages` asks for the session of moilolon.com
+- **The private panel.** `/p/messages` asks for the session of moilolon.com
   ([`@moilolon/auth`](https://github.com/moilolon/auth)): without one it goes to the sign-in,
   and the database lets only the owner's session read. The other pages never run a function.
 - **Settings** (language, theme, light or dark, menu, width) are saved in each visitor's

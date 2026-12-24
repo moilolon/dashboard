@@ -3,12 +3,24 @@
 // another: startMenu() runs once per load and show() on every page after that.
 
 import { esc, page, setup, t } from './format.ts';
-import { type Entry, entryAt, groupsFor, html, icon, LOGIN, LOGOUT, OWNER_MENU, signInHtml } from './menu-markup.ts';
-import { hasSession, readSession, rememberedUser, rememberUser, type User } from './session.ts';
+import { entryAt, type Group, html, icon, LOGIN, LOGOUT, PUBLIC_MENU, signInHtml } from './menu-markup.ts';
+import { hasSession, readOwnerMenu, readSession, rememberedUser, rememberUser, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
+// The entry of the page shown. Only a private page knows that it is one, and says its path
+// (PrivateMenu.tsx).
+interface Shown {
+  path: string;
+  private?: boolean;
+}
+
+function shownAt(path: string): Shown | undefined {
+  const own = document.getElementById('private-menu')?.dataset.path;
+  return entryAt(path) ?? (own && path.replace(/\/?$/, '/') === own ? { path: own, private: true } : undefined);
+}
+
 /** Where signing out goes: this page, or the summary when this one is private. */
-export function logoutNext(entry: Entry | undefined, address: string) {
+export function logoutNext(entry: Shown | undefined, address: string) {
   return entry?.private ? new URL('/', address).href : address;
 }
 
@@ -64,7 +76,7 @@ function popup(button: HTMLElement, panel: HTMLElement, opening: () => void, sig
 // The account entry: a link to the sign-in, or who is signed in and the way out. `drawn` ends
 // the listeners of the panel when the entry is drawn again. With `painted`, the entry is already
 // in the page as it has to be, and stays.
-function renderAccount(user: User | null, entry: () => Entry | undefined, drawn: AbortSignal, painted = false) {
+function renderAccount(user: User | null, entry: () => Shown | undefined, drawn: AbortSignal, painted = false) {
   const slot = document.getElementById('account')!;
   const panel = document.getElementById('account-panel')!;
   // Whoever had the keyboard on the entry, or in its panel, keeps it on what replaces it
@@ -126,11 +138,11 @@ const sameUser = (a: User | null, b: User | null) => a?.name === b?.name && a?.a
 /** Starts the menu of the page at `path`, and returns what tells it that another page is shown. */
 export function startMenu(path: string) {
   setup();
-  let entry = entryAt(path);
+  let entry = shownAt(path);
 
   // Embedded there is no menu: the other pages get a link back to the summary, unless the build wrote it.
   if (page.embed) {
-    if (entry && entry.id !== 'summary' && !document.querySelector('.page .back')) {
+    if (entry && entry.path !== '/' && !document.querySelector('.page .back')) {
       document.querySelector('.page')?.insertAdjacentHTML('afterbegin', `<a class="back" href="/">${icon('back')}${t('summary.back')}</a>`);
     }
     return () => {};
@@ -153,12 +165,15 @@ export function startMenu(path: string) {
   // On a private page the server has already let only the owner in
   const isOwner = () => !!entry?.private || user?.role === 'owner';
   const entries = document.getElementById('entries')!;
-  // Whose entries are drawn: null when they are not the ones of this version of the site
+  // The owner's menu as the server gave it, with a private page or the last time it was asked: it is
+  // already in the page
   const painted = entries.dataset.painted;
-  let drawnFor = painted === undefined ? !!entry?.private : painted === OWNER_MENU || null;
+  let ownerMenu: Group[] | null = painted === undefined ? null : JSON.parse(painted);
+  let drawn = JSON.stringify(ownerMenu ?? PUBLIC_MENU);
   const renderEntries = () => {
     const current = entry?.path ?? '';
-    if (drawnFor === isOwner()) {
+    const groups = (isOwner() && ownerMenu) || PUBLIC_MENU;
+    if (drawn === JSON.stringify(groups)) {
       entries.querySelectorAll('a').forEach((a) => {
         const isCurrent = a.getAttribute('href') === current;
         a.classList.toggle('current', isCurrent);
@@ -170,10 +185,10 @@ export function startMenu(path: string) {
       });
       return;
     }
-    drawnFor = isOwner();
+    drawn = JSON.stringify(groups);
     // Drawn again, its links are new ones: the keyboard goes back to the one it was on
     const focused = entries.contains(document.activeElement) ? document.activeElement!.getAttribute('href') : null;
-    entries.innerHTML = html.entries(groupsFor(drawnFor), current);
+    entries.innerHTML = html.entries(groups, current);
     if (focused !== null) {
       // The one it was on may be gone with the role: then, the entry of this page
       (entries.querySelector<HTMLElement>(`a[href="${focused}"]`) ?? entries.querySelector<HTMLElement>('a.current'))?.focus();
@@ -192,25 +207,39 @@ export function startMenu(path: string) {
     rememberUser(null);
   });
 
-  // Home is asked once per page shown, and only its answer to the last one counts
+  // Home is asked once per page shown and then, for the owner, the server of this site for their
+  // menu. Only what answers the last page counts, and without an answer the menu stays as it was drawn
   let asked = 0;
-  const ask = () => {
+  const ask = async () => {
     const turn = ++asked;
-    readSession(document.cookie).then((answer) => {
-      // Without an answer the menu stays as it was drawn
-      if (answer === undefined || leaving || turn !== asked) {
-        return;
-      }
-      rememberUser(answer, answer?.role === 'owner' ? OWNER_MENU : null);
-      if (sameUser(answer, user)) {
-        return;
-      }
+    const late = () => leaving || turn !== asked;
+    // Another tab may sign out, and forget, while an answer is on its way: it must not be kept again
+    const signedOut = () => !hasSession(document.cookie);
+    const answer = await readSession(document.cookie);
+    if (answer === undefined || late() || (answer && signedOut())) {
+      return;
+    }
+    const owner = answer?.role === 'owner';
+    const remember = () => rememberUser(answer, owner && ownerMenu ? JSON.stringify(ownerMenu) : null);
+    remember();
+    if (!sameUser(answer, user)) {
       user = answer;
       account.abort();
       account = new AbortController();
       renderAccount(user, () => entry, account.signal);
       renderEntries();
-    });
+    }
+    if (!owner) {
+      return;
+    }
+    const menu = await readOwnerMenu();
+    const groups = html.toGroups(menu);
+    if ((menu !== null && !groups) || late() || signedOut()) {
+      return;
+    }
+    ownerMenu = groups;
+    remember();
+    renderEntries();
   };
   ask();
   // Back or Forward can bring this page as it was left, with whoever was signed in then
@@ -242,8 +271,8 @@ export function startMenu(path: string) {
   });
 
   return (next: string) => {
-    const shown = entryAt(next);
-    if (shown === entry) {
+    const shown = shownAt(next);
+    if (shown?.path === entry?.path) {
       return;
     }
     entry = shown;

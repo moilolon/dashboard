@@ -9,13 +9,16 @@ it. What is built is what `main` holds; this file is the plan for the rest.
 
 1. Next.js pages (App Router, TypeScript) with hand-written SVG charts: no charting libraries.
    The public pages are made in the build, with no server code; a private page (today only
-   `/messages`) is served per request, and its gate is `requireRole('owner')` in the page itself
-   (`src/app/messages/page.tsx`). `src/proxy.ts` is no gate: it only renews the session, on the
-   private routes alone.
+   `/p/messages`) hangs from `/p/` and is served per request, and its gate is `requireRole('owner')`
+   in the page itself (`src/app/p/messages/page.tsx`). `src/proxy.ts`, on `/p/` alone, renews the
+   session and also turns away whoever is not the owner, with an empty body, so that nothing of the
+   page is named. The page checks the session again and never trusts the proxy. Nothing of a private
+   page is in what the build makes for everybody.
 2. The repo is public and holds only what the stores already show (`CLAUDE.md`, *The data*).
 3. No phase touches `groceries/prices.json`: who writes it is in `.claude/rules/git-workflow.md`,
    *This repo*, and what a change to its shape takes in `CLAUDE.md`, *Checks*.
-4. Every text is in English and Spanish (`src/lib/strings.ts`).
+4. Every text is in English and Spanish (`src/lib/strings.ts`; those of a private panel, in a file
+   that only the server reads).
 5. Git as `.claude/rules/git-workflow.md` says.
 
 ## 2. What the environment allows

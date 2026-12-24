@@ -1,9 +1,10 @@
 // The messages page comes written from the server (only the owner gets it): this puts its texts
 // and dates in the visitor's language, draws the figures, and searches and filters
-// the messages that are on the page. It asks for nothing else.
+// the messages that are on the page. It asks for nothing else. Its texts come from the server too:
+// anybody can download this script, so it holds none.
 
 import { barChart } from './charts.ts';
-import { $, ago, applyTexts, day, fmt, keepTitle, setup, t } from './format.ts';
+import { $, addTexts, ago, applyTexts, day, fmt, keepTitle, setup, t, type Texts } from './format.ts';
 import { type Count, dayOf, type Filters, type Item, isFiltered, matches, NO_FILTERS, perWeek, statistics, WEEKS } from './messages-view.ts';
 import { onWidthChange, statCards, tableToggle } from './panel.ts';
 import { searchText } from './search.ts';
@@ -45,7 +46,7 @@ function renderStats(box: HTMLElement, entries: Entry[], filters: Filters) {
 
 // The weeks of the messages that the filters leave, and what the chart cannot show
 function renderWeeks(shown: Entry[], loaded: Entry[], more: boolean) {
-  const name = t('menu.messages');
+  const name = t('messages.total');
   const { weeks, older, partial } = perWeek(shown, today(), loaded, more);
   const groups = weeks.map((week) => ({ label: fmt.dayMonth.format(day(week.start)), values: { [name]: week.count } }));
   const empty = older ? t('messages.noneRecent', { weeks: WEEKS }) : t('messages.noMatch');
@@ -53,7 +54,7 @@ function renderWeeks(shown: Entry[], loaded: Entry[], more: boolean) {
   $('weeks-table').innerHTML = `<table><thead><tr><th>${t('messages.colWeek')}</th><th class="num">${name}</th></tr></thead><tbody>${groups.map((g) => `<tr><td>${g.label}</td><td class="num">${g.values[name]}</td></tr>`).reverse().join('')}</tbody></table>`;
   // With every match that old, the chart itself already says so
   const notes = [
-    older && older < shown.length ? t('messages.older', { n: older, weeks: WEEKS }) : '',
+    older && older < shown.length ? t(older === 1 ? 'messages.olderOne' : 'messages.older', { n: older, weeks: WEEKS }) : '',
     partial ? t('messages.partialWeek') : '',
   ].filter(Boolean);
   $('weeks-note').textContent = notes.join(' ');
@@ -85,7 +86,7 @@ function startList(stats: HTMLElement, entries: Entry[]) {
       entry.element.hidden = !shown.includes(entry);
     });
     showMore(shown);
-    $('count').textContent = t('messages.count', { shown: shown.length, loaded: entries.length });
+    $('count').textContent = t(shown.length < entries.length ? 'messages.some' : entries.length === 1 ? 'messages.one' : 'messages.many', { shown: shown.length, loaded: entries.length });
     $('none').hidden = shown.length > 0;
     renderStats(stats, entries, filters);
     renderWeeks(shown, entries, stats.dataset.more !== undefined);
@@ -153,7 +154,8 @@ function startPanel(leaving: AbortSignal) {
   onWidthChange(render, leaving);
 }
 
-export function startMessages(leaving = new AbortController().signal) {
+export function startMessages(texts: Texts, leaving = new AbortController().signal) {
+  addTexts(texts);
   setup();
   applyTexts();
   keepTitle('messages.pageTitle', leaving);

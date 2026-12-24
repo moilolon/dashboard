@@ -1,11 +1,55 @@
-import type { NextRequest } from 'next/server';
-import { updateSession } from '@moilolon/auth';
+// With its .js, for messages.test.ts to import this file in Node
+import { type NextRequest, NextResponse } from 'next/server.js';
+import { createRouteClient, safeNext, updateSession } from '@moilolon/auth';
 
-// Renews the session before the private route runs, and tells it which address was asked for,
-// for the ?next= of the sign-in. The public pages and prices.json stay out of the matcher: they
+// Runs on what hangs from /p, where every private page is: Next writes the matcher in a file that
+// anybody can download, so it names none of them. It renews the session before the page runs, and
+// tells it which address was asked for, for the ?next= of the sign-in. It also sends away whoever is
+// not the owner, with no body: the redirect of the page itself comes with one that Next writes,
+// where the scripts and the styles of the page are named. The page checks the session again by itself
+// (requireRole) and never trusts this. The public pages and prices.json stay out of the matcher: they
 // come from the build, with no function. It lives in src/ beside app/: Next ignores it at the root.
-export const proxy = (request: NextRequest) => updateSession(request);
+export async function proxy(request: NextRequest) {
+  const response = await updateSession(request);
+  // The menu is asked for by a script, and says by itself who may have it
+  if (/^\/p\/menu\/?$/.test(request.nextUrl.pathname)) {
+    return response;
+  }
+  const role = await verifiedRole(request, response);
+  if (role === 'owner') {
+    return response;
+  }
+  const login = new URL(process.env.AUTH_LOGIN_URL?.trim() || 'https://moilolon.com/login');
+  const next = safeNext(request.nextUrl.href);
+  if (role === undefined && next) {
+    login.searchParams.set('next', next);
+  }
+  const away = NextResponse.redirect(role === undefined ? login : new URL('/no-access', login));
+  away.headers.set('Cache-Control', 'private, no-store');
+  away.headers.set('Vary', 'Cookie');
+  // What the renewal changed in the cookies goes along
+  response.headers.getSetCookie().forEach((cookie) => away.headers.append('Set-Cookie', cookie));
+  return away;
+}
+
+// The headers with which the page would run, as updateSession left them in its response: the renewed
+// cookie, and whether Supabase was out of reach
+const FORWARDED = 'x-middleware-request-';
+
+/** The role in a token whose signature was verified (null without one), or undefined without a session. */
+async function verifiedRole(request: NextRequest, response: NextResponse): Promise<string | null | undefined> {
+  const headers = new Headers([...response.headers].filter(([name]) => name.startsWith(FORWARDED)).map(([name, value]) => [name.slice(FORWARDED.length), value]));
+  if (headers.has('x-moilolon-auth-unreachable')) {
+    return undefined;
+  }
+  try {
+    const { data } = await createRouteClient(new Request(request.url, { headers }), response).auth.getClaims();
+    return data?.claims.sub ? (data.claims.user_role as string | undefined) || null : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 // Next.js reads the matcher without running the file, so it is written out.
 // src/lib/messages.test.ts checks it against the package's authMatcher.
-export const config = { matcher: ['/messages/:path*'] };
+export const config = { matcher: ['/p/:path*'] };

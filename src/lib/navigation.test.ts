@@ -25,7 +25,7 @@ describe('a click on a link', () => {
   });
 
   it('is the browser\'s, with a full load, when either end is a private page', () => {
-    for (const [from, to] of [['/', '/messages/'], ['/groceries/', '/messages/'], ['/messages/', '/'], ['/messages/', '/groceries/?p=x'], ['/messages', '/messages/']]) {
+    for (const [from, to] of [['/', '/p/messages/'], ['/groceries/', '/p/messages/'], ['/p/messages/', '/'], ['/p/messages/', '/groceries/?p=x'], ['/p/messages', '/p/messages/']]) {
       assert.equal(innerAddress(click({ href: to }), here(from)), null, `${from} to ${to}`);
     }
   });

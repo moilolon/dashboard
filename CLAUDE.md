@@ -1,7 +1,7 @@
 # Dashboards — Project Memory
 
 Site of dashboards that draw data from home: Next.js 16 (App Router, TypeScript), served by
-Vercel from `main`. Its public pages are made in the build; `/messages`, only for the owner, is
+Vercel from `main`. Its public pages are made in the build; `/p/messages`, only for the owner, is
 served per request.
 
 `README.md` is the cover for visitors, laid out like every moilolon repo: *What this is*, *How
@@ -17,7 +17,7 @@ the process).
   paint, the menu, and Vercel Web Analytics and Speed Insights.
 - `src/app/globals.css` (themes, light and dark) and `src/lib/` are shared by every page:
   `settings.ts` (the settings and where they come from), `format.ts` (language, texts and
-  formats), `strings.ts` (every text, by key, in English and Spanish), `menu-markup.ts`,
+  formats), `strings.ts` (every public text, by key, in English and Spanish), `menu-markup.ts`,
   `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries), `panel.ts` (what every
   panel draws and does the same way: the cards of the figures, the button of a chart's table, the
   redraw when the width changes), `search.ts` (the search of every panel, whatever the case and the
@@ -32,10 +32,19 @@ the process).
   showing one. The inline script after it (`paintMenu`) completes it with what the browser remembers:
   who is signed in and the owner's entries. `menu.ts` takes it as it is and corrects it. From then on
   React must not write it again: that is why `Menu.tsx` keeps its first HTML.
-  - **Nothing of a private entry (name, group, path, icon) is in the HTML, the data or the styles of
-    a public page**, that script included: the owner's menu is kept in `localStorage` (`menu`) when
-    home says who they are, and the script draws it from there, once checked. The styles of a private
-    page go in its own folder (`messages/messages.css`). `built.test.ts` checks it.
+  - **Nothing of a private entry (name, group, path, icon) nor of the texts of its panel reaches a
+    visitor without a session**: not in the HTML, the data, the styles, the scripts or the manifests
+    of the build. The private entries are in `private-menu.ts`, which only the server reads: a script
+    of the browser must never import it, nor the texts of a private panel (`messages-strings.ts`).
+    `public-scripts.test.ts` looks for all of it in what is built, and follows every script a public
+    page names.
+  - The owner's menu comes from `/p/menu/` (`src/app/p/menu/route.ts`), which checks the session by
+    itself and answers `{ menu: null }` to anybody else (401 without a session, 403 with another
+    role), never kept by a cache. `menu.ts` asks for it once per page shown, after home has said that
+    the visitor is the owner, and keeps it in `localStorage` (`menu`), from where the inline script
+    draws it in the next page, once its shape is checked. Without an answer the menu stays as it was.
+  - A private page writes the owner's menu itself, after its gate (`src/components/PrivateMenu.tsx`),
+    before the first paint. That is also how `menu.ts` knows that the page is private.
 - **A public page keeps its place after the first paint**, embedded or not. The build writes what the page opens
   with, from `groceries/prices.json` and in both languages (`src/lib/both.ts`,
   `src/components/Built.tsx`), with the same functions its script draws it with (`summaryParts`,
@@ -59,15 +68,21 @@ the process).
   stays where n8n writes it, at the root of the repo (`groceries/prices.json`), and
   `src/app/groceries/prices.json/route.ts` serves it in the build on `/groceries/prices.json`,
   where the page reads it.
-- **`/messages`** is the one private page: the contact messages of portfolio's form, read from
+- **Private panels hang from `/p/`.** Next publishes the matcher of `src/proxy.ts` in a manifest that
+  anybody can download, so it says only `/p/:path*`: no panel is named there, and a new one needs no
+  change in it. The proxy renews the session and sends whoever is not the owner to the sign-in or to
+  «no access», from any address under `/p/`, with an empty body: the redirect of a page has one, where
+  Next names the scripts and the styles of the page. It is not the gate: the page checks the session
+  again (`requireRole('owner')`) and never trusts the proxy. The script of a private page can be
+  downloaded by whoever has its address, which nothing gives without a session; its texts are not in
+  it, as the server sends them with the page. Every other address must keep coming from the build.
+- **`/p/messages`** is the one private page: the contact messages of portfolio's form, read from
   Supabase on the server (`src/lib/messages-data.ts`) with the visitor's own session, under the
   row-level policy that lets only the owner read them (migrations and login live in home).
   The server writes each message as a card; the search, the filters and the figures
   (`messages.ts`, `messages-view.ts`) work in the browser on those cards.
-  `requireRole('owner')` of `@moilolon/auth` is the gate; its menu entry (`private: true` in
-  `MENU`, group *Portfolio*) only follows what home's `/api/session` says. `src/proxy.ts`
-  renews the session and covers only `/messages`: every other address must keep coming from
-  the build.
+  `requireRole('owner')` of `@moilolon/auth` is the gate. Its texts are in `messages-strings.ts`,
+  plain strings that go to its script as a property, and its title is only written for the owner.
   - Variables, set in Vercel: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, and in Production
     only `AUTH_COOKIE_DOMAIN`. The integration also leaves a secret key, a JWT secret and
     `POSTGRES_*` there: nothing here reads them.
@@ -75,15 +90,17 @@ the process).
 - The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu.ts`): the
   sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
   summary from a private one. It asks home's `/api/session` once per page shown, only with the
-  `moilolon-session` cookie (`src/lib/session.ts`); the private entries use the same answer.
-  The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn from it
-  until home answers. It is forgotten without the cookie, on *Sign out* and when home says there
-  is nobody; when home does not answer, it stays.
+  `moilolon-session` cookie (`src/lib/session.ts`); the private entries are asked for after its
+  answer. The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn
+  from it until home answers. It is forgotten without the cookie, on *Sign out* and when home says
+  there is nobody; when home does not answer, it stays.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
-  Stylistic, the same as portfolio's. Three test files check the built site (the inline
-  scripts and the menu, and the old addresses and `/messages`, which start `next start`): they are skipped
-  without a build, so run `npm run build` first, as the `checks` job does.
+  Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and
+  the menu, what the public files say, and the old addresses and `/p/messages`, which start
+  `next start`): they are skipped without a build, so run `npm run build` first, as the `checks`
+  job does. `messages.test.ts` also runs the built page alone, without the proxy, so that its own
+  gate is tested.
 - **`/index.html` and `/groceries/index.html` are kept:** while the site was a folder of HTML files
   they answered with the page, and something outside links to them. `next.config.ts` rewrites them
   to `/` and `/groceries/` (a rewrite, not a redirect, so the query string goes along and Vercel
@@ -105,10 +122,13 @@ the process).
   moilolon's workbench repo and runs from its checkout), then redraw the images above.
 - **Adding a dashboard:** its folder in `src/app/` with its `page.tsx`, its script in `src/lib/`
   started from its `boot.tsx`, its entry in `MENU` (`menu-markup.ts`), its texts in both languages
-  (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one is
-  `private: true` in `MENU`. That table is in HTML, for the *Panel* header to span three cells; the
-  third cell of every row marks its access: 🌐 for a public panel, 🔒 for a private one, each in a
-  `<span>` that names it (`title`: *Public* or *Private*; GitHub strips `aria-label`).
+  (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one has
+  its folder in `src/app/p/`, with `requireRole` first and then `<PrivateMenu>`, its entry in
+  `private-menu.ts` instead of `MENU`, its title in `generateMetadata` once the session is checked,
+  its texts in a `src/lib/*-strings.ts` that only the server imports (`public-scripts.test.ts`
+  finds it by that name) and no card. That table is in HTML, for the *Panel* header to span three
+  cells; the third cell of every row marks its access: 🌐 for a public panel, 🔒 for a private one,
+  each in a `<span>` that names it (`title`: *Public* or *Private*; GitHub strips `aria-label`).
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
   `light`, `dark`) and `width` (`narrow`, `full`) fix that frame's settings without saving them.
   Embedded, the links to the stores open in the whole window (`storeLinkTarget` in `prices.ts`):

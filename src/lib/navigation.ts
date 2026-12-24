@@ -19,9 +19,9 @@ export function innerAddress(event: Click, here: { href: string; origin: string;
   const url = new URL(address, here.href);
   const entry = url.origin === here.origin ? entryAt(url.pathname) : undefined;
   const shown = entryAt(here.pathname);
-  // The link of the page shown loads it again, with its data. A private page is entered and left
-  // with a full load, for its content to end with its document.
-  return entry && entry !== shown && !entry.private && !shown?.private ? url.pathname + url.search + url.hash : null;
+  // The link of the page shown loads it again, with its data. Only between public panels: a private
+  // page is entered and left with a full load, for its content to end with its document.
+  return entry && shown && entry !== shown ? url.pathname + url.search + url.hash : null;
 }
 
 export function followLinks(go: (address: string) => void, signal: AbortSignal) {

@@ -4,9 +4,9 @@
 //
 // Every text is written in both languages and the stylesheet shows the one of <html data-lang>.
 //
-// A private entry is never in the HTML of a public page, not even in that script: once home has
-// said that the visitor is the owner, their menu is kept in the browser (session.ts), and the
-// script draws it from there.
+// Every visitor downloads this file, so nothing of a private entry is here: those are in
+// private-menu.ts, on the server, which gives them to the owner (/p/menu/). Their menu is then kept
+// in the browser (session.ts), and the script draws it from there.
 
 import { rememberedKeys, toUser, type User } from './session.ts';
 import type { Lang } from './settings.ts';
@@ -18,7 +18,6 @@ const ICONS: Record<string, string> = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   brand: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
-  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   out: '<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>',
 };
@@ -31,54 +30,43 @@ export const LOGIN = `${HOME}/login`;
 export const LOGOUT = `${HOME}/logout`;
 
 export interface Entry {
-  id: string;
   title: string;
   path: string;
   icon: string;
-  // Shown only when home says the visitor is the owner
-  private?: boolean;
 }
 
-// A new dashboard is an entry here, its folder and its card on the summary.
+// A new public dashboard is an entry here, its folder and its card on the summary. A private one
+// goes in private-menu.ts.
 const MENU: { group: string; entries: Entry[] }[] = [
-  { group: 'menu.general', entries: [{ id: 'summary', title: 'menu.summary', path: '/', icon: 'home' }] },
-  { group: 'menu.shopping', entries: [{ id: 'groceries', title: 'menu.groceries', path: '/groceries/', icon: 'basket' }] },
-  { group: 'menu.portfolio', entries: [{ id: 'messages', title: 'menu.messages', path: '/messages/', icon: 'mail', private: true }] },
+  { group: 'menu.general', entries: [{ title: 'menu.summary', path: '/', icon: 'home' }] },
+  { group: 'menu.shopping', entries: [{ title: 'menu.groceries', path: '/groceries/', icon: 'basket' }] },
 ];
 const ENTRIES = MENU.flatMap((g) => g.entries);
 
 /** The addresses that come from the build: the ones a browser may bring before they are asked for. */
-export const PUBLIC_PATHS = ENTRIES.filter((e) => !e.private).map((e) => e.path);
+export const PUBLIC_PATHS = ENTRIES.map((e) => e.path);
 
-/** The entry an address belongs to: with or without its last slash or its old index.html. */
+/** The public entry an address belongs to: with or without its last slash or its old index.html. */
 export function entryAt(path: string) {
   const folder = path.replace(/index\.html$/, '').replace(/\/?$/, '/');
   return ENTRIES.find((e) => e.path === folder);
 }
 
-/** The groups a visitor sees: a group shows when it has an entry they may see. */
-export function visibleMenu(owner: boolean, menu = MENU) {
-  return menu
-    .map((g) => ({ group: g.group, entries: g.entries.filter((e) => owner || !e.private) }))
-    .filter((g) => g.entries.length);
-}
+export type Words = Record<Lang, string>;
 
-type Words = Record<Lang, string>;
-
-// The groups with all they need to be drawn, as the browser keeps the owner's
+// A group with all it needs to be drawn, as the server gives the owner's and the browser keeps them
 export interface Group {
   title: Words;
   entries: { path: string; icon: string; title: Words }[];
 }
 
 const words = (key: string): Words => ({ en: STRINGS.en[key] as string, es: STRINGS.es[key] as string });
-export const groupsFor = (owner: boolean): Group[] => visibleMenu(owner).map((g) => ({
+
+/** The menu of everybody. */
+export const PUBLIC_MENU: Group[] = MENU.map((g) => ({
   title: words(g.group),
   entries: g.entries.map((e) => ({ path: e.path, icon: ICONS[e.icon], title: words(e.title) })),
 }));
-
-/** The owner's menu, as it is kept in their browser. */
-export const OWNER_MENU = JSON.stringify(groupsFor(true));
 
 // The two functions below are also written inline in the page, through their source, as the ones
 // of settings.ts: they must be self-contained (no reference to anything outside them).
@@ -163,11 +151,10 @@ export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htm
 
 export const signInHtml = (address: string) => `<a class="item" id="account-entry" href="${html.esc(address)}">${icon('user')}${html.text(words('account.in'))}</a>`;
 
-/** The menu of a page, as anybody gets it. A private page is only written for the owner. */
+/** The menu of a page, as anybody gets it. A private page completes it after its gate (PrivateMenu.tsx). */
 export function menuMarkup(path: string) {
-  const entry = entryAt(path);
   return `<div class="brand">${icon('brand')}<moilolon-nav current="dashboard"><a href="/">Dashboards</a></moilolon-nav></div>`
-    + `<div class="entries" id="entries">${html.entries(groupsFor(!!entry?.private), entry?.path ?? '')}</div>`
+    + `<div class="entries" id="entries">${html.entries(PUBLIC_MENU, entryAt(path)?.path ?? '')}</div>`
     + '<div class="bottom" id="bottom">'
     + `<button type="button" class="item" id="settings-button" aria-expanded="false">${icon('settings')}${html.text(words('menu.settings'))}</button>`
     + `<span class="account-slot" id="account">${signInHtml(LOGIN)}</span>`
