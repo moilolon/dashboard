@@ -70,6 +70,12 @@ class FakeElement extends Target {
 
   setAttribute() {}
 
+  /** Itself, a button, when it is what the selector asks for: a tag, with or without a data attribute. */
+  closest(selector: string) {
+    const [, tag, data] = selector.match(/^(\w+)(?:\[data-(\w+)\])?$/)!;
+    return tag === 'button' && (!data || data in this.dataset) ? this : null;
+  }
+
   querySelectorAll() {
     return [];
   }
@@ -139,7 +145,7 @@ async function open(test: TestContext, name: Name, { lang = 'en', messages = PAN
     buttons,
     /** A click inside a button (or outside all of them), which goes up to the document. */
     click: (button?: FakeElement) => {
-      const event = { target: { closest: () => button ?? null } };
+      const event = { target: { closest: (selector: string) => button?.closest(selector) ?? null } };
       button?.send('click', event);
       document.send('click', event);
     },
@@ -207,17 +213,20 @@ describe('the button of the table of a chart', () => {
     it(`is the only thing that does in ${name}`, async (test) => {
       const { $, click } = await open(test, name);
       click();
+      const other = new FakeElement({ value: '7' });
+      click(other);
+      assert.equal(other.textContent, '');
       assert.ok(PANELS[name].tables.every((table) => $(table).hidden));
     });
-  }
 
-  // The document outlives the page: its next visit would show and hide the table in one click
-  it('is not listened to once the visitor has left groceries', async (test) => {
-    const { $, buttons, click } = await open(test, 'groceries');
-    left.abort();
-    click(buttons[0]);
-    assert.equal($('basket-table').hidden, true);
-  });
+    // The document can outlive the page: its next visit would show and hide the table in one click
+    it(`is not listened to once the visitor has left ${name}`, async (test) => {
+      const { $, buttons, click } = await open(test, name);
+      left.abort();
+      click(buttons[0]);
+      assert.equal($(PANELS[name].tables[0]).hidden, true);
+    });
+  }
 });
 
 describe('a change of the size of the window', () => {

@@ -93,6 +93,28 @@ describe('the cost of the basket', () => {
   });
 });
 
+describe('a product older than the period', () => {
+  it('starts its small chart at the price it had then, not at its first one', () => {
+    const path = sparkline({ prices: [['2026-01-01', 4], ['2026-01-10', 2], ['2026-02-10', 3], ['2026-02-20', 1]] }, '2026-01-15', '2026-03-01');
+    // From 2, half way up, to 3 and down to 1; the 4 came before
+    assert.deepEqual([...path.matchAll(/[M,V]([\d.]+)(?=[HV"])/g)].map((m) => m[1]), ['11', '3', '19']);
+  });
+
+  it('has changed in the summary since the price of a week ago, not since its first one', () => {
+    const { headline, alerts } = summaryParts(preparePrices({
+      updated: '2026-03-01',
+      products: {
+        // The second price is of that very day
+        'gadis:1': offer('Milk', 'Gadis', [['2026-01-01', 4], ['2026-02-22', 2], ['2026-02-26', 1]]),
+        'gadis:2': offer('Bread', 'Gadis', [['2026-01-01', 4], ['2026-02-01', 2]]),
+      },
+    }));
+    assert.match(headline, />1 price /);
+    assert.equal(alerts.match(/<a /g)!.length, 1);
+    assert.match(alerts, /<b>Milk<\/b>.*-50%/);
+  });
+});
+
 // Before its first price a product has cost that one: being new is not a change
 describe('a product newer than the period', () => {
   it('starts its small chart at its first price', () => {
@@ -108,7 +130,7 @@ describe('a product newer than the period', () => {
         'gadis:2': offer('Bread', 'Gadis', [['2026-02-26', 1]]),
       },
     }));
-    assert.match(headline, /1 /);
+    assert.match(headline, />1 price /);
     assert.equal(alerts.match(/<a /g)!.length, 1);
     assert.match(alerts, /<b>Milk<\/b>.*-50%/);
   });
