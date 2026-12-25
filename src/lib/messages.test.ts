@@ -330,6 +330,18 @@ describe('/p/messages, as built', { skip }, () => {
     assert.deepEqual(JSON.parse(entries.dataset.painted), ownerMenu());
   });
 
+  // menu.ts compares it with the browser's, to know whether the page is still of whoever is there
+  it('says the mark of the session that came with the request, and none without one', async () => {
+    const tag = async (marker: string) => {
+      const response = await fetch(`${BASE}/p/messages/`, { headers: { cookie: `${cookie(await owner())}${marker}` } });
+      return (await response.text()).match(/<script id="private-menu"[^>]*>/)![0];
+    };
+    assert.match(await tag('; moilolon-session=a1'), / data-mark="a1"/);
+    assert.match(await tag('; moilolon-session=1; moilolon-lang=es'), / data-mark="1"/);
+    assert.doesNotMatch(await tag(''), /data-mark/);
+    assert.doesNotMatch(await (await fetch(`${BASE}/`, { headers: { cookie: 'moilolon-session=a1' } })).text(), /data-mark/, 'a public page says none');
+  });
+
   // The rest of the site asks for the private entries here
   describe('/p/menu/', () => {
     const ask = async (session?: string, expired = false) => {

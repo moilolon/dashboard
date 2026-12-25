@@ -94,6 +94,24 @@ the process).
   answer. The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn
   from it until home answers. It is forgotten without the cookie, on *Sign out* and when home says
   there is nobody; when home does not answer, it stays.
+  - What is kept (name and menu) belongs to one session: its mark, the value of `moilolon-session`,
+    goes beside it (`session` in `localStorage`), and with another mark nothing kept is drawn and it
+    is forgotten: before the first paint, at a change of panel, and when the page is brought back, its
+    tab is shown again or its window takes the focus. The session cookie itself is `httpOnly`, so that
+    value is all a script can compare: home writes one per session, which stays when the token is
+    renewed and gives nothing of it away. `1` is what home wrote for every session before, and an
+    older browser may still hold it: what was kept with no mark counts as of `1`, and the first mark
+    that takes its place while home answers is taken as of the same session.
+  - A private page is of the session the server let in: `PrivateMenu.tsx` writes in it the mark that
+    came with the request (`data-mark`). When the browser's is another one or is gone, as the script
+    starts, at those moments or after an answer, the page is emptied and loaded again (`loadAgain` in
+    `menu.ts`), and its gate decides. What comes has the mark the browser sent, so it does not loop.
+    Should it come as it was, it is not asked for twice: the pairs of marks (written and read) it was
+    loaded again for stay in `sessionStorage` (`loaded-again`), until the page is opened by anything
+    but a reload. A browser that hides its cookies from the scripts loads it twice in each visit.
+    - Limit: with `sessionStorage` refused, a page got by a reload is never emptied again.
+    - Limit: a private frame does not hear the focus of the page around it, only its own and the
+      window being hidden and shown.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and

@@ -4,7 +4,7 @@
 
 import { esc, page, setup, t } from './format.ts';
 import { entryAt, type Group, html, icon, LOGIN, LOGOUT, PUBLIC_MENU, signInHtml } from './menu-markup.ts';
-import { hasSession, readOwnerMenu, readSession, rememberedUser, rememberUser, type User } from './session.ts';
+import { forgetOthers, readOwnerMenu, readSession, rememberedUser, rememberUser, sessionMark, UNMARKED, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
 // The entry of the page shown. Only a private page knows that it is one, and says its path
@@ -133,17 +133,107 @@ function renderAccount(user: User | null, entry: () => Shown | undefined, drawn:
   }
 }
 
+// A private page is of the session its server let in, whose mark came written in it. In another one
+// nothing of it stays on screen, not even while it loads again: the server, which is its gate, decides
+// what comes. What comes has the mark the browser sent, so it is not loaded again for the same change.
+// Should it come as it was, whatever the cause, it is not asked for twice: the pairs of marks it was
+// loaded again for (the one the server wrote and the one read here) are kept for this tab.
+const LOADED_AGAIN = 'loaded-again';
+
+// Whether this page comes from a reload, asked for here or by the visitor, and not from a link
+const isReload = () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
+
+// The pairs this page was already loaded again for, read as it starts: what is kept later is of another
+// frame of the tab, which shares the storage. The same marks may be of another change later (home gave
+// every session the same one, and having none is always the same), so each visit begins anew, but not
+// a reload, which may be the one asked for here
+function loadsBefore(): string[] {
+  try {
+    if (isReload()) {
+      return JSON.parse(sessionStorage.getItem(LOADED_AGAIN) ?? '[]');
+    }
+    sessionStorage.removeItem(LOADED_AGAIN);
+  } catch {
+    // No storage: nothing was kept
+  }
+  return [];
+}
+
+/** Empties the page and loads it again, unless that was already done for the same marks. Says whether it did. */
+function loadAgain(done: string[], served: string | null, read: string | null) {
+  const pair = JSON.stringify([served, read]);
+  if (done.includes(pair)) {
+    return false;
+  }
+  try {
+    const pairs: string[] = JSON.parse(sessionStorage.getItem(LOADED_AGAIN) ?? '[]');
+    sessionStorage.setItem(LOADED_AGAIN, JSON.stringify([...pairs, pair]));
+  } catch {
+    // Nowhere to keep it: what comes from a reload is not loaded again
+    if (isReload()) {
+      return false;
+    }
+  }
+  document.body.replaceChildren();
+  location.reload();
+  return true;
+}
+
 const sameUser = (a: User | null, b: User | null) => a?.name === b?.name && a?.avatar === b?.avatar && a?.role === b?.role;
 
 /** Starts the menu of the page at `path`, and returns what tells it that another page is shown. */
 export function startMenu(path: string) {
   setup();
   let entry = shownAt(path);
+  // A private page may have been on its way while the session changed: it starts from the mark the
+  // server wrote. Without a mark to read, the visitor has signed out. A browser that hides its cookies
+  // from the scripts looks the same: there the page is loaded twice in each visit, and stays. (Where
+  // reading them throws, the menu does not start, as before there were marks.)
+  const served = entry?.private ? document.getElementById('private-menu')!.dataset.mark ?? null : null;
+  let mark = entry?.private ? served : sessionMark(document.cookie);
+  const isChanged = () => {
+    try {
+      return sessionMark(document.cookie) !== mark;
+    } catch {
+      return false;
+    }
+  };
+  const done = entry?.private ? loadsBefore() : [];
+  // Loads the page again for the mark just read, and says whether it did. One that stayed as it was is
+  // right again when the mark goes back to the one the server wrote
+  let stayed = false;
+  const change = () => {
+    if (stayed && mark !== null && mark === served) {
+      return false;
+    }
+    stayed = !loadAgain(done, served, mark);
+    return !stayed;
+  };
+  // Another tab may have changed the session while this one was hidden, or another window beside it
+  const whenChanged = (changed: () => void) => {
+    const look = () => {
+      if (document.visibilityState === 'visible' && isChanged()) {
+        changed();
+      }
+    };
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+  };
 
   // Embedded there is no menu: the other pages get a link back to the summary, unless the build wrote it.
   if (page.embed) {
     if (entry && entry.path !== '/' && !document.querySelector('.page .back')) {
       document.querySelector('.page')?.insertAdjacentHTML('afterbegin', `<a class="back" href="/">${icon('back')}${t('summary.back')}</a>`);
+    }
+    if (entry?.private) {
+      const look = () => {
+        mark = sessionMark(document.cookie);
+        change();
+      };
+      whenChanged(look);
+      if (isChanged()) {
+        look();
+      }
     }
     return () => {};
   }
@@ -156,11 +246,10 @@ export function startMenu(path: string) {
   document.head.appendChild(nav);
   followWidth(document.getElementById('menu')!);
 
-  // What home said last time is in the menu already; its answer corrects it
-  if (!hasSession(document.cookie)) {
-    rememberUser(null);
-  }
-  let user = hasSession(document.cookie) ? rememberedUser() : null;
+  // What home said last time in this session is in the menu already; its answer corrects it. What it
+  // said in another one is not, and is forgotten
+  forgetOthers(mark);
+  let user = mark === null ? null : rememberedUser();
 
   // On a private page the server has already let only the owner in
   const isOwner = () => !!entry?.private || user?.role === 'owner';
@@ -207,35 +296,59 @@ export function startMenu(path: string) {
     rememberUser(null);
   });
 
+  const draw = (next: User | null) => {
+    if (sameUser(next, user)) {
+      return;
+    }
+    user = next;
+    account.abort();
+    account = new AbortController();
+    renderAccount(user, () => entry, account.signal);
+    renderEntries();
+  };
+
   // Home is asked once per page shown and then, for the owner, the server of this site for their
   // menu. Only what answers the last page counts, and without an answer the menu stays as it was drawn
   let asked = 0;
-  const ask = async () => {
+  const ask = async (): Promise<void> => {
     const turn = ++asked;
     const late = () => leaving || turn !== asked;
-    // Another tab may sign out, and forget, while an answer is on its way: it must not be kept again
-    const signedOut = () => !hasSession(document.cookie);
+    // Another tab may have changed the session since the menu was drawn: what it shows is of the other
+    const before = sessionMark(document.cookie);
+    if (before !== mark) {
+      mark = before;
+      forgetOthers(mark);
+      if (entry?.private && change()) {
+        return;
+      }
+      draw(null);
+    }
     const answer = await readSession(document.cookie);
-    if (answer === undefined || late() || (answer && signedOut())) {
+    if (answer === undefined || late()) {
       return;
     }
-    const owner = answer?.role === 'owner';
-    const remember = () => rememberUser(answer, owner && ownerMenu ? JSON.stringify(ownerMenu) : null);
-    remember();
-    if (!sameUser(answer, user)) {
-      user = answer;
-      account.abort();
-      account = new AbortController();
-      renderAccount(user, () => entry, account.signal);
-      renderEntries();
+    // Another tab may also sign out while an answer is on its way, or somebody else sign in there: the
+    // answer is of a session that is gone, and this starts anew. Only a cookie from before the marks may
+    // get one in the same session, from the answer itself
+    const now = sessionMark(document.cookie);
+    if (now !== before && (now === null || before !== UNMARKED)) {
+      return ask();
     }
+    mark = now;
+    const owner = answer?.role === 'owner';
+    const remember = () => rememberUser(answer, mark, owner && ownerMenu ? JSON.stringify(ownerMenu) : null);
+    remember();
+    draw(answer);
     if (!owner) {
       return;
     }
     const menu = await readOwnerMenu();
     const groups = html.toGroups(menu);
-    if ((menu !== null && !groups) || late() || signedOut()) {
+    if ((menu !== null && !groups) || late()) {
       return;
+    }
+    if (sessionMark(document.cookie) !== mark) {
+      return ask();
     }
     ownerMenu = groups;
     remember();
@@ -249,6 +362,7 @@ export function startMenu(path: string) {
       ask();
     }
   });
+  whenChanged(ask);
 
   const panel = document.getElementById('settings')!;
   const button = document.getElementById('settings-button')!;

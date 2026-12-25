@@ -8,7 +8,7 @@
 // private-menu.ts, on the server, which gives them to the owner (/p/menu/). Their menu is then kept
 // in the browser (session.ts), and the script draws it from there.
 
-import { rememberedKeys, toUser, type User } from './session.ts';
+import { rememberedKeys, sessionMark, toUser, UNMARKED, type User } from './session.ts';
 import type { Lang } from './settings.ts';
 import { STRINGS } from './strings.ts';
 
@@ -114,21 +114,23 @@ export function htmlParts() {
 export const html = htmlParts();
 
 // Completes the menu the build wrote, before the first paint: the sign-in that comes back here or,
-// with the session cookie, who was last signed in and the owner's entries. What it draws is noted
-// in data-painted, for menu.ts to take it as it is. With a session but nothing remembered of it, <html>
-// says so (data-visitor), and the bar at the top keeps the room of what home may answer.
-export function paintMenu(parts: typeof html, readUser: typeof toUser, keys: typeof rememberedKeys, label: Words, userIcon: string) {
+// with the session cookie, who was last signed in and the owner's entries, if they were kept in this
+// same session. What it draws is noted in data-painted, for menu.ts to take it as it is; what is of
+// another session, menu.ts forgets. With a session but nothing remembered of it, <html> says so
+// (data-visitor), and the bar at the top keeps the room of what home may answer.
+export function paintMenu(parts: typeof html, readUser: typeof toUser, readMark: typeof sessionMark, keys: typeof rememberedKeys, unmarked: string, label: Words, userIcon: string) {
   const root = document.documentElement;
   const slot = document.getElementById('account')!;
   if (root.dataset.embed === 'true') {
     return;
   }
   slot.querySelector('a')!.href += `?next=${encodeURIComponent(location.href)}`;
-  if (!/(?:^|; )moilolon-session=/.test(document.cookie)) {
+  const mark = readMark(document.cookie);
+  if (mark === null) {
     return;
   }
   const kept = (key: string) => JSON.parse(localStorage.getItem(key) || 'null');
-  const user = readUser(kept(keys.account));
+  const user = (localStorage.getItem(keys.session) ?? unmarked) === mark ? readUser(kept(keys.account)) : null;
   if (!user) {
     root.dataset.visitor = 'unknown';
     return;
@@ -147,7 +149,7 @@ export function paintMenu(parts: typeof html, readUser: typeof toUser, keys: typ
 }
 
 /** The script that goes right after the menu, in every page. */
-export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htmlParts.toString()})(),${toUser.toString()},${JSON.stringify(rememberedKeys)},${JSON.stringify(words('account.of'))},${JSON.stringify(icon('user'))});}catch(e){}})();`;
+export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htmlParts.toString()})(),${toUser.toString()},${sessionMark.toString()},${JSON.stringify(rememberedKeys)},${JSON.stringify(UNMARKED)},${JSON.stringify(words('account.of'))},${JSON.stringify(icon('user'))});}catch(e){}})();`;
 
 export const signInHtml = (address: string) => `<a class="item" id="account-entry" href="${html.esc(address)}">${icon('user')}${html.text(words('account.in'))}</a>`;
 
