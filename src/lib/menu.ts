@@ -235,14 +235,11 @@ export function startMenu(path: string) {
     if (answer === undefined || late()) {
       return;
     }
-    // Another tab may also sign out, and forget, while an answer is on its way: it must not be kept
-    // again, nor kept as of whoever signed in there since: then home is asked anew. Only a cookie that
-    // had no mark may get one in the same session, from the answer itself
+    // Another tab may also sign out while an answer is on its way, or somebody else sign in there: the
+    // answer is of a session that is gone, and this starts anew. Only a cookie from before the marks may
+    // get one in the same session, from the answer itself
     const now = sessionMark(document.cookie);
-    if (answer && now === null) {
-      return;
-    }
-    if (now !== null && now !== before && before !== UNMARKED) {
+    if (now !== before && (now === null || before !== UNMARKED)) {
       return ask();
     }
     mark = now;
@@ -258,9 +255,8 @@ export function startMenu(path: string) {
     if ((menu !== null && !groups) || late()) {
       return;
     }
-    const after = sessionMark(document.cookie);
-    if (after !== mark) {
-      return after === null ? undefined : ask();
+    if (sessionMark(document.cookie) !== mark) {
+      return ask();
     }
     ownerMenu = groups;
     remember();
@@ -271,6 +267,12 @@ export function startMenu(path: string) {
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) {
       leaving = false;
+      ask();
+    }
+  });
+  // While this tab was hidden, another one may have changed the session
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && sessionMark(document.cookie) !== mark) {
       ask();
     }
   });

@@ -96,9 +96,12 @@ the process).
   there is nobody; when home does not answer, it stays.
   - What is kept (name and menu) belongs to one session: its mark, the value of `moilolon-session`,
     goes beside it (`session` in `localStorage`), and with another mark nothing kept is drawn and it
-    is forgotten. The session cookie itself is `httpOnly`, so that value is all a script can compare.
-    While home writes `1` for every session, all of them look the same: telling them apart needs home
-    to write a value per session that stays when the token is renewed and gives nothing of it away.
+    is forgotten: before the first paint, at a change of panel, and when the page is brought back or
+    its tab is shown again. The session cookie itself is `httpOnly`, so that value is all a script can
+    compare: home writes one per session, which stays when the token is renewed and gives nothing of
+    it away. `1` is what home wrote for every session before, and an older browser may still hold it:
+    what was kept with no mark counts as of `1`, and the first mark that takes its place while home
+    answers is taken as of the same session.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and

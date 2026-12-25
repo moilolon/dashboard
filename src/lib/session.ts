@@ -13,15 +13,15 @@ export interface User {
 // in another one or in none.
 export const rememberedKeys = { account: 'account', menu: 'menu', session: 'session' };
 
-// What home writes in moilolon-session when it does not say which session it is: every session looks
-// the same. What was kept with no mark is from then.
+// What home wrote in moilolon-session, for every session, before it gave each its own mark. A browser
+// from then may still hold it, and what it kept then has no mark beside it.
 export const UNMARKED = '1';
 
 /**
  * The mark of the session of this browser, or null without one: the value of home's moilolon-session
- * cookie, the only thing of the session that a script can read. It tells two sessions apart once home
- * gives each its own, the same after a renewed token. It is also written inline in the page
- * (menu-markup.ts): it must be self-contained.
+ * cookie, the only thing of the session that a script can read. Home gives each session its own, which
+ * stays when the token is renewed. It is also written inline in the page (menu-markup.ts): it must be
+ * self-contained.
  */
 export function sessionMark(cookie: string): string | null {
   return cookie.match(/(?:^|; )moilolon-session=([^;]*)/)?.[1] ?? null;
