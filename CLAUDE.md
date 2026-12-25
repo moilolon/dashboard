@@ -102,6 +102,9 @@ the process).
     it away. `1` is what home wrote for every session before, and an older browser may still hold it:
     what was kept with no mark counts as of `1`, and the first mark that takes its place while home
     answers is taken as of the same session.
+  - A private page is of the session it was opened in: when the mark is found changed or gone at those
+    moments, or after an answer, the page is emptied and loaded again (`loadAgain` in `menu.ts`), and
+    its gate decides. It compares with the mark there was when its script started, so it does not loop.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and

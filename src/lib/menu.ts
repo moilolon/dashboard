@@ -133,17 +133,35 @@ function renderAccount(user: User | null, entry: () => Shown | undefined, drawn:
   }
 }
 
+// A private page is of the session it was served in. In another one nothing of it stays on screen, not
+// even while it loads again: the server, which is its gate, decides what comes. The page that comes
+// starts with the mark that is there, so it is not loaded again for the same change.
+function loadAgain() {
+  document.body.replaceChildren();
+  location.reload();
+}
+
 const sameUser = (a: User | null, b: User | null) => a?.name === b?.name && a?.avatar === b?.avatar && a?.role === b?.role;
 
 /** Starts the menu of the page at `path`, and returns what tells it that another page is shown. */
 export function startMenu(path: string) {
   setup();
   let entry = shownAt(path);
+  let mark = sessionMark(document.cookie);
+  // While this tab was hidden, another one may have changed the session
+  const whenChanged = (changed: () => void) => document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && sessionMark(document.cookie) !== mark) {
+      changed();
+    }
+  });
 
   // Embedded there is no menu: the other pages get a link back to the summary, unless the build wrote it.
   if (page.embed) {
     if (entry && entry.path !== '/' && !document.querySelector('.page .back')) {
       document.querySelector('.page')?.insertAdjacentHTML('afterbegin', `<a class="back" href="/">${icon('back')}${t('summary.back')}</a>`);
+    }
+    if (entry?.private) {
+      whenChanged(loadAgain);
     }
     return () => {};
   }
@@ -158,7 +176,6 @@ export function startMenu(path: string) {
 
   // What home said last time in this session is in the menu already; its answer corrects it. What it
   // said in another one is not, and is forgotten
-  let mark = sessionMark(document.cookie);
   forgetOthers(mark);
   let user = mark === null ? null : rememberedUser();
 
@@ -229,6 +246,9 @@ export function startMenu(path: string) {
     if (before !== mark) {
       mark = before;
       forgetOthers(mark);
+      if (entry?.private) {
+        return loadAgain();
+      }
       draw(null);
     }
     const answer = await readSession(document.cookie);
@@ -270,12 +290,7 @@ export function startMenu(path: string) {
       ask();
     }
   });
-  // While this tab was hidden, another one may have changed the session
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && sessionMark(document.cookie) !== mark) {
-      ask();
-    }
-  });
+  whenChanged(ask);
 
   const panel = document.getElementById('settings')!;
   const button = document.getElementById('settings-button')!;
