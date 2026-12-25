@@ -158,7 +158,7 @@ class Element {
 // the script beside it completes it and then the menu starts. Home answers `user` (it can change
 // with `home.user`); `asked` holds the requests made to it. The server of the site answers the owner's
 // menu as its session says, which is home's unless `server` is given; `askedServer` counts those.
-async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = OWNER_MENU as string | null, keptMark = null as string | null, fails = false, server = undefined as (() => Response) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, early = (() => {}) as (parts: { home: Home; entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
+async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = OWNER_MENU as string | null, keptMark = null as string | null, fails = false, server = undefined as (() => Response) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, homeMark = undefined as string | undefined, served = undefined as string | undefined, early = (() => {}) as (parts: { home: Home; entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
@@ -215,15 +215,15 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   let askedServer = 0;
   // What a page does to be loaded again, in order
   const reloaded: string[] = [];
-  let comeBack = () => {};
+  const ofWindow: Record<string, ((event: { persisted: boolean }) => void)[]> = {};
   // The session has its mark, even if this browser still holds the 1 of before
   const came = sessionMark(cookie);
-  const home: Home = { user, mark: came === null || came === UNMARKED ? 'a1' : came, justIssued, held };
+  const home: Home = { user, mark: homeMark ?? (came === null || came === UNMARKED ? 'a1' : came), justIssued, held };
   const root = { dataset: { embed: String(settings.embed) }, lang: settings.lang };
   const globals = {
     localStorage: { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value), removeItem: (key: string) => delete saved[key] },
     sessionStorage: { getItem: () => (settings.embed ? '{"embed":true,"settings":{}}' : null) },
-    window: { dispatchEvent: () => true, matchMedia: () => width, addEventListener: (_type: string, listener: (event: { persisted: boolean }) => void) => (comeBack = () => listener({ persisted: true })) },
+    window: { dispatchEvent: () => true, matchMedia: () => width, addEventListener: (type: string, listener: (event: { persisted: boolean }) => void) => (ofWindow[type] ??= []).push(listener) },
     document: Object.assign(page, {
       documentElement: root,
       cookie,
@@ -271,7 +271,9 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   // What a private page writes after its gate
   if (path === '/p/messages/') {
     ids['private-menu'] = new Element();
-    ids['private-menu'].dataset = { path };
+    // The mark that came with the request, which the browser may no longer have when the page arrives
+    const mark = served ?? sessionMark(cookie);
+    ids['private-menu'].dataset = { path, ...(mark === null ? {} : { mark }) };
     new Function('document', privateMenuScript(path))(globalThis.document);
   }
   const beforeStart = { account: account.innerHTML, groups: entries.innerHTML, entry: accountEntry, links, address: (accountEntry as Element & { href?: string }).href };
@@ -295,7 +297,8 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
     first,
     painted: beforeStart,
     show,
-    comeBack: () => comeBack(),
+    comeBack: () => ofWindow.pageshow.forEach((listener) => listener({ persisted: true })),
+    focusWindow: () => ofWindow.focus.forEach((listener) => listener({ persisted: false })),
     home,
     asked,
     askedServer: () => askedServer,
@@ -807,6 +810,21 @@ describe('what was kept in another session', () => {
     assert.deepEqual(drawn.saved, { account: JSON.stringify(VIEWER), session: 'b2' });
   });
 
+  it('goes from a window that was never hidden when it takes the focus, before home answers', async () => {
+    const drawn = await draw({ cookie: session('a1'), user: OWNER });
+    Object.assign(document, { visibilityState: 'visible' });
+    drawn.focusWindow();
+    assert.equal(drawn.asked.length, 1, 'the same session is not asked about again');
+    signIn(drawn.home, VIEWER, 'b2');
+    drawn.focusWindow();
+    assert.equal(ofOwner({ account: drawn.account.innerHTML, groups: shown(drawn) }), false);
+    assert.deepEqual(drawn.saved, {});
+    assert.deepEqual(drawn.reloaded, []);
+    await answered();
+    assert.match(drawn.account.innerHTML, /class="who">Eve</);
+    assert.equal(drawn.asked.length, 2);
+  });
+
   it('goes from an open page at the next panel, or when it is brought back, before home answers', async () => {
     for (const move of ['show', 'comeBack']) {
       const drawn = await draw({ cookie: session('a1'), user: OWNER });
@@ -859,6 +877,72 @@ describe('a private page left open', () => {
       assert.deepEqual(drawn.reloaded, AGAIN, 'once');
       assert.equal(drawn.asked.length, 1, 'home is not asked: the server decides');
     }
+  });
+
+  it('is emptied and loaded again when the session changed while it was on its way, embedded or not', async () => {
+    for (const embed of [false, true]) {
+      settings.embed = embed;
+      try {
+        for (const cookie of [session('b2'), '']) {
+          const drawn = await draw({ path: PRIVATE, cookie, served: 'a1', user: OWNER, kept, keptMark: 'a1' });
+          assert.deepEqual(drawn.reloaded, AGAIN, `${cookie}, embedded: ${embed}`);
+          assert.equal(drawn.asked.length, 0, 'home is not asked: the server decides');
+          turn(drawn, 'visible');
+          drawn.focusWindow();
+          assert.deepEqual(drawn.reloaded, AGAIN, 'once');
+          assert.deepEqual((await draw({ path: PRIVATE, cookie, user: OWNER })).reloaded, [], 'what comes is of the session that is there');
+        }
+      } finally {
+        settings.embed = false;
+      }
+    }
+  });
+
+  it('is emptied and loaded again when its window, never hidden, takes the focus in another session', async () => {
+    for (const embed of [false, true]) {
+      settings.embed = embed;
+      try {
+        const drawn = await draw({ path: PRIVATE, cookie: session('a1'), user: OWNER });
+        Object.assign(document, { visibilityState: 'visible' });
+        drawn.focusWindow();
+        assert.deepEqual(drawn.reloaded, []);
+        setMarker('b2');
+        drawn.focusWindow();
+        turn(drawn, 'visible');
+        assert.deepEqual(drawn.reloaded, AGAIN, `once, embedded: ${embed}`);
+      } finally {
+        settings.embed = false;
+      }
+    }
+  });
+
+  // Each load is served with the marker that the one before left in the browser
+  it('is loaded as many times as it takes to have the mark of home, and no more', async () => {
+    const loads = async (marker: string | null, homeMark: string) => {
+      const counts: number[] = [];
+      let now = marker;
+      for (let visit = 0; visit < 2; visit++) {
+        let count = 0;
+        let again = true;
+        while (again && count < 5) {
+          const drawn = await draw({ path: PRIVATE, cookie: now === null ? '' : session(now), user: OWNER, homeMark });
+          turn(drawn, 'visible');
+          drawn.focusWindow();
+          await answered();
+          count++;
+          again = drawn.reloaded.length > 0;
+          now = sessionMark(document.cookie);
+        }
+        counts.push(count);
+      }
+      return counts;
+    };
+    assert.deepEqual(await loads('1', '1'), [1, 1], 'the home of before');
+    assert.deepEqual(await loads('1', 'a1'), [1, 1], 'home gives its mark to a browser from before');
+    assert.deepEqual(await loads('a1', '1'), [2, 1], 'home goes back to the one of before');
+    assert.deepEqual(await loads('f0', 'a1'), [2, 1], 'home corrects a random mark');
+    assert.deepEqual(await loads(null, 'a1'), [1, 1], 'a session with no marker');
+    assert.deepEqual(await loads('a1', 'a1'), [1, 1], 'the usual');
   });
 
   it('is loaded again when the browser brings it back in another session', async () => {
@@ -934,7 +1018,10 @@ describe('a private page left open', () => {
           const drawn = await draw({ path: '/groceries/', cookie: session('a1'), user: OWNER });
           setMarker(mark);
           turn(drawn, 'visible');
-          drawn.comeBack();
+          if (!embed) {
+            drawn.focusWindow();
+            drawn.comeBack();
+          }
           await answered();
           assert.deepEqual(drawn.reloaded, []);
         }

@@ -133,9 +133,9 @@ function renderAccount(user: User | null, entry: () => Shown | undefined, drawn:
   }
 }
 
-// A private page is of the session it was served in. In another one nothing of it stays on screen, not
-// even while it loads again: the server, which is its gate, decides what comes. The page that comes
-// starts with the mark that is there, so it is not loaded again for the same change.
+// A private page is of the session its server let in, whose mark came written in it. In another one
+// nothing of it stays on screen, not even while it loads again: the server, which is its gate, decides
+// what comes. What comes has the mark the browser sent, so it is not loaded again for the same change.
 function loadAgain() {
   document.body.replaceChildren();
   location.reload();
@@ -147,13 +147,19 @@ const sameUser = (a: User | null, b: User | null) => a?.name === b?.name && a?.a
 export function startMenu(path: string) {
   setup();
   let entry = shownAt(path);
-  let mark = sessionMark(document.cookie);
-  // While this tab was hidden, another one may have changed the session
-  const whenChanged = (changed: () => void) => document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && sessionMark(document.cookie) !== mark) {
-      changed();
-    }
-  });
+  // A private page may have been on its way while the session changed
+  let mark = entry?.private ? document.getElementById('private-menu')!.dataset.mark ?? null : sessionMark(document.cookie);
+  const isChanged = () => sessionMark(document.cookie) !== mark;
+  // Another tab may have changed the session while this one was hidden, or another window beside it
+  const whenChanged = (changed: () => void) => {
+    const look = () => {
+      if (document.visibilityState === 'visible' && isChanged()) {
+        changed();
+      }
+    };
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+  };
 
   // Embedded there is no menu: the other pages get a link back to the summary, unless the build wrote it.
   if (page.embed) {
@@ -161,7 +167,14 @@ export function startMenu(path: string) {
       document.querySelector('.page')?.insertAdjacentHTML('afterbegin', `<a class="back" href="/">${icon('back')}${t('summary.back')}</a>`);
     }
     if (entry?.private) {
-      whenChanged(loadAgain);
+      const change = () => {
+        mark = sessionMark(document.cookie);
+        loadAgain();
+      };
+      whenChanged(change);
+      if (isChanged()) {
+        change();
+      }
     }
     return () => {};
   }

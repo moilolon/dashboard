@@ -96,15 +96,16 @@ the process).
   there is nobody; when home does not answer, it stays.
   - What is kept (name and menu) belongs to one session: its mark, the value of `moilolon-session`,
     goes beside it (`session` in `localStorage`), and with another mark nothing kept is drawn and it
-    is forgotten: before the first paint, at a change of panel, and when the page is brought back or
-    its tab is shown again. The session cookie itself is `httpOnly`, so that value is all a script can
-    compare: home writes one per session, which stays when the token is renewed and gives nothing of
-    it away. `1` is what home wrote for every session before, and an older browser may still hold it:
-    what was kept with no mark counts as of `1`, and the first mark that takes its place while home
-    answers is taken as of the same session.
-  - A private page is of the session it was opened in: when the mark is found changed or gone at those
-    moments, or after an answer, the page is emptied and loaded again (`loadAgain` in `menu.ts`), and
-    its gate decides. It compares with the mark there was when its script started, so it does not loop.
+    is forgotten: before the first paint, at a change of panel, and when the page is brought back, its
+    tab is shown again or its window takes the focus. The session cookie itself is `httpOnly`, so that
+    value is all a script can compare: home writes one per session, which stays when the token is
+    renewed and gives nothing of it away. `1` is what home wrote for every session before, and an
+    older browser may still hold it: what was kept with no mark counts as of `1`, and the first mark
+    that takes its place while home answers is taken as of the same session.
+  - A private page is of the session the server let in: `PrivateMenu.tsx` writes in it the mark that
+    came with the request (`data-mark`). When the browser's is another one or is gone, as the script
+    starts, at those moments or after an answer, the page is emptied and loaded again (`loadAgain` in
+    `menu.ts`), and its gate decides. What comes has the mark the browser sent, so it does not loop.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and
