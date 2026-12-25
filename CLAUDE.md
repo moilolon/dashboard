@@ -106,6 +106,9 @@ the process).
     came with the request (`data-mark`). When the browser's is another one or is gone, as the script
     starts, at those moments or after an answer, the page is emptied and loaded again (`loadAgain` in
     `menu.ts`), and its gate decides. What comes has the mark the browser sent, so it does not loop.
+    Should it come as it was, it is not asked for twice: the pairs of marks (written and read) it was
+    loaded again for stay in `sessionStorage` (`loaded-again`), until the page is opened by anything
+    but a reload. Where no cookie can be read from the start, it is not loaded again.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and

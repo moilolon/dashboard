@@ -154,11 +154,15 @@ class Element {
   }
 }
 
+// What a tab keeps from a page to the next, and how it got to this one. `reloaded` is what the page
+// does to be loaded again, in order.
+const newTab = () => ({ kept: {} as Record<string, string>, type: 'navigate', storage: true, reloaded: [] as string[] });
+
 // A page with the elements the menu's markup makes, as the build writes it for the given address:
 // the script beside it completes it and then the menu starts. Home answers `user` (it can change
 // with `home.user`); `asked` holds the requests made to it. The server of the site answers the owner's
 // menu as its session says, which is home's unless `server` is given; `askedServer` counts those.
-async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = OWNER_MENU as string | null, keptMark = null as string | null, fails = false, server = undefined as (() => Response) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, homeMark = undefined as string | undefined, served = undefined as string | undefined, early = (() => {}) as (parts: { home: Home; entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
+async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = OWNER_MENU as string | null, keptMark = null as string | null, fails = false, server = undefined as (() => Response) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, homeMark = undefined as string | undefined, tab = newTab(), served = undefined as string | undefined, early = (() => {}) as (parts: { home: Home; entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
@@ -213,8 +217,14 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   const saved: Record<string, string> = kept === null ? {} : { account: kept, ...(keptMenu === null ? {} : { menu: keptMenu }), ...(keptMark === null ? {} : { session: keptMark }) };
   const asked: string[] = [];
   let askedServer = 0;
-  // What a page does to be loaded again, in order
   const reloaded: string[] = [];
+  tab.reloaded = reloaded;
+  const ofTab = () => {
+    if (!tab.storage) {
+      throw new Error('no storage');
+    }
+    return tab.kept;
+  };
   const ofWindow: Record<string, ((event: { persisted: boolean }) => void)[]> = {};
   // The session has its mark, even if this browser still holds the 1 of before
   const came = sessionMark(cookie);
@@ -222,7 +232,12 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   const root = { dataset: { embed: String(settings.embed) }, lang: settings.lang };
   const globals = {
     localStorage: { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value), removeItem: (key: string) => delete saved[key] },
-    sessionStorage: { getItem: () => (settings.embed ? '{"embed":true,"settings":{}}' : null) },
+    sessionStorage: {
+      getItem: (key: string) => (key === 'embed' ? (settings.embed ? '{"embed":true,"settings":{}}' : null) : ofTab()[key] ?? null),
+      setItem: (key: string, value: string) => (ofTab()[key] = value),
+      removeItem: (key: string) => delete ofTab()[key],
+    },
+    performance: { now: () => 0, getEntriesByType: (type: string) => (type === 'navigation' ? [{ type: tab.type }] : []) },
     window: { dispatchEvent: () => true, matchMedia: () => width, addEventListener: (type: string, listener: (event: { persisted: boolean }) => void) => (ofWindow[type] ??= []).push(listener) },
     document: Object.assign(page, {
       documentElement: root,
@@ -883,7 +898,7 @@ describe('a private page left open', () => {
     for (const embed of [false, true]) {
       settings.embed = embed;
       try {
-        for (const cookie of [session('b2'), '']) {
+        for (const cookie of [session('b2'), 'moilolon-lang=en']) {
           const drawn = await draw({ path: PRIVATE, cookie, served: 'a1', user: OWNER, kept, keptMark: 'a1' });
           assert.deepEqual(drawn.reloaded, AGAIN, `${cookie}, embedded: ${embed}`);
           assert.equal(drawn.asked.length, 0, 'home is not asked: the server decides');
@@ -944,6 +959,124 @@ describe('a private page left open', () => {
     assert.deepEqual(await loads(null, 'a1'), [1, 1], 'a session with no marker');
     assert.deepEqual(await loads('a1', 'a1'), [1, 1], 'the usual');
   });
+
+  // How many times each visit of a tab, by a link, loads the page that `load` draws
+  const loadsOf = async (tab: ReturnType<typeof newTab>, visits: number, load: () => ReturnType<typeof draw>) => {
+    const counts: number[] = [];
+    for (let visit = 0; visit < visits; visit++) {
+      let count = 0;
+      tab.type = 'navigate';
+      do {
+        const drawn = await load();
+        turn(drawn, 'visible');
+        drawn.focusWindow();
+        await answered();
+        count++;
+        tab.type = 'reload';
+      } while (tab.reloaded.length && count < 6);
+      counts.push(count);
+    }
+    return counts;
+  };
+  const embeddedOrNot = async (check: (embed: boolean) => Promise<void>) => {
+    for (const embed of [false, true]) {
+      settings.embed = embed;
+      try {
+        await check(embed);
+      } finally {
+        settings.embed = false;
+      }
+    }
+  };
+
+  it('is not loaded again where no cookie can be read, whatever mark the server wrote', () => embeddedOrNot(async (embed) => {
+    const tab = newTab();
+    const counts = await loadsOf(tab, 2, () => draw({ path: PRIVATE, cookie: '', served: 'a1', user: OWNER, tab }));
+    assert.deepEqual(counts, [1, 1], `embedded: ${embed}`);
+    assert.deepEqual(tab.kept, {});
+  }));
+
+  it('is not loaded again where reading the cookies throws, from the start or later', () => embeddedOrNot(async () => {
+    const drawn = await draw({ path: PRIVATE, cookie: session('a1'), user: OWNER });
+    Object.defineProperty(document, 'cookie', {
+      configurable: true,
+      get: () => {
+        throw new Error('denied');
+      },
+    });
+    turn(drawn, 'visible');
+    drawn.focusWindow();
+    assert.deepEqual(drawn.reloaded, []);
+    // From the start, the settings cannot be read either, and nothing starts
+    assert.throws(() => startMenu(PRIVATE), /denied/);
+    assert.deepEqual(drawn.reloaded, []);
+  }));
+
+  it('is emptied and loaded again when no cookie is left after one was read: it is a sign-out', () => embeddedOrNot(async () => {
+    const drawn = await draw({ path: PRIVATE, cookie: session('a1'), user: OWNER });
+    (document as { cookie: string }).cookie = '';
+    turn(drawn, 'visible');
+    assert.deepEqual(drawn.reloaded, AGAIN);
+  }));
+
+  it('is loaded again when the mark of its session goes back to the one of before, though it was served with it', async () => {
+    const drawn = await draw({ path: PRIVATE, cookie: SIGNED, user: OWNER });
+    assert.equal(sessionMark(document.cookie), 'a1');
+    setMarker(UNMARKED);
+    turn(drawn, 'visible');
+    assert.deepEqual(drawn.reloaded, AGAIN);
+  });
+
+  it('is loaded again only once when the marker is hidden from the script, among other cookies', () => embeddedOrNot(async (embed) => {
+    const tab = newTab();
+    const hidden = () => draw({ path: PRIVATE, cookie: 'moilolon-lang=en', served: 'a1', user: OWNER, tab });
+    assert.deepEqual(await loadsOf(tab, 2, hidden), [2, 2], `embedded: ${embed}`);
+    assert.deepEqual(tab.kept, { 'loaded-again': JSON.stringify([JSON.stringify(['a1', null])]) }, 'the marks and nothing else');
+    // The page that stays still sees another session
+    const drawn = await hidden();
+    assert.deepEqual(drawn.reloaded, []);
+    setMarker('b2');
+    turn(drawn, 'visible');
+    assert.deepEqual(drawn.reloaded, AGAIN);
+  }));
+
+  it('is loaded again only once when it is right at first and the marker changes in every load', () => embeddedOrNot(async (embed) => {
+    const tab = newTab();
+    const counts = await loadsOf(tab, 1, async () => {
+      const drawn = await draw({ path: PRIVATE, cookie: session('a1'), user: OWNER, tab });
+      setMarker('b2');
+      return drawn;
+    });
+    assert.deepEqual(counts, [2], `embedded: ${embed}`);
+    // The page that stayed is right when its mark is back, and still sees a sign-out
+    tab.type = 'reload';
+    const drawn = await draw({ path: PRIVATE, cookie: session('a1'), user: OWNER, tab });
+    for (const [mark, expected] of [['b2', []], ['a1', []], [null, AGAIN]] as const) {
+      setMarker(mark);
+      turn(drawn, 'visible');
+      assert.deepEqual(drawn.reloaded, expected, `${mark}, embedded: ${embed}`);
+    }
+  }));
+
+  it('is loaded again only once where the tab keeps nothing', () => embeddedOrNot(async (embed) => {
+    const tab = Object.assign(newTab(), { storage: false });
+    const counts = await loadsOf(tab, 1, () => draw({ path: PRIVATE, cookie: 'moilolon-lang=en', served: 'a1', user: OWNER, tab }));
+    assert.deepEqual(counts, [2], `embedded: ${embed}`);
+  }));
+
+  it('is loaded again at each sign-out of a tab, though the marks are the same as the last time', () => embeddedOrNot(async (embed) => {
+    const tab = newTab();
+    for (const time of ['first', 'second']) {
+      // The gate sent the tab away after the last one, and a link brings it back
+      const drawn = await draw({ path: PRIVATE, cookie: SIGNED, homeMark: '1', user: OWNER, tab });
+      assert.deepEqual(drawn.reloaded, []);
+      setMarker(null);
+      turn(drawn, 'visible');
+      assert.deepEqual(drawn.reloaded, AGAIN, `${time}, embedded: ${embed}`);
+    }
+    const onItsWay = await draw({ path: PRIVATE, cookie: 'moilolon-lang=en', served: '1', user: OWNER, tab });
+    assert.deepEqual(onItsWay.reloaded, AGAIN, `while it was on its way, embedded: ${embed}`);
+  }));
 
   it('is loaded again when the browser brings it back in another session', async () => {
     const drawn = await draw({ path: PRIVATE, cookie: session('a1'), user: OWNER });
