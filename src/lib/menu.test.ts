@@ -898,7 +898,7 @@ describe('a private page left open', () => {
     for (const embed of [false, true]) {
       settings.embed = embed;
       try {
-        for (const cookie of [session('b2'), 'moilolon-lang=en']) {
+        for (const cookie of [session('b2'), 'moilolon-lang=en', '']) {
           const drawn = await draw({ path: PRIVATE, cookie, served: 'a1', user: OWNER, kept, keptMark: 'a1' });
           assert.deepEqual(drawn.reloaded, AGAIN, `${cookie}, embedded: ${embed}`);
           assert.equal(drawn.asked.length, 0, 'home is not asked: the server decides');
@@ -989,11 +989,10 @@ describe('a private page left open', () => {
     }
   };
 
-  it('is not loaded again where no cookie can be read, whatever mark the server wrote', () => embeddedOrNot(async (embed) => {
+  it('is loaded again only once in each visit where no cookie can be read', () => embeddedOrNot(async (embed) => {
     const tab = newTab();
     const counts = await loadsOf(tab, 2, () => draw({ path: PRIVATE, cookie: '', served: 'a1', user: OWNER, tab }));
-    assert.deepEqual(counts, [1, 1], `embedded: ${embed}`);
-    assert.deepEqual(tab.kept, {});
+    assert.deepEqual(counts, [2, 2], `embedded: ${embed}`);
   }));
 
   it('is not loaded again where reading the cookies throws, from the start or later', () => embeddedOrNot(async () => {
@@ -1057,6 +1056,53 @@ describe('a private page left open', () => {
       assert.deepEqual(drawn.reloaded, expected, `${mark}, embedded: ${embed}`);
     }
   }));
+
+  it('is loaded again until the pairs repeat when the marker goes round a few values', () => embeddedOrNot(async (embed) => {
+    for (const marks of [['a1', 'b2'], ['a1', 'b2', 'c3']]) {
+      const tab = newTab();
+      let at = 0;
+      const counts = await loadsOf(tab, 1, async () => {
+        const drawn = await draw({ path: PRIVATE, cookie: session(marks[at % marks.length]), user: OWNER, tab });
+        setMarker(marks[++at % marks.length]);
+        return drawn;
+      });
+      assert.deepEqual(counts, [marks.length + 1], `${marks}, embedded: ${embed}`);
+    }
+  }));
+
+  it('is emptied and loaded again in every frame of a page, which share what the tab keeps', () => embeddedOrNot(async (embed) => {
+    for (const type of ['navigate', 'reload']) {
+      const tab = Object.assign(newTab(), { type });
+      const first = await draw({ path: PRIVATE, cookie: session('a1'), user: OWNER, tab });
+      const second = await draw({ path: PRIVATE, cookie: session('a1'), user: OWNER, tab });
+      setMarker('b2');
+      turn(first, 'visible');
+      // What both do goes to the globals of the last one drawn
+      assert.deepEqual(second.reloaded, AGAIN);
+      turn(second, 'visible');
+      assert.deepEqual(second.reloaded, [...AGAIN, ...AGAIN], `${type}, embedded: ${embed}`);
+    }
+  }));
+
+  // A page that was already loaded again for these marks
+  const stayed = (served: string | null, read: string) => Object.assign(newTab(), { type: 'reload', kept: { 'loaded-again': JSON.stringify([JSON.stringify([served, read])]) } });
+
+  it('is loaded again at the sign-out of one that was served without a mark and stayed', () => embeddedOrNot(async (embed) => {
+    const drawn = await draw({ path: PRIVATE, cookie: 'moilolon-lang=en', user: OWNER, tab: stayed(null, 'a1') });
+    setMarker('a1');
+    turn(drawn, 'visible');
+    assert.deepEqual(drawn.reloaded, [], `it stays, embedded: ${embed}`);
+    setMarker(null);
+    turn(drawn, 'visible');
+    assert.deepEqual(drawn.reloaded, AGAIN, `embedded: ${embed}`);
+  }));
+
+  it('asks home who is there when it stays', async () => {
+    const drawn = await draw({ path: PRIVATE, cookie: session('b2'), served: 'a1', user: OWNER, tab: stayed('a1', 'b2') });
+    assert.deepEqual(drawn.reloaded, []);
+    assert.equal(drawn.asked.length, 1);
+    assert.match(drawn.account.innerHTML, /class="who"/);
+  });
 
   it('is loaded again only once where the tab keeps nothing', () => embeddedOrNot(async (embed) => {
     const tab = Object.assign(newTab(), { storage: false });

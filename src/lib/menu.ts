@@ -143,14 +143,30 @@ const LOADED_AGAIN = 'loaded-again';
 // Whether this page comes from a reload, asked for here or by the visitor, and not from a link
 const isReload = () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
 
+// The pairs this page was already loaded again for, read as it starts: what is kept later is of another
+// frame of the tab, which shares the storage. The same marks may be of another change later (home gave
+// every session the same one, and having none is always the same), so each visit begins anew, but not
+// a reload, which may be the one asked for here
+function loadsBefore(): string[] {
+  try {
+    if (isReload()) {
+      return JSON.parse(sessionStorage.getItem(LOADED_AGAIN) ?? '[]');
+    }
+    sessionStorage.removeItem(LOADED_AGAIN);
+  } catch {
+    // No storage: nothing was kept
+  }
+  return [];
+}
+
 /** Empties the page and loads it again, unless that was already done for the same marks. Says whether it did. */
-function loadAgain(served: string | null, read: string | null) {
+function loadAgain(done: string[], served: string | null, read: string | null) {
   const pair = JSON.stringify([served, read]);
+  if (done.includes(pair)) {
+    return false;
+  }
   try {
     const pairs: string[] = JSON.parse(sessionStorage.getItem(LOADED_AGAIN) ?? '[]');
-    if (pairs.includes(pair)) {
-      return false;
-    }
     sessionStorage.setItem(LOADED_AGAIN, JSON.stringify([...pairs, pair]));
   } catch {
     // Nowhere to keep it: what comes from a reload is not loaded again
@@ -163,19 +179,6 @@ function loadAgain(served: string | null, read: string | null) {
   return true;
 }
 
-// The same marks may be of another change later: home gave every session the same one, and having
-// none is always the same. So each visit begins anew, but not a reload, which may be the one asked
-// for here
-function forgetLoads() {
-  try {
-    if (!isReload()) {
-      sessionStorage.removeItem(LOADED_AGAIN);
-    }
-  } catch {
-    // No storage: nothing was kept
-  }
-}
-
 const sameUser = (a: User | null, b: User | null) => a?.name === b?.name && a?.avatar === b?.avatar && a?.role === b?.role;
 
 /** Starts the menu of the page at `path`, and returns what tells it that another page is shown. */
@@ -183,11 +186,11 @@ export function startMenu(path: string) {
   setup();
   let entry = shownAt(path);
   // A private page may have been on its way while the session changed: it starts from the mark the
-  // server wrote. If no cookie at all can be read there is nothing to compare it with, and it stays, as
-  // it did before there were marks: the server decided for this request. (Where reading them throws,
-  // the menu does not start, as then.) Once one was read, having none is having signed out
+  // server wrote. Without a mark to read, the visitor has signed out. A browser that hides its cookies
+  // from the scripts looks the same: there the page is loaded twice in each visit, and stays. (Where
+  // reading them throws, the menu does not start, as before there were marks.)
   const served = entry?.private ? document.getElementById('private-menu')!.dataset.mark ?? null : null;
-  let mark = entry?.private && document.cookie ? served : sessionMark(document.cookie);
+  let mark = entry?.private ? served : sessionMark(document.cookie);
   const isChanged = () => {
     try {
       return sessionMark(document.cookie) !== mark;
@@ -195,9 +198,7 @@ export function startMenu(path: string) {
       return false;
     }
   };
-  if (entry?.private) {
-    forgetLoads();
-  }
+  const done = entry?.private ? loadsBefore() : [];
   // Loads the page again for the mark just read, and says whether it did. One that stayed as it was is
   // right again when the mark goes back to the one the server wrote
   let stayed = false;
@@ -205,7 +206,7 @@ export function startMenu(path: string) {
     if (stayed && mark !== null && mark === served) {
       return false;
     }
-    stayed = !loadAgain(served, mark);
+    stayed = !loadAgain(done, served, mark);
     return !stayed;
   };
   // Another tab may have changed the session while this one was hidden, or another window beside it

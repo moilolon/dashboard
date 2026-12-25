@@ -108,7 +108,10 @@ the process).
     `menu.ts`), and its gate decides. What comes has the mark the browser sent, so it does not loop.
     Should it come as it was, it is not asked for twice: the pairs of marks (written and read) it was
     loaded again for stay in `sessionStorage` (`loaded-again`), until the page is opened by anything
-    but a reload. Where no cookie can be read from the start, it is not loaded again.
+    but a reload. A browser that hides its cookies from the scripts loads it twice in each visit.
+    - Limit: with `sessionStorage` refused, a page got by a reload is never emptied again.
+    - Limit: a private frame does not hear the focus of the page around it, only its own and the
+      window being hidden and shown.
 - `public/` holds `favicon.svg` and `robots.txt`. `vercel.json` fixes the framework.
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and
