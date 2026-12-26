@@ -353,9 +353,11 @@ describe('the groups of the menu', () => {
 
   it('put the messages in Portfolio, after the others, for the owner', () => {
     const menu = names(menuOf(['owner'])!);
-    assert.deepEqual(menu.slice(0, 2), [['General', ['/']], ['Shopping', ['/groceries/']]]);
-    // The owner may have other private panels
-    assert.deepEqual(menu.slice(2).find(([title]) => title === 'Portfolio'), ['Portfolio', ['/p/messages/']]);
+    // The owner may have other private panels, also in these groups
+    names(PUBLIC_MENU).forEach(([title, paths], i) => {
+      assert.deepEqual([menu[i][0], menu[i][1].slice(0, paths.length)], [title, paths]);
+    });
+    assert.ok(menu.slice(PUBLIC_MENU.length).find(([title]) => title === 'Portfolio')?.[1].includes('/p/messages/'));
   });
 
   it('may mix public and private entries', () => {
@@ -448,6 +450,9 @@ describe('the private panels of two roles', () => {
     for (const [path, role] of [['/p/ledger/', 'family'], ['/p/chores/', 'owner'], ['/p/ledger/', 'viewer']]) {
       const drawn = await draw({ ...site, path, user: user(role), server: broken });
       assert.equal(drawn.saved.menu, undefined, `${path} as ${role}`);
+      // Nor when that role was the one kept in this session: the menu in the page is of the page, not theirs
+      const known = await draw({ ...site, path, user: user(role), kept: JSON.stringify(user(role)), keptMenu: JSON.stringify(menuOf([role], catalogue)), server: broken });
+      assert.equal(known.saved.menu, undefined, `${path} as ${role}, who was kept`);
     }
     // The page of both says what both see, until the server answers with the rest
     for (const role of roles) {
@@ -480,6 +485,17 @@ describe('the private panels of two roles', () => {
   // Without it here the browser would never ask for the menu of the role
   it('are, in the site, of the roles that the browser asks for', () => {
     assert.deepEqual([...new Set(PRIVATE_MENU.flatMap((g) => g.entries.flatMap((e) => e.roles)))].sort(), [...ROLES].sort());
+  });
+
+  // Every visitor downloads that list
+  it('are not named by the list of roles, which has names of roles alone', () => {
+    const names = PRIVATE_MENU.flatMap((g) => [g, ...g.entries]).flatMap(({ title }) => [title.en, title.es]);
+    const addresses = PRIVATE_MENU.flatMap((g) => g.entries.flatMap((e) => e.path.split('/')));
+    const taken = [...names, ...addresses].map((name) => name.toLowerCase());
+    for (const role of ROLES as readonly unknown[]) {
+      assert.ok(typeof role === 'string' && /^[a-z]+$/.test(role), `${JSON.stringify(role)} is one word`);
+      assert.ok(!taken.includes(role), `${role} is the name of a private panel`);
+    }
   });
 });
 
@@ -1399,6 +1415,7 @@ describe('the menu in the page, before its script starts', () => {
     const viewer = await draw({ cookie: SIGNED, fails: true, kept: JSON.stringify({ ...OWNER, role: 'viewer' }) });
     assert.match(viewer.painted.account, /class="who"/);
     assert.doesNotMatch(viewer.painted.groups, /messages/);
+    assert.equal((document.documentElement.dataset as Record<string, string>).visitor, undefined, 'the bar waits for nothing: the role has no menu');
     const nobody = await draw({ kept });
     assert.doesNotMatch(nobody.painted.account, /class="who"/);
     assert.doesNotMatch(nobody.painted.groups, /messages/);

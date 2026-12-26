@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { setLanguage } from './format.ts';
 import { builtGroceries } from './groceries.ts';
-import { icon } from './menu-markup.ts';
+import { icon, PUBLIC_MENU } from './menu-markup.ts';
+import { ROLES } from './panels.ts';
 import { preparePrices } from './prices.ts';
 import { menuOf, PRIVATE_MENU } from './private-menu.ts';
 import { summaryParts } from './summary.ts';
@@ -37,10 +38,12 @@ describe('the script of the head, as built', { skip: built ? false : 'no build i
 });
 
 const PRIVATE = PRIVATE_MENU.flatMap((group) => group.entries);
+// A private entry may go in a public group, whose name says nothing of it
+const PRIVATE_GROUPS = PRIVATE_MENU.filter(({ title }) => !PUBLIC_MENU.some((group) => group.title.en === title.en && group.title.es === title.es));
 // What says something of a private entry, whatever its case: the names of its group and its own in both
 // languages, the last part of its address and the shapes of its icon
 const PRIVATE_WORDS = [
-  ...[...PRIVATE_MENU, ...PRIVATE].flatMap(({ title }) => [title.en, title.es]),
+  ...[...PRIVATE_GROUPS, ...PRIVATE].flatMap(({ title }) => [title.en, title.es]),
   ...PRIVATE.flatMap(({ path, icon }) => [path.split('/').at(-2)!, ...[...icon.matchAll(/<[^>]+>/g)].map(([shape]) => shape.match(/ d="([^"]+)"/)?.[1] ?? shape)]),
 ].map((word) => word.toLowerCase());
 
@@ -68,6 +71,11 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       for (const text of [html, readFileSync(page.replace(/html$/, 'rsc'), 'utf8'), ...styles]) {
         assert.deepEqual(PRIVATE_WORDS.filter((word) => text.toLowerCase().includes(word)), []);
       }
+    });
+
+    it(`gives its script in ${path} the names of the roles, and nothing more of them`, () => {
+      const script = read().match(/<script id="menu-paint">([\s\S]*?)<\/script>/)![1];
+      assert.ok(script.endsWith(`</svg>",${JSON.stringify(ROLES)});}catch(e){}})();`), script.slice(-200));
     });
 
     it(`is completed by its script in ${path} with what the browser remembers`, () => {

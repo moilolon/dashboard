@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, it } from 'node:test';
@@ -10,8 +10,9 @@ import { config, proxy } from '../proxy.ts';
 import { freePort } from './free-port.ts';
 import { startMessages } from './messages.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
+import { PUBLIC_MENU } from './menu-markup.ts';
 import { ROLES } from './panels.ts';
-import { menuOf, MESSAGES_PATH, PRIVATE_MENU } from './private-menu.ts';
+import { menuOf, MESSAGES_PATH, PRIVATE_MENU, privateMenuScript } from './private-menu.ts';
 
 // /p/messages on the built site (`next start`, so it needs `npm run build` first) against a
 // Supabase made here: it signs the tokens with its own key and serves the table. Nothing
@@ -22,6 +23,18 @@ const skip = built ? false : 'no build in .next: run `npm run build` first';
 
 // Every private panel is behind the proxy and has a gate of its own: the tests of both go through this list
 const PANELS = PRIVATE_MENU.flatMap((group) => group.entries);
+
+// Every text of the private panels, their titles among them: each one takes its own from a
+// <panel>-strings.ts (public-scripts.test.ts checks that it does)
+const TEXTS: string[] = (await Promise.all(readdirSync('src/lib').filter((file) => /^[\w-]+-strings\.ts$/.test(file)).map((file) => import(`./${file}`))))
+  .flatMap((file) => Object.values(file)).flatMap((languages) => Object.values(languages as object)).flatMap((texts) => Object.values(texts as Record<string, string>));
+/** Some HTML with nothing escaped, neither as in an attribute nor as in a script: a text in it is found as it is written here. */
+const plain = (text: string) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#x27;', '\'').replaceAll('&amp;', '&').replaceAll('\\u003c', '<').replaceAll('\\', '');
+/** Whether some HTML says a text: anywhere when it has several words, and between tags or quotes when it is only one. */
+const says = (body: string, text: string) => {
+  const [inside, wanted] = [plain(body), plain(text)];
+  return /\s/.test(wanted) ? inside.includes(wanted) : ['>', '"', '\''].some((open) => ['<', '"', '\''].some((end) => inside.includes(open + wanted + end)));
+};
 
 const b64 = (data: unknown) => Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)).toString('base64url');
 const newKey = () => crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -549,9 +562,11 @@ describe('/p/messages, as built', { skip }, () => {
       const answer = await visit(token, expired);
       assert.equal(answer.status, 307);
       assert.equal(answer.location, location);
-      for (const secret of ['ana@example.com', '<main', 'private-menu', ...PRIVATE_MENU.map((group) => group.title.en), MESSAGES_STRINGS.en['messages.pageTitle'], MESSAGES_STRINGS.en['messages.search']]) {
+      const groups = PRIVATE_MENU.map((group) => group.title.en).filter((title) => !PUBLIC_MENU.some((group) => group.title.en === title));
+      for (const secret of ['ana@example.com', '<main', 'private-menu', ...groups]) {
         assert.ok(!answer.body.includes(secret), secret);
       }
+      assert.deepEqual(TEXTS.filter((text) => says(answer.body, text)), []);
       assert.equal(asked.length, 0, 'the table is not read');
     };
     // Only the proxy tells the page which address was asked for: without it there is no ?next=
@@ -562,6 +577,13 @@ describe('/p/messages, as built', { skip }, () => {
         const { status, body } = await visit(await sign(key, { user_role: role }));
         assert.equal(status, 200, role);
         assert.ok(body.includes('<main'));
+        // What the page writes of the menu is of this page, and only what all its roles see
+        const written = [...body.matchAll(/<script id="private-menu" data-path="([^"]*)"[^>]*>([\s\S]*?)<\/script>/g)].map(([, of, script]) => [of, script]);
+        assert.deepEqual(written, [[path, privateMenuScript(path)]]);
+        const seen = menuOf(roles)!.flatMap((group) => group.entries.map((entry) => entry.path));
+        for (const other of PANELS.filter((panel) => !seen.includes(panel.path))) {
+          assert.ok(!plain(body).includes(other.path) && ![other.icon, other.title.en, other.title.es].some((text) => says(body, text)), `${path} names ${other.path}`);
+        }
         if (path === MESSAGES_PATH) {
           assert.ok(body.includes('ana@example.com'));
           assert.equal(asked.length, 1);
