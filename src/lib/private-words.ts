@@ -1,21 +1,21 @@
 // For the tests that look for private words in what is built or served: which words those are, and how
-// each one is looked for. They come from the catalogue, the texts of the private panels and the tables
-// that are read, so a new panel or role needs no edit here, unless its name is a common word (COMMON).
-// No code of the site imports this file.
+// each one is looked for. They come from the catalogue (the roles too), the texts of the private panels
+// and the tables that are read, so a new panel or role needs no edit here, unless its name is a common
+// word (COMMON). No code of the site imports this file.
 
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { SETTING_COOKIES } from './home.ts';
 import { PUBLIC_MENU, type Words } from './menu-markup.ts';
-import { PRIVATE_MENU } from './private-menu.ts';
+import { PRIVATE_MENU, ROLES } from './private-menu.ts';
 import { STRINGS } from './strings.ts';
 
 /**
- * The titles, groups and addresses of the private panels, in small letters, that the site or Next also
- * use for something else. Any other is looked for anywhere. This list is written by hand on purpose:
- * worked out from what the site says, a word that leaked would count as a common one. A word goes in it
- * only with the owner's yes.
+ * The titles, groups and addresses of the private panels, and the names and labels of the roles, in small
+ * letters, that the site or Next also use for something else. Any other is looked for anywhere. This list
+ * is written by hand on purpose: worked out from what the site says, a word that leaked would count as a
+ * common one. A word goes in it only with the owner's yes.
  *
  * - `alone`: the title is only looked for as a whole text («Home» between quotes or tags).
  * - `never`: it is not looked for, as a public page says that very text («Settings»). Nor is a text of the
@@ -218,6 +218,12 @@ function word(text: string) {
   const [small, capital] = [text[0].toLowerCase(), text[0].toUpperCase()].map((first) => escaped(first + text.slice(1)));
   return new RegExp(`(?i:(?<![\\p{L}\\p{N}])${escaped(text)}(?![\\p{L}\\p{N}]))|(?<=\\p{Ll})${capital}(?!\\p{Ll})|(?<![\\p{L}\\p{N}])(?:${small}|${capital})(?=\\p{Lu})`, 'u');
 }
+// The name or the label of a role, whole. Not inside a longer name, as `ownerDocument`, which is of every
+// browser, and `ownerStack`, of Next, unless it ends it (`isOwner`)
+function roleWord(text: string) {
+  const capital = escaped(text[0].toUpperCase() + text.slice(1));
+  return new RegExp(`(?i:(?<![\\p{L}\\p{N}])${escaped(text)}(?![\\p{L}\\p{N}]))|(?<=\\p{Ll})${capital}(?![\\p{L}\\p{N}])`, 'u');
+}
 /** A text by itself: between quotes or tags. */
 const whole = (text: string) => new RegExp(`["'\`>]\\s*${escaped(text)}\\s*["'\`<\\\\]`);
 
@@ -236,16 +242,18 @@ export interface Panels {
   menu: readonly { title: Words; entries: readonly { path: string; icon: string; title: Words }[] }[];
   texts: readonly Record<string, string>[];
   tables: readonly string[];
+  /** The roles, by name, with the label of each. */
+  roles: Record<string, Words>;
   common: Common;
 }
 
 /** What must not be found, by what it is. In a script a word is looked for as such: the code of the libraries has any of them inside another («files» in `polyfillFiles`). */
-function forbidden({ menu, texts, tables, common }: Panels, script: boolean) {
+function forbidden({ menu, texts, tables, roles, common }: Panels, script: boolean) {
   const found = new Map<string, RegExp>();
-  const add = (what: string, text: string, otherwise: RegExp) => {
+  const add = (what: string, text: string, otherwise: RegExp, inScript = word) => {
     const how = common[text.toLowerCase()];
     if (how !== 'never') {
-      found.set(`${what}: ${text}`, how ? otherwise : script ? word(text) : new RegExp(escaped(text), 'iu'));
+      found.set(`${what}: ${text}`, how ? otherwise : script ? inScript(text) : new RegExp(escaped(text), 'iu'));
     }
   };
   for (const { title, entries } of menu) {
@@ -264,6 +272,9 @@ function forbidden({ menu, texts, tables, common }: Panels, script: boolean) {
         found.set(`icon: ${shape}`, new RegExp(escaped(shape.match(/ d="([^"]+)"/)?.[1] ?? shape)));
       }
     }
+  }
+  for (const text of new Set(Object.entries(roles).flatMap(([role, label]) => [role, ...Object.values(label)]))) {
+    add('role', text, whole(text), roleWord);
   }
   // A name of one word («history») is one that any code has: it is looked for where a table is named
   for (const table of tables) {
@@ -300,7 +311,7 @@ interface Find {
 }
 
 /** Looks for the private things of some panels, those of the site if not given, in a text or in a file of .next/static. */
-export function searcher(panels: Panels = { menu: PRIVATE_MENU, texts: PRIVATE_TEXTS, tables: TABLES, common: COMMON }) {
+export function searcher(panels: Panels = { menu: PRIVATE_MENU, texts: PRIVATE_TEXTS, tables: TABLES, roles: ROLES, common: COMMON }) {
   const [page, script] = [forbidden(panels, false), forbidden(panels, true)];
   const search = (text: string, patterns: typeof page): Find[] => {
     const all = readings(text).replace(PRODUCT, '');
@@ -322,7 +333,7 @@ export function assertNone(found: Find[], file: string) {
   assert.deepEqual(found, [], `${file} is public and has private things in it:
   ${found.map(({ what, around }) => `${what}   in   …${around}…`).join('\n  ')}
 If one got there by mistake, it is a leak: take it out of the public pages, or of strings.ts.
-If a title or an address is a common word that the site or Next use for something else, write it in COMMON (src/lib/private-words.ts), in small letters: { word: 'alone' }, or 'never' if it still fails (it also covers a text that is only that word). A word goes there only with the owner's yes: it is no longer looked for, and a later leak of it would not be seen.
+If a title, an address or a role is a common word that the site or Next use for something else, write it in COMMON (src/lib/private-words.ts), in small letters: { word: 'alone' }, or 'never' if it still fails (it also covers a text that is only that word). A word goes there only with the owner's yes: it is no longer looked for, and a later leak of it would not be seen.
 If it is anything else (a whole address, an icon, a text, a key or a table), change its name in the private panel.
 `);
 }

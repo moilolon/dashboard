@@ -18,7 +18,7 @@ the process).
 - `src/app/globals.css` (themes, light and dark) and `src/lib/` are shared by every page:
   `settings.ts` (the settings and where they come from), `format.ts` (language, texts and
   formats), `strings.ts` (every public text, by key, in English and Spanish), `panels.ts`
-  (the public panels and the roles that have private ones), `menu-markup.ts`,
+  (the public panels), `menu-markup.ts`,
   `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries: lines of dates
   and values, written as money unless the chart is given another `format`, and bars of counts; it
   imports nothing of the prices),
@@ -41,19 +41,21 @@ the process).
   showing one. The inline script after it (`paintMenu`) completes it with what the browser remembers:
   who is signed in and the menu of their role. `menu.ts` takes it as it is and corrects it. From then on
   React must not write it again: that is why `Menu.tsx` keeps its first HTML.
-  - **Nothing of a private entry (name, group, path, icon) nor of the texts of its panel reaches a
-    visitor without a session**: not in the HTML, the data, the styles, the scripts or the manifests
-    of the build. The catalogue of panels is in two files for that: the public ones in `panels.ts`,
-    and the private ones, each with the `roles` that may enter it, in `private-menu.ts`, which only the
-    server reads (the proxy, `/p/menu/` and the private pages): a script of the browser must never
-    import it, nor the texts of a private panel (`messages-strings.ts`).
+  - **Nothing of a private entry (name, group, path, icon), nor of the texts of its panel, nor the name or
+    the label of a role, reaches a visitor without a session**: not in the HTML, the data, the styles, the
+    scripts or the manifests of the build. The catalogue of panels is in two files for that: the public
+    ones in `panels.ts`, and the private ones, each with the `roles` that may enter it, in
+    `private-menu.ts`, with `ROLES` (every role that the site knows and its label, the only place where
+    they are written), which only the server reads (the proxy, `/p/menu/` and the private pages): a script
+    of the browser must never import it, nor the texts of a private panel (`messages-strings.ts`).
     `public-scripts.test.ts` looks for all of it, and for the tables that the private panels read, in
     what is built, and follows every script a public page names.
   - `private-words.ts`, which only the tests import, takes those words from the catalogue, the
     `*-strings.ts` and the source, and looks for them anywhere (in a script, as a word of its own).
     What the site says or uses never makes a word public, or a leak would hide itself.
-    - A new panel or role needs no edit in the tests, unless a title, a group or an address of its is a
-      word that the site or Next use for something else («Home», «Settings»): the tests fail, with
+    - A new panel or role needs no edit in the tests, unless a title, a group or an address of its, or the
+      name or the label of the role, is a word that the site or Next use for something else («Home»,
+      «Settings», «family», which is in the `fontFamily` of the pages): the tests fail, with
       what is around the word and what to do. If it is no leak, the word goes by hand in `COMMON`
       (`private-words.ts`), in small letters: `'alone'`, to look for it only as a whole text, or
       `'never'` if a public file has that very text, which also covers a text of the panel that is only
@@ -62,8 +64,10 @@ the process).
     - **A word goes into `COMMON` only with the owner's yes**: a later leak of it would not be seen. When
       nothing public has it any more, a test fails until it is taken out.
     - Limits: a word cut by a value, in base64 or built by code is not found; nor is a text of one or
-      two words that a public page shows too («Show table»), leak or not; nor are the names of the
-      roles, which are public today.
+      two words that a public page shows too («Show table»), leak or not. The name and the label of a role
+      are looked for anywhere in the pages and the data, but in a script only as a whole word: it is not
+      found inside a longer name (`ownerMenu`, `owners`), unless it ends it (`isOwner`), as React and Next
+      have `ownerDocument` and `ownerStack`.
     - A text written by hand in a private page fails too. It is not found in a constant, a list with
       `map`, a prop of a component (`heading="…"`), the `value` of a button, `innerHTML`, the argument of
       a function or the title in `metadata` or `generateMetadata`. `&nbsp;` and a unit (`kWh`) are taken
@@ -72,24 +76,24 @@ the process).
     itself and says whom it answers for: 200 `{ role, label, menu }`; 403 `{ role, label, menu: null }`
     to a role that has no private panel; and 401 `{ menu: null }` without a session. `label` is the name
     of the role in both languages (`labelOf`, in `private-menu.ts`), null for one that the site does not
-    know. No cache keeps it. `menu.ts` asks for it once per page shown, after home
-    has said that the visitor has one of `ROLES` (`panels.ts`; today, `owner` alone), and keeps it in
-    `localStorage` (`menu`), from where the inline script draws it in the next page, once its shape is
-    checked. Without an answer the menu stays as it was, but one given to a role is neither drawn nor
-    kept for another.
+    know. No cache keeps it.
+  - `menu.ts` asks for it once and keeps the answer in `localStorage` (`menu`: `{ role, label, at, groups }`,
+    of the session whose mark is beside it), from where the inline script draws it in the next page, once its
+    shape is checked. It asks when home has said that the visitor has a role and nothing is kept of that role
+    in this session, by this tab or another, or it is over a day old: a session lasts weeks, and a new panel
+    has to show before. That a role has no private panel (`groups: null`) is kept too, so it is not asked for
+    in every page. The pages shown while the answer is on its way wait for that same call, which gives up
+    after ten seconds: the next page asks again.
+    - **What is kept is only drawn for the role that home says**: the scripts compare the two, and so have
+      no list of roles. An answer for another role is left aside, and without one the menu stays as it was.
+    - The panel of the account names the role with that `label`, and has no line for it when it is null.
   - A private page writes its menu itself, after its gate (`src/components/PrivateMenu.tsx`), before the
-    first paint: the whole menu of the role of whoever entered, which it notes (`data-role` of
-    `#entries`). So the menu does not move after it, and `menu.ts` keeps it without asking `/p/menu/`,
-    unless home says another role. It also says the panel the page is of (`data-path`), which is how
-    `menu.ts` knows that the page is private.
+    first paint: the whole menu of the role of whoever entered, which it notes with its label (`data-role`
+    and `data-label` of `#entries`). So the menu does not move after it, and `menu.ts` keeps it without
+    asking `/p/menu/`, unless home says another role. It also says the panel the page is of (`data-path`),
+    which is how `menu.ts` knows that the page is private.
   - **An address belongs to the panel whose path it starts with**, the longest if several do: so
     `/p/<panel>/more/` opens to the roles of `/p/<panel>/` (`panelAt`, for the proxy and the gate).
-  - Limits, for when there is a second role:
-    - The names in `ROLES` are public: they go in the inline script of every page and in the script of
-      the menu. They say that a role has a private panel, not which one nor how many, and nothing else
-      may go in that list (`menu.test.ts`). To avoid it, `menu.ts` would ask `/p/menu/` for any visitor
-      with a role, and `paintMenu` go by the menu kept.
-    - The panel of the account only names the role of the owner (`renderAccount` in `menu.ts`).
 - **A public page keeps its place after the first paint**, embedded or not. The build writes what the page opens
   with, from `groceries/prices.json` and in both languages (`src/lib/both.ts`,
   `src/components/Built.tsx`), with the same functions its script draws it with (`summaryParts`,
@@ -140,9 +144,10 @@ the process).
   sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
   summary from a private one. It asks home's `/api/session` once per page shown, only with the
   `moilolon-session` cookie (`readSession`, in `src/lib/session.ts`; the address and the cookie are
-  in `src/lib/home.ts`); the private entries are asked for after its answer. The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn
-  from it until home answers. It is forgotten without the cookie, on *Sign out* and when home says
-  there is nobody; when home does not answer, it stays.
+  in `src/lib/home.ts`); the private entries are asked for after its answer, when they are
+  not kept. The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn from
+  it until home answers. It is forgotten without the cookie, on *Sign out* and when home says there is
+  nobody; when home does not answer, it stays.
   - What is kept (name and menu) belongs to one session: its mark, the value of `moilolon-session`,
     goes beside it (`session` in `localStorage`), and with another mark nothing kept is drawn and it
     is forgotten: before the first paint, at a change of panel, and when the page is brought back, its
@@ -193,8 +198,8 @@ the process).
   its folder in `src/app/p/`, with `const { role } = await enterPanel(PATH)` first (the gate, over
   `requireRole` of `@moilolon/auth`) and `<PrivateMenu path={PATH} role={role} />` before its content
   (its menu, and the script that empties the page when it is left), its entry in `private-menu.ts`
-  instead of `MENU`, with its `roles` (one that has no private panel yet goes in `ROLES` too, and its
-  name in `LABELS`), its title in `generateMetadata` through `titleToEnter`, which gives it only to who
+  instead of `MENU`, with its `roles` (a new one goes in `ROLES` first, in the same file, with its
+  label), its title in `generateMetadata` through `titleToEnter`, which gives it only to who
   may enter, its texts in a `src/lib/*-strings.ts` that only the server imports
   (`public-scripts.test.ts` finds it by that name, and fails with a text written by hand in the page)
   and no card. A page under the one of a panel (`/p/<panel>/more/`) needs no entry, but the same gate

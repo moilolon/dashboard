@@ -9,7 +9,7 @@ export interface User {
   role: string | null;
 }
 
-// Where the last answer of home is kept, and the menu that goes with it when its role has one. In
+// Where the last answer of home is kept, and what the server of this site said of its role. In
 // localStorage, so that a new tab and the next visit have it too. The mark of the session they belong
 // to goes beside them: they are only read in that session, and forgotten when a page is next opened
 // in another one or in none.
@@ -47,7 +47,20 @@ export function forgetOthers(mark: string | null) {
   }
 }
 
-/** Keeps who the visitor is, the mark of their session and the menu of their role, if it has one; or forgets it all with null. */
+/** What was kept of the role of the visitor in the session of `mark`, by any tab, as it was written. */
+export function rememberedMenu(mark: string | null): unknown {
+  try {
+    return (localStorage.getItem(rememberedKeys.session) ?? UNMARKED) === mark ? JSON.parse(localStorage.getItem(rememberedKeys.menu) ?? 'null') : null;
+  } catch {
+    // No storage, or not what was kept
+    return null;
+  }
+}
+
+/**
+ * Keeps who the visitor is, the mark of their session and what is known of their role, if anything; or
+ * forgets it all with null.
+ */
 export function rememberUser(user: User | null, mark: string | null = null, menu: string | null = null) {
   try {
     for (const [key, value] of [[rememberedKeys.account, user && JSON.stringify(user)], [rememberedKeys.menu, menu], [rememberedKeys.session, user && mark]] as const) {
@@ -83,16 +96,21 @@ export async function readSession(cookie: string, ask: typeof fetch = fetch): Pr
 }
 
 /**
- * The menu of the visitor's role, private entries included, from the server of this site, which checks
- * the session by itself: null when it says the role has none, or undefined when it could not say.
+ * What the server of this site, which checks the session by itself, says of the role of the visitor: which
+ * one it is, how it is called and its whole menu, or null when it has no private entry. With the moment
+ * it came. It is undefined when the server could not say, or not in ten seconds: the pages shown
+ * meanwhile wait for this call, and a later one has to be able to ask again.
  */
 export async function readRoleMenu(ask: typeof fetch = fetch): Promise<unknown> {
   try {
-    const response = await ask('/p/menu/');
-    if (response.status === 403) {
-      return null;
+    const response = await ask('/p/menu/', { signal: AbortSignal.timeout(10_000) });
+    const none = response.status === 403;
+    if (!response.ok && !none) {
+      return undefined;
     }
-    return response.ok ? (await response.json()).menu : undefined;
+    const { role, label, menu } = await response.json();
+    // A menu comes with a 200, and that there is none with a 403
+    return none === (menu === null) ? { role, label, at: Date.now(), groups: menu } : undefined;
   } catch {
     return undefined;
   }

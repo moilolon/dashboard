@@ -1,14 +1,17 @@
-// The private panels of the catalogue (the public ones are in panels.ts), with the roles that may enter
-// each, and what a role sees of them. Only the server reads this file: the proxy, /p/menu/ and the
-// private pages. No script of the browser may import it, or its entries would reach everybody:
-// public-scripts.test.ts looks for them in what is built.
+// The roles of the site and the private panels of the catalogue (the public ones are in panels.ts), with
+// the roles that may enter each, and what a role sees of them. Only the server reads this file: the
+// proxy, /p/menu/ and the private pages. No script of the browser may import it, or its entries would
+// reach everybody: public-scripts.test.ts looks for them in what is built.
 //
 // A new private dashboard is an entry here and its folder, whose page starts with its gate (enterPanel)
 // and writes its <PrivateMenu>. The proxy, the menus and the tests take the rest from the entry.
 
 import { getSession, requireRole } from '@moilolon/auth';
 import { type Group, html, PUBLIC_MENU, type Words } from './menu-markup.ts';
-import { type Role } from './panels.ts';
+
+/** The roles that this site knows, and how each one is called. An entry takes no role that is not here. */
+export const ROLES = { owner: { en: 'Owner', es: 'Propietario' } } satisfies Record<string, Words>;
+export type Role = keyof typeof ROLES;
 
 export interface PrivateGroup<R extends string = Role> {
   title: Words;
@@ -18,11 +21,8 @@ export interface PrivateGroup<R extends string = Role> {
 // The functions below take any catalogue, for the tests to have one with more roles
 type Catalogue = readonly PrivateGroup<string>[];
 
-/** How each role is called. */
-const LABELS: Record<Role, Words> = { owner: { en: 'Owner', es: 'Propietario' } };
-
-/** The name of a role, or null for one that this site does not know. */
-export const labelOf = (role: string | null): Words | null => (role !== null && Object.hasOwn(LABELS, role) ? LABELS[role as Role] : null);
+/** How a role is called, or null for one that this site does not know. */
+export const labelOf = (role: string | null, roles: Record<string, Words> = ROLES): Words | null => (role !== null && Object.hasOwn(roles, role) ? roles[role] : null);
 
 /** The address of the messages panel, which its page marks in the menu too. */
 export const MESSAGES_PATH = '/p/messages/';
@@ -118,13 +118,14 @@ const literal = (value: string) => JSON.stringify(value).replaceAll('<', '\\u003
 
 /**
  * What completes the menu in the private page at `path`, with its panel marked: the menu of `role`, the
- * one of the visitor who entered. As paintMenu, it notes what it draws; and whose it is, for menu.ts.
+ * one of the visitor who entered. As paintMenu, it notes what it draws; and, for menu.ts, whose it is and
+ * how that role is called.
  */
-export function privateMenuScript(path: string, role: string, catalogue: Catalogue = PRIVATE_MENU) {
+export function privateMenuScript(path: string, role: string, catalogue: Catalogue = PRIVATE_MENU, roles: Record<string, Words> = ROLES) {
   const panel = panelOf(path, catalogue);
   if (!panel.roles.includes(role)) {
     throw new Error(`${path} is not for the role of this visitor`);
   }
   const menu = menuOf([role], catalogue)!;
-  return `(function(){var e=document.getElementById('entries');e.innerHTML=${literal(html.entries(menu, panel.path))};e.dataset.painted=${literal(JSON.stringify(menu))};e.dataset.role=${literal(role)};})();`;
+  return `(function(){var e=document.getElementById('entries');e.innerHTML=${literal(html.entries(menu, panel.path))};e.dataset.painted=${literal(JSON.stringify(menu))};e.dataset.role=${literal(role)};e.dataset.label=${literal(JSON.stringify(labelOf(role, roles)))};})();`;
 }

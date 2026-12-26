@@ -4,9 +4,8 @@ import { describe, it } from 'node:test';
 import { setLanguage } from './format.ts';
 import { builtGroceries } from './groceries.ts';
 import { icon } from './menu-markup.ts';
-import { ROLES } from './panels.ts';
 import { preparePrices } from './prices.ts';
-import { menuOf, PRIVATE_MENU } from './private-menu.ts';
+import { labelOf, menuOf, PRIVATE_MENU } from './private-menu.ts';
 import { summaryParts } from './summary.ts';
 
 // The script of the <head> comes from the source of compiled functions (settings.ts). This runs
@@ -67,9 +66,9 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       }
     });
 
-    it(`gives its script in ${path} the names of the roles, and nothing more of them`, () => {
+    it(`gives its script in ${path} nothing of the roles`, () => {
       const script = read().match(/<script id="menu-paint">([\s\S]*?)<\/script>/)![1];
-      assert.ok(script.endsWith(`</svg>",${JSON.stringify(ROLES)});}catch(e){}})();`), script.slice(-200));
+      assert.ok(script.endsWith('</svg>");}catch(e){}})();'), script.slice(-200));
     });
 
     it(`is completed by its script in ${path} with what the browser remembers`, () => {
@@ -77,7 +76,7 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       const link = { href: 'https://moilolon.com/login' };
       const slot = { innerHTML: '', dataset: {} as Record<string, string>, querySelector: () => link };
       const entries = { innerHTML: '', dataset: {}, querySelector: () => ({ getAttribute: () => path }) };
-      const kept: Record<string, string> = { account: '{"name":"Ana <b>","avatar":"https://example.com/a.png","role":"owner"}', menu: JSON.stringify(menuOf(['owner'])) };
+      const kept: Record<string, string> = { account: '{"name":"Ana <b>","avatar":"https://example.com/a.png","role":"owner"}', menu: JSON.stringify({ role: 'owner', label: labelOf('owner'), at: 1, groups: menuOf(['owner']) }) };
       const root = { dataset: { embed: 'false' } as Record<string, string>, lang: 'es' };
       const run = (cookie: string) => {
         const document = { cookie, documentElement: root, getElementById: (id: string) => (id === 'account' ? slot : entries) };
@@ -98,7 +97,24 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       delete kept.menu;
       run('moilolon-session=1');
       assert.equal(root.dataset.visitor, 'unknown', 'an owner whose entries are not kept');
+      // What was kept before it said its role: the page takes it as nothing
       delete root.dataset.visitor;
+      kept.menu = JSON.stringify(menuOf(['owner']));
+      run('moilolon-session=1');
+      assert.equal(root.dataset.visitor, 'unknown');
+      assert.equal(entries.innerHTML, '');
+      // Nor is it drawn for a role that is not the one it is of, whatever they are called
+      delete root.dataset.visitor;
+      kept.menu = menu.replace('"role":"owner"', '"role":"another"');
+      run('moilolon-session=1');
+      assert.equal(root.dataset.visitor, 'unknown');
+      assert.equal(entries.innerHTML, '');
+      // And of one with no private panel there is nothing to wait for
+      delete root.dataset.visitor;
+      kept.menu = '{"role":"owner","label":null,"at":1,"groups":null}';
+      run('moilolon-session=1');
+      assert.equal(root.dataset.visitor, undefined);
+      assert.equal(entries.innerHTML, '');
       kept.menu = menu;
       run('moilolon-session=1');
       assert.equal(root.dataset.visitor, undefined);

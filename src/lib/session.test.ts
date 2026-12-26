@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { readSession } from './session.ts';
+import { readRoleMenu, readSession } from './session.ts';
 
 const OWNER = { name: 'Ana', avatar: null, role: 'owner' };
 
@@ -39,5 +39,25 @@ describe('the session', () => {
       throw new TypeError('fetch failed');
     }) as typeof fetch;
     assert.equal(await readSession('moilolon-session=1', down), undefined);
+  });
+});
+
+describe('what the server says of a role', () => {
+  const said = async (body: string, status = 200) => {
+    const from = Date.now();
+    const answer = await readRoleMenu((async () => new Response(body, { status })) as unknown as typeof fetch) as { at: number } | undefined;
+    assert.ok(!answer || (answer.at >= from && answer.at <= Date.now()), 'with the moment it came');
+    return answer && { ...answer, at: 0 };
+  };
+
+  it('is its menu, or that it has none, with its name', async () => {
+    assert.deepEqual(await said('{"role":"a","label":{"en":"A","es":"A"},"menu":[1]}'), { role: 'a', label: { en: 'A', es: 'A' }, at: 0, groups: [1] });
+    assert.deepEqual(await said('{"role":"a","label":null,"menu":null}', 403), { role: 'a', label: null, at: 0, groups: null });
+  });
+
+  it('is not known without a session, when the server fails, or when the body is not of its status', async () => {
+    for (const [body, status] of [['{"menu":null}', 401], ['{"role":"a","label":null,"menu":[1]}', 500], ['{"role":"a","label":null,"menu":null}', 500], ['{"role":"a","label":null,"menu":null}', 200], ['{"role":"a","label":null,"menu":[1]}', 403], ['{"role":"a"}', 403], ['Forbidden', 403], ['<html>', 200], ['null', 200]] as const) {
+      assert.equal(await said(body, status), undefined, `${status} ${body}`);
+    }
   });
 });

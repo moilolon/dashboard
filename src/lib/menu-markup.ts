@@ -5,11 +5,12 @@
 // Every text is written in both languages and the stylesheet shows the one of <html data-lang>.
 //
 // Which panels there are is in panels.ts. Every visitor downloads this file, so nothing of a private
-// entry is here: those are in private-menu.ts, on the server, which gives each role its own (/p/menu/).
-// That menu is then kept in the browser (session.ts), and the script draws it from there.
+// entry is here, nor the name of a role: those are in private-menu.ts, on the server, which gives each
+// role its own (/p/menu/). That menu is then kept in the browser (session.ts), and the script draws it
+// from there.
 
 import { LOGIN, readCookie, SESSION_COOKIE, UNMARKED } from './home.ts';
-import { entryAt, MENU, ROLES } from './panels.ts';
+import { entryAt, MENU } from './panels.ts';
 import { rememberedKeys, toUser, type User } from './session.ts';
 import type { Lang } from './settings.ts';
 import { STRINGS } from './strings.ts';
@@ -31,6 +32,15 @@ export type Words = Record<Lang, string>;
 export interface Group {
   title: Words;
   entries: { path: string; icon: string; title: Words }[];
+}
+
+// What the server said of a role: how it is called, null when the site has no name for it, and its whole
+// menu, null when it has no private entry. `at` is when it said so
+export interface RoleMenu {
+  role: string;
+  label: Words | null;
+  at: number;
+  groups: Group[] | null;
 }
 
 const words = (key: string): Words => ({ en: STRINGS.en[key] as string, es: STRINGS.es[key] as string });
@@ -71,27 +81,36 @@ export function htmlParts() {
     return `<button type="button" class="item" id="account-entry" aria-expanded="false" aria-label="${named}" title="${named}">${avatar(user.avatar, otherwise)}<span class="who">${esc(user.name)}</span></button>`;
   };
 
-  // The menu a browser kept, or null when it does not have its shape: only paths of this site and
-  // the plain shapes of an icon
-  const toGroups = (value: unknown): Group[] | null => {
-    const titled = (part: { title?: Partial<Words> } | null) => !!part && !!part.title && typeof part.title.en === 'string' && typeof part.title.es === 'string';
+  // Whether something is some groups: only paths of this site and the plain shapes of an icon
+  const named = (words?: Partial<Words> | null) => !!words && typeof words.en === 'string' && typeof words.es === 'string';
+  const areGroups = (value: unknown) => {
+    const titled = (part: { title?: Partial<Words> } | null) => !!part && named(part.title);
     const matches = (part: unknown, shape: RegExp) => typeof part === 'string' && shape.test(part);
     const shapes = /^(<(path|circle|rect)( (d|cx|cy|r|rx|x|y|width|height)="[\w .-]*")+\/>)+$/;
-    const valid = Array.isArray(value) && value.length > 0 && value.every((g) => titled(g) && Array.isArray(g.entries)
+    return Array.isArray(value) && value.length > 0 && value.every((g) => titled(g) && Array.isArray(g.entries)
       && g.entries.every((e: Group['entries'][number]) => titled(e) && matches(e.path, /^\/([\w-]+\/)*$/) && matches(e.icon, shapes)));
-    return valid ? value : null;
   };
 
-  return { esc, text, avatar, entries, account, toGroups };
+  // What the server said of a role, or what a browser kept of it: null when it does not have its shape, as
+  // the menu that browsers kept before, which was only the groups
+  const toRoleMenu = (value: unknown): RoleMenu | null => {
+    const { role, label, at, groups } = (value ?? {}) as RoleMenu;
+    return typeof role === 'string' && (label === null || named(label)) && Number.isFinite(at) && (groups === null || areGroups(groups))
+      ? { role, label, at, groups }
+      : null;
+  };
+
+  return { esc, text, avatar, entries, account, toRoleMenu };
 }
 export const html = htmlParts();
 
 // Completes the menu the build wrote, before the first paint: the sign-in that comes back here or,
 // with the session cookie, who was last signed in and the menu of their role, if they were kept in
-// this same session. What it draws is noted in data-painted, for menu.ts to take it as it is; what is
-// of another session, menu.ts forgets. With a session but nothing remembered of it, <html> says so
-// (data-visitor), and the bar at the top keeps the room of what home may answer.
-export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typeof readCookie, cookie: string, keys: typeof rememberedKeys, unmarked: string, label: Words, userIcon: string, roles: readonly string[]) {
+// this same session. The menu is only drawn when its role is the one home said. What it draws is noted
+// in data-painted, for menu.ts to take it as it is; what is of another session, menu.ts forgets. With a
+// session but nothing remembered of it, or of its role, <html> says so (data-visitor), and the bar at the
+// top keeps the room of what home may answer.
+export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typeof readCookie, cookie: string, keys: typeof rememberedKeys, unmarked: string, label: Words, userIcon: string) {
   const root = document.documentElement;
   const slot = document.getElementById('account')!;
   if (root.dataset.embed === 'true') {
@@ -110,20 +129,22 @@ export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typ
   }
   slot.innerHTML = parts.account(user, label[root.lang as Lang], userIcon);
   slot.dataset.painted = JSON.stringify(user);
-  const hasMenu = user.role !== null && roles.includes(user.role);
-  const groups = hasMenu && parts.toGroups(kept(keys.menu));
-  if (groups) {
+  if (!user.role) {
+    return;
+  }
+  const menu = parts.toRoleMenu(kept(keys.menu));
+  if (menu?.role !== user.role) {
+    root.dataset.visitor = 'unknown';
+  } else if (menu.groups) {
     const entries = document.getElementById('entries')!;
     const current = entries.querySelector('a.current');
-    entries.innerHTML = parts.entries(groups, current ? current.getAttribute('href')! : '');
-    entries.dataset.painted = JSON.stringify(groups);
-  } else if (hasMenu) {
-    root.dataset.visitor = 'unknown';
+    entries.innerHTML = parts.entries(menu.groups, current ? current.getAttribute('href')! : '');
+    entries.dataset.painted = JSON.stringify(menu.groups);
   }
 }
 
 /** The script that goes right after the menu, in every page. */
-export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htmlParts.toString()})(),${toUser.toString()},${readCookie.toString()},${JSON.stringify(SESSION_COOKIE)},${JSON.stringify(rememberedKeys)},${JSON.stringify(UNMARKED)},${JSON.stringify(words('account.of'))},${JSON.stringify(icon('user'))},${JSON.stringify(ROLES)});}catch(e){}})();`;
+export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htmlParts.toString()})(),${toUser.toString()},${readCookie.toString()},${JSON.stringify(SESSION_COOKIE)},${JSON.stringify(rememberedKeys)},${JSON.stringify(UNMARKED)},${JSON.stringify(words('account.of'))},${JSON.stringify(icon('user'))});}catch(e){}})();`;
 
 export const signInHtml = (address: string) => `<a class="item" id="account-entry" href="${html.esc(address)}">${icon('user')}${html.text(words('account.in'))}</a>`;
 
