@@ -54,12 +54,20 @@ the process).
     What the site says or uses never makes a word public, or a leak would hide itself.
     - A new panel or role needs no edit in the tests, unless a title, a group or an address of its is a
       word that the site or Next use for something else («Home», «Settings»): the tests fail, with
-      what to do. If it is no leak, the word goes by hand in `COMMON` (`private-words.ts`), in small
-      letters: `'alone'`, to look for it only as a whole text, or `'never'` if a public file has
-      that very text. The whole address, the icon, the texts and the tables are always looked for: when
-      one of those is in a public file with no leak, it is changed in the panel.
+      what is around the word and what to do. If it is no leak, the word goes by hand in `COMMON`
+      (`private-words.ts`), in small letters: `'alone'`, to look for it only as a whole text, or
+      `'never'` if a public file has that very text, which also covers a text of the panel that is only
+      that word. The whole address, the icon, the tables and the rest of the texts are always looked
+      for: when one of those is in a public file with no leak, it is changed in the panel.
+    - **A word goes into `COMMON` only with the owner's yes**: a later leak of it would not be seen. When
+      nothing public has it any more, a test fails until it is taken out.
     - Limits: a word cut by a value, in base64 or built by code is not found; nor is a text of one or
-      two words that a public page shows too («Show table»), leak or not.
+      two words that a public page shows too («Show table»), leak or not; nor are the names of the
+      roles, which are public today.
+    - A text written by hand in a private page fails too. It is not found in a constant, a list with
+      `map`, a prop of a component (`heading="…"`), the `value` of a button, `innerHTML`, the argument of
+      a function or the title in `metadata` or `generateMetadata`. `&nbsp;` and a unit (`kWh`) are taken
+      for one with no fault: they go in the texts of the panel.
   - The menu of a role comes from `/p/menu/` (`src/app/p/menu/route.ts`), which checks the session by
     itself and answers `{ menu: null }` to anybody else (401 without a session, 403 with a role that
     has no private panel), never kept by a cache. `menu.ts` asks for it once per page shown, after home
