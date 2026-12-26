@@ -59,6 +59,17 @@ the process).
   - A private page writes its menu itself, after its gate (`src/components/PrivateMenu.tsx`), before the
     first paint: only the entries that every role let in there sees. That is also how `menu.ts` knows
     that the page is private.
+  - Limits, for when there is a second role:
+    - The names in `ROLES` are public: they go in the inline script of every page and in the script of
+      the menu. They say that a role has a private panel, not which one nor how many, and nothing else
+      may go in that list (`menu.test.ts`). To avoid it, `menu.ts` would ask `/p/menu/` for any visitor
+      with a role, and `paintMenu` go by the menu kept.
+    - A page that two roles share paints only what both see. The rest of the visitor's entries come
+      after `/p/menu/` answers, so the menu moves after the first paint; without an answer, the shorter
+      menu also takes the place of the whole one that was kept.
+    - An address under a panel (`/p/<panel>/more/`) counts as one with no panel (`mayEnter`): the proxy
+      sends to «no access» a role that may enter the panel but not all of them.
+    - The panel of the account only names the role of the owner (`renderAccount` in `menu.ts`).
 - **A public page keeps its place after the first paint**, embedded or not. The build writes what the page opens
   with, from `groceries/prices.json` and in both languages (`src/lib/both.ts`,
   `src/components/Built.tsx`), with the same functions its script draws it with (`summaryParts`,
@@ -97,9 +108,9 @@ the process).
   row-level policy that lets only the owner read them (migrations and login live in home).
   The server writes each message as a card; the search, the filters and the figures
   (`messages.ts`, `messages-view.ts`) work in the browser on those cards.
-  `requireRole` of `@moilolon/auth` is the gate, with the role of its entry (`owner`). Its texts are only in `messages-strings.ts`,
-  plain strings: the page writes the English ones from there and sends them all to its script as a
-  property. Its title is only written for the owner.
+  `requireRole` of `@moilolon/auth` is the gate, with the role of its entry (`owner`). Its texts are
+  only in `messages-strings.ts`, plain strings: the page writes the English ones from there and sends
+  them all to its script as a property. Its title is only written for the owner.
   - Variables, set in Vercel: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, and in Production
     only `AUTH_COOKIE_DOMAIN`. The integration also leaves a secret key, a JWT secret and
     `POSTGRES_*` there: nothing here reads them.
