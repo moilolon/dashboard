@@ -3,10 +3,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { setLanguage } from './format.ts';
 import { builtGroceries } from './groceries.ts';
-import { icon, PUBLIC_MENU } from './menu-markup.ts';
+import { icon } from './menu-markup.ts';
 import { ROLES } from './panels.ts';
 import { preparePrices } from './prices.ts';
 import { menuOf, PRIVATE_MENU } from './private-menu.ts';
+import { searcher } from './private-words.ts';
 import { summaryParts } from './summary.ts';
 
 // The script of the <head> comes from the source of compiled functions (settings.ts). This runs
@@ -38,14 +39,7 @@ describe('the script of the head, as built', { skip: built ? false : 'no build i
 });
 
 const PRIVATE = PRIVATE_MENU.flatMap((group) => group.entries);
-// A private entry may go in a public group, whose name says nothing of it
-const PRIVATE_GROUPS = PRIVATE_MENU.filter(({ title }) => !PUBLIC_MENU.some((group) => group.title.en === title.en && group.title.es === title.es));
-// What says something of a private entry, whatever its case: the names of its group and its own in both
-// languages, the last part of its address and the shapes of its icon
-const PRIVATE_WORDS = [
-  ...[...PRIVATE_GROUPS, ...PRIVATE].flatMap(({ title }) => [title.en, title.es]),
-  ...PRIVATE.flatMap(({ path, icon }) => [path.split('/').at(-2)!, ...[...icon.matchAll(/<[^>]+>/g)].map(([shape]) => shape.match(/ d="([^"]+)"/)?.[1] ?? shape)]),
-].map((word) => word.toLowerCase());
+const { says } = searcher();
 
 // What a public page sends to anybody: its HTML, what the router brings of it and its stylesheets
 describe('the menu of the public pages, as built', { skip: built ? false : 'no build in .next: run `npm run build` first' }, () => {
@@ -67,9 +61,8 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       const html = read();
       const styles = [...html.matchAll(/href="\/_next\/([^"]+\.css)"/g)].map((m) => readFileSync(`.next/${m[1]}`, 'utf8'));
       assert.ok(styles.length > 0);
-      assert.ok(['messages', 'mensajes', 'portfolio', 'm4 7 8 6 8-6'].every((word) => PRIVATE_WORDS.includes(word)), 'the words come from the catalogue');
       for (const text of [html, readFileSync(page.replace(/html$/, 'rsc'), 'utf8'), ...styles]) {
-        assert.deepEqual(PRIVATE_WORDS.filter((word) => text.toLowerCase().includes(word)), []);
+        assert.deepEqual(says(text), []);
       }
     });
 

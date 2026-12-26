@@ -47,8 +47,16 @@ the process).
     and the private ones, each with the `roles` that may enter it, in `private-menu.ts`, which only the
     server reads (the proxy, `/p/menu/` and the private pages): a script of the browser must never
     import it, nor the texts of a private panel (`messages-strings.ts`).
-    `public-scripts.test.ts` looks for all of it in what is built, and follows every script a public
-    page names.
+    `public-scripts.test.ts` looks for all of it, and for the tables that the private panels read, in
+    what is built, and follows every script a public page names.
+  - `private-words.ts`, which only the tests import, takes those words from the catalogue, the
+    `*-strings.ts` and the source: a new panel or role needs no edit in it. A word is looked for
+    anywhere (as a word of its own in a script), and one that the public pages or Next use too
+    («Home») only as a whole text. The words of the messages must stay in the first case, and a
+    test written by hand says so: a public text or name with one of them makes it fail.
+    - Limits: a word cut by a value, in base64 or built by code is not found; nor is the title of a
+      panel that a public page has as a text of its own («Settings»), though its address, its icon
+      and its texts are.
   - The menu of a role comes from `/p/menu/` (`src/app/p/menu/route.ts`), which checks the session by
     itself and answers `{ menu: null }` to anybody else (401 without a session, 403 with a role that
     has no private panel), never kept by a cache. `menu.ts` asks for it once per page shown, after home
@@ -114,7 +122,8 @@ the process).
   - Variables, set in Vercel: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, and in Production
     only `AUTH_COOKIE_DOMAIN`. The integration also leaves a secret key, a JWT secret and
     `POSTGRES_*` there: nothing here reads them.
-  - `src/lib/messages.test.ts` runs the built page against a Supabase made in the test.
+  - `src/lib/messages.test.ts` runs the built page against a Supabase made in the test, which notes
+    every read of every private page: only a panel of the owner alone may ask for the messages.
 - The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu.ts`): the
   sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
   summary from a private one. It asks home's `/api/session` once per page shown, only with the
