@@ -51,7 +51,6 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'unit.ud': 'unit',
     'unit.kg': 'kg',
 
-    'summary.title': 'Summary',
     'summary.back': 'Summary',
     'summary.loadError': 'The prices could not be loaded.',
     'summary.noChanges': 'No price changes in the last 7 days',
@@ -157,7 +156,6 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'unit.ud': 'ud',
     'unit.kg': 'kg',
 
-    'summary.title': 'Resumen',
     'summary.back': 'Resumen',
     'summary.loadError': 'No se han podido cargar los precios.',
     'summary.noChanges': 'Sin cambios de precio en los últimos 7 días',

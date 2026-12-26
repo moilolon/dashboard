@@ -44,6 +44,24 @@ const ROW = {
   status: 'sent',
 };
 
+describe('the texts of the panel', () => {
+  it('are the same ones in both languages', () => {
+    assert.deepEqual(Object.keys(MESSAGES_STRINGS.es).sort(), Object.keys(MESSAGES_STRINGS.en).sort());
+  });
+
+  it('are not written again in the page', () => {
+    // A text may be on a line of its own between its tags
+    const source = readFileSync('src/app/p/messages/page.tsx', 'utf8').replace(/>\s+/g, '>').replace(/\s+</g, '<');
+    // A text between tags or quotes, or as far as its first {placeholder}
+    const again = Object.values(MESSAGES_STRINGS).flatMap((texts) => Object.values(texts)).filter((text) => {
+      const [start, ...rest] = text.split('{');
+      const ends = rest.length ? [''] : ['<', '\'', '"', '`'];
+      return start && ['>', '\'', '"', '`'].some((open) => ends.some((end) => source.includes(open + start + end)));
+    });
+    assert.deepEqual(again, []);
+  });
+});
+
 describe('the proxy', () => {
   it('runs on what hangs from /p and nothing else', () => {
     assert.deepEqual(config.matcher, authMatcher(['/p'], { authRoutes: false }));
@@ -69,8 +87,8 @@ describe('/p/messages, as built', { skip }, () => {
   let rows: unknown[] | null;
   // What the database says there are: the rows it sends, unless set; '*' is no count
   let total: number | '*' | undefined;
-  // 'hang' never answers the read and 'drop' cuts its connection
-  let fault: 'hang' | 'drop' | undefined;
+  // 'hang' never answers the read, 'drop' cuts its connection and 'null' answers with no list
+  let fault: 'hang' | 'drop' | 'null' | undefined;
   let refresh: (() => Promise<Record<string, unknown>>) | undefined;
   let asked: { url: string; apikey: unknown; authorization: unknown; prefer: unknown }[];
 
@@ -93,6 +111,8 @@ describe('/p/messages, as built', { skip }, () => {
         asked.push({ url: request.url, apikey: request.headers.apikey, authorization: request.headers.authorization, prefer: request.headers.prefer });
         if (fault === 'drop') {
           request.socket.destroy();
+        } else if (fault === 'null') {
+          answer(200, null, { 'content-range': '*/0' });
         } else if (fault !== 'hang') {
           const range = rows?.length ? `0-${rows.length - 1}` : '*';
           answer(rows ? 200 : 500, rows ?? { code: 'XX000', message: 'a raw error of the database' }, rows ? { 'content-range': `${range}/${total ?? rows.length}` } : {});
@@ -244,6 +264,60 @@ describe('/p/messages, as built', { skip }, () => {
   it('keeps its heading for screen readers only', async () => {
     const { body } = await page(await owner());
     assert.match(body, /<h1 class="sr-only" data-i18n="messages\.title">Contact messages<\/h1>/);
+  });
+
+  // Each text is written once, in messages-strings.ts. This is what arrives, before any script
+  it('says each text as the list has it', async () => {
+    const said = new Set<string>();
+    const statuses = ['sent', 'pending', 'failed'].map((status) => ({ ...ROW, id: status, status }));
+    for (const answer of [statuses, [], null]) {
+      rows = answer;
+      for (const [, key, text] of main((await page(await owner())).body).matchAll(/ data-i18n="([^"]+)"[^>]*>([^<]*)</g)) {
+        assert.equal(text, MESSAGES_STRINGS.en[key as keyof typeof MESSAGES_STRINGS.en], key);
+        said.add(key);
+      }
+    }
+    for (const key of ['title', 'status.sent', 'status.pending', 'status.failed', 'showMore', 'all', 'perWeek', 'clear', 'empty', 'loadError']) {
+      assert.ok(said.has(`messages.${key}`), key);
+    }
+  });
+
+  it('has in each filter the text and the colour of what it leaves', async () => {
+    const body = main((await page(await owner())).body);
+    const filters = (id: string) => {
+      const group = body.slice(body.indexOf(`id="${id}"`)).split('</div>')[0];
+      return [...group.matchAll(/<button[^>]* data-value="([^"]*)"[\s\S]*?<\/button>/g)]
+        .map(([button, value]) => [value, button.match(/ data-i18n="([^"]+)"/)![1], button.match(/class="dot (\w+)"/)?.[1]]);
+    };
+    assert.deepEqual(filters('status'), [['', 'messages.all', undefined], ['sent', 'messages.sent', 'ok'], ['pending', 'messages.pending', 'warn'], ['failed', 'messages.failed', 'bad']]);
+    assert.deepEqual(filters('period'), [['', 'messages.allTime', undefined], ['7', 'messages.days7', undefined], ['30', 'messages.days30', undefined], ['year', 'messages.thisYear', undefined]]);
+  });
+
+  it('names its groups and its search with texts of the list', async () => {
+    const body = main((await page(await owner())).body);
+    const keys = [...body.matchAll(/<\w+[^>]* id="(\w+)"[^>]* data-i18n-(?:label|placeholder)="[^>]*>/g)]
+      .map(([tag, id]) => [id, ...[...tag.matchAll(/ data-i18n-(label|placeholder)="([^"]+)"/g)].map(([, where, key]) => `${where}: ${key}`)]);
+    assert.deepEqual(keys, [['status', 'label: messages.state'], ['period', 'label: messages.period'], ['search', 'placeholder: messages.search', 'label: messages.search']]);
+  });
+
+  it('marks each message with the colour and the text of its status, and one it does not know with its name alone', async () => {
+    // Every object has a «constructor»: it is no status either
+    rows = ['sent', 'pending', 'failed', 'bounced', 'constructor'].map((status) => ({ ...ROW, id: status, status }));
+    const tags = [...main((await page(await owner())).body).matchAll(/<span class="tag"><span class="dot (\w*)"><\/span><span( data-i18n="[^"]+")?>([^<]*)</g)];
+    assert.deepEqual(tags.map(([, dot, key, text]) => [dot, key?.match(/"(.+)"/)![1], text]), [
+      ['ok', 'messages.status.sent', 'Email sent'],
+      ['warn', 'messages.status.pending', 'Email pending'],
+      ['bad', 'messages.status.failed', 'Email failed'],
+      ['', undefined, 'bounced'],
+      ['', undefined, 'constructor'],
+    ]);
+  });
+
+  it('shows an answer with no list as a failed read', async () => {
+    fault = 'null';
+    const { status, body } = await page(await owner());
+    assert.equal(status, 200);
+    assert.ok(main(body).includes('The messages could not be loaded.'));
   });
 
   it('has its own empty state', async () => {

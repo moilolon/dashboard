@@ -81,8 +81,9 @@ the process).
   row-level policy that lets only the owner read them (migrations and login live in home).
   The server writes each message as a card; the search, the filters and the figures
   (`messages.ts`, `messages-view.ts`) work in the browser on those cards.
-  `requireRole('owner')` of `@moilolon/auth` is the gate. Its texts are in `messages-strings.ts`,
-  plain strings that go to its script as a property, and its title is only written for the owner.
+  `requireRole('owner')` of `@moilolon/auth` is the gate. Its texts are only in `messages-strings.ts`,
+  plain strings: the page writes the English ones from there and sends them all to its script as a
+  property. Its title is only written for the owner.
   - Variables, set in Vercel: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, and in Production
     only `AUTH_COOKIE_DOMAIN`. The integration also leaves a secret key, a JWT secret and
     `POSTGRES_*` there: nothing here reads them.
