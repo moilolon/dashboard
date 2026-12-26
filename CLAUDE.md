@@ -194,10 +194,11 @@ the process).
   `requireRole` of `@moilolon/auth`) and `<PrivateMenu path={PATH} role={role} />` before its content
   (its menu, and the script that empties the page when it is left), its entry in `private-menu.ts`
   instead of `MENU`, with its `roles` (one that has no private panel yet goes in `ROLES` too, and its
-  name in `LABELS`), its title in `generateMetadata`
-  through `titleToEnter`, which gives it only to who may enter,
-  its texts in a `src/lib/*-strings.ts` that only the server imports (`public-scripts.test.ts`
-  finds it by that name, and fails with a text written by hand in the page) and no card. That table
+  name in `LABELS`), its title in `generateMetadata` through `titleToEnter`, which gives it only to who
+  may enter, its texts in a `src/lib/*-strings.ts` that only the server imports
+  (`public-scripts.test.ts` finds it by that name, and fails with a text written by hand in the page)
+  and no card. A page under the one of a panel (`/p/<panel>/more/`) needs no entry, but the same gate
+  first: that test fails with any page under `/p/` that does not start with it. That table
   is in HTML, for the *Panel* header to span three cells; the third cell of every row marks its
   access: 🌐 for a public panel, 🔒 for a private one, each in a `<span>` that names it (`title`:
   *Public* or *Private*; GitHub strips `aria-label`).
