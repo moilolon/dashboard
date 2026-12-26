@@ -20,6 +20,10 @@ type Key = keyof typeof TEXTS;
 /** What an element needs to say a text: the text, and its key for the script. */
 const says = (key: Key) => ({ 'data-i18n': key, 'children': TEXTS[key] });
 
+// The script of the page writes these two
+const labelled = (key: Key) => ({ 'data-i18n-label': key });
+const hinted = (key: Key) => ({ 'data-i18n-placeholder': key });
+
 // The title is in English; the page puts it in the language of the visitor. Next writes it in the
 // answer that sends a visitor to the sign-in too, so only the owner gets it. What a visitor wrote is
 // plain text: phones must not turn it into links either.
@@ -92,19 +96,19 @@ export default async function Messages() {
         )}
         {!!messages?.length && (
           <div className="toolbar filters">
-            <div className="button-group" id="status" role="group" data-i18n-label="messages.state">
+            <div className="button-group" id="status" role="group" {...labelled('messages.state')}>
               <button type="button" data-value="" className="current" {...says('messages.all')} />
               <button type="button" data-value="sent"><span className="dot ok" /><span {...says('messages.sent')} /></button>
               <button type="button" data-value="pending"><span className="dot warn" /><span {...says('messages.pending')} /></button>
               <button type="button" data-value="failed"><span className="dot bad" /><span {...says('messages.failed')} /></button>
             </div>
-            <div className="button-group" id="period" role="group" data-i18n-label="messages.period">
+            <div className="button-group" id="period" role="group" {...labelled('messages.period')}>
               <button type="button" data-value="" className="current" {...says('messages.allTime')} />
               <button type="button" data-value="7" {...says('messages.days7')} />
               <button type="button" data-value="30" {...says('messages.days30')} />
               <button type="button" data-value="year" {...says('messages.thisYear')} />
             </div>
-            <input className="field" id="search" type="search" autoComplete="off" data-i18n-placeholder="messages.search" data-i18n-label="messages.search" />
+            <input className="field" id="search" type="search" autoComplete="off" {...hinted('messages.search')} {...labelled('messages.search')} />
             <span className="spacer" />
             <span className="note" id="count" role="status" />
           </div>
