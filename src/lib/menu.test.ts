@@ -106,7 +106,11 @@ class Element {
     return selector === 'button[data-key]' && this.dataset.key ? this : null;
   }
 
-  appendChild() {}
+  appended: Element[] = [];
+
+  appendChild(child: Element) {
+    this.appended.push(child);
+  }
 
   querySelectorAll(): Element[] {
     return [];
@@ -354,6 +358,28 @@ describe('the groups of the menu', () => {
 
   it('have the shape the browser takes', () => {
     assert.deepEqual(html.toGroups(JSON.parse(OWNER_MENU)), ownerMenu());
+  });
+});
+
+describe('the switcher of the sites', () => {
+  // The scripts that the menu put in the <head>
+  const scripts = () => ((globalThis.document as unknown as { head: Element }).head.appended as (Element & { src?: string; defer?: boolean })[]).map(({ src, defer }) => ({ src, defer }));
+
+  it('is the script of home, once, on a public page and on a private one', async () => {
+    for (const path of ['/', '/p/messages/']) {
+      await draw({ path });
+      assert.deepEqual(scripts(), [{ src: 'https://moilolon.com/nav.js', defer: true }], path);
+    }
+  });
+
+  it('is not there when embedded', async () => {
+    settings.embed = true;
+    try {
+      await draw();
+      assert.deepEqual(scripts(), []);
+    } finally {
+      settings.embed = false;
+    }
   });
 });
 
