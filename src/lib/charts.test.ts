@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import ts from 'typescript';
 import { lineChart, linesChart, type Series, sparkline } from './charts.ts';
 import { setLanguage } from './format.ts';
 
@@ -31,6 +33,36 @@ function newBox() {
   };
 }
 
+/** Every node of a file, as TypeScript reads it: comments and line breaks make no difference. */
+function nodesOf(file: string) {
+  const nodes: ts.Node[] = [];
+  const visit = (node: ts.Node) => {
+    nodes.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest));
+  return nodes;
+}
+
+/** The files a file imports in any form, types included, from the root of the repo. */
+const importsOf = (file: string) => nodesOf(file).flatMap((node) => {
+  let from: ts.Node | undefined;
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+    from = node.moduleSpecifier;
+  } else if (ts.isImportTypeNode(node)) {
+    from = ts.isLiteralTypeNode(node.argument) ? node.argument.literal : node.argument;
+  } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    from = node.arguments[0];
+  }
+  if (!from) {
+    return [];
+  }
+  assert.ok(ts.isStringLiteralLike(from), `${file} imports a path that is only known when it runs`);
+  // Not a package either: `createRequire` of node:module would bring any file
+  assert.match(from.text, /^(\.\.?|@)\//, `${file} imports something that is not of the repo`);
+  return [from.text.startsWith('@/') ? path.posix.join('src', from.text.slice(2)) : path.posix.join(path.posix.dirname(file), from.text)];
+});
+
 describe('the charts', () => {
   it('do not depend on the prices, nor through what they import', () => {
     const reached = new Set<string>();
@@ -38,14 +70,18 @@ describe('the charts', () => {
       if (reached.has(file)) {
         return;
       }
+      assert.doesNotMatch(file, /price|groceries/, `reached after ${[...reached].join(', ')}`);
       reached.add(file);
-      for (const [, next] of readFileSync(`src/lib/${file}`, 'utf8').matchAll(/(?:\bfrom|\bimport|\bimport\()\s*['"`]\.\/([^'"`]+)['"`]/g)) {
-        follow(next);
-      }
+      importsOf(file).forEach(follow);
     };
-    follow('charts.ts');
-    assert.ok(reached.has('format.ts'), 'the imports are followed');
-    assert.deepEqual([...reached].filter((file) => /price|groceries/.test(file)), []);
+    follow('src/lib/charts.ts');
+    assert.ok(reached.has('src/lib/format.ts'), 'the imports are followed');
+  });
+
+  it('do not name them either, as a copy of their rules would', () => {
+    const words = nodesOf('src/lib/charts.ts').filter((node) => ts.isIdentifier(node) || ts.isStringLiteralLike(node)).map((node) => node.text);
+    assert.ok(words.includes('sparkline'), 'the names are read');
+    assert.deepEqual(words.filter((word) => /price|groceries/i.test(word)), []);
   });
 });
 
