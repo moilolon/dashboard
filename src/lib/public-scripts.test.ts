@@ -3,13 +3,13 @@ import { describe, it } from 'node:test';
 import ts from 'typescript';
 import { PUBLIC_MENU } from './menu-markup.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
-import { panelOf, PRIVATE_MENU } from './private-menu.ts';
+import { panelOf, PRIVATE_MENU, ROLES } from './private-menu.ts';
 import { APP, assertNone, COMMON, list, type Panels, PRIVATE_TEXTS, read, searcher, SHOWN, skip, STATIC, TEXT_FILES } from './private-words.ts';
 import { STRINGS } from './strings.ts';
 
 // Nothing of a private entry may reach a visitor without a session: this reads what the build made
-// for everybody, and looks in it for what private-menu.ts and the texts of the private panels say, and
-// for the tables they read. private-words.ts says which words those are and how each is looked for.
+// for everybody, and looks in it for what private-menu.ts (the roles too) and the texts of the private
+// panels say, and for the tables they read. private-words.ts says which words those are and how each is looked for.
 const { says, inPage, inStatic } = searcher();
 
 /** The files the build made for everybody: the public pages, with all that Next keeps of each one. */
@@ -31,8 +31,8 @@ function assets(from: string[]) {
 }
 
 /** The words of COMMON that hide nothing today: no public file has them. One left behind would hide a later leak. */
-function unused(common: typeof COMMON, menu: Panels['menu'] = PRIVATE_MENU) {
-  const { says, inStatic } = searcher({ menu, texts: [], tables: [], common: {} });
+function unused(common: typeof COMMON, menu: Panels['menu'] = PRIVATE_MENU, roles: Panels['roles'] = ROLES) {
+  const { says, inStatic } = searcher({ menu, texts: [], tables: [], roles, common: {} });
   const files = [...assets(pages()), ...list(STATIC).filter((file) => /manifest/i.test(file))];
   const found = new Set([...pages().flatMap((file) => says(read(`${APP}/${file}`))), ...files.flatMap((file) => inStatic(file).map(({ what }) => what))].map((what) => what.replace(/^\w+: /, '').toLowerCase()));
   return Object.keys(common).filter((word) => !found.has(word));
@@ -171,7 +171,7 @@ describe('what is built for everybody', { skip }, () => {
     assert.ok(scripts.length > 0);
     assert.deepEqual(scripts.filter((file) => reached.includes(file)), []);
     for (const file of files) {
-      assertNone(found.get(file)!.filter(({ what }) => /^(text|table): /.test(what)), file);
+      assertNone(found.get(file)!.filter(({ what }) => /^(text|table|role): /.test(what)), file);
     }
     for (const file of list('public').filter((name) => /\.\w+$/.test(name))) {
       assertNone(inPage(read(`public/${file}`)), file);
@@ -197,9 +197,41 @@ describe('what is built for everybody', { skip }, () => {
     }
   });
 
-  it('has in COMMON only words of the private panels', () => {
-    const words = PRIVATE_MENU.flatMap((group) => [group, ...group.entries]).flatMap(({ title }) => Object.values(title)).concat(PRIVATE_MENU.flatMap((group) => group.entries.map((entry) => entry.path.split('/').at(-2)!)));
-    assert.deepEqual(Object.keys(COMMON).filter((word) => !words.some((text) => text.toLowerCase() === word)), [], 'no private panel has these names: take them out of COMMON');
+  // In no file at all: not even in the script of a private page, which whoever has its address can download
+  it('says the name and the label of no role, in any file', () => {
+    const roles = Object.entries(ROLES).flatMap(([role, label]) => [role, ...Object.values(label)]);
+    const { inPage, inStatic } = searcher({ menu: [], texts: [], tables: [], roles: ROLES, common: {} });
+    assert.ok(['owner', 'Owner', 'Propietario'].every((text) => roles.includes(text) && inPage(`"${text}"`).length > 0));
+    for (const file of pages()) {
+      assertNone(inPage(read(`${APP}/${file}`)), file);
+    }
+    for (const file of list(STATIC).filter((name) => /\.\w+$/.test(name))) {
+      assertNone(inStatic(file), file);
+    }
+  });
+
+  it('would find a role however it is written, but in a longer name that starts with it', () => {
+    const later = searcher({ ...LATER, common: {} });
+    for (const [search, name, label] of [[searcher().saysInScript, 'owner', 'Propietario'], [later.saysInScript, 'family', 'Familia']] as const) {
+      const [first, rest] = [name[0].toUpperCase() + name.slice(1), name.slice(1)];
+      for (const text of [`{${name}:1}`, `{"${name}":1}`, `["${name}"]`, `role==="${name}"`, `role===\`${name}\``, `"${first}"`, `>${first}<`, `is${first}(a)`, `{is${first}:1}`, `"menu.${name}"`, `_${name}`, name.toUpperCase(), `"${name[0]}"+"${rest}"`]) {
+        assert.ok(search(text).includes(`role: ${name}`), text);
+      }
+      for (const text of [`"${label}"`, `{es:'${label}'}`, `the ${label.toLowerCase()} of`]) {
+        assert.ok(search(text).includes(`role: ${label}`), text);
+      }
+      // The limit: what React and Next say (`ownerDocument`, `ownerStack`) is written so
+      for (const text of [`a.${name}Document`, `{${name}Stack:g}`, `${name}s`, `down${name}`]) {
+        assert.deepEqual(search(text).filter((what) => what.startsWith('role: ')), [], text);
+      }
+    }
+    // In a page, also there
+    assert.ok(says('a.ownerDocument').includes('role: owner') && later.says('familyStack').includes('role: family'));
+  });
+
+  it('has in COMMON only words of the private panels and of the roles', () => {
+    const words = PRIVATE_MENU.flatMap((group) => [group, ...group.entries]).flatMap(({ title }) => Object.values(title)).concat(PRIVATE_MENU.flatMap((group) => group.entries.map((entry) => entry.path.split('/').at(-2)!)), Object.entries(ROLES).flatMap(([role, label]) => [role, ...Object.values(label)]));
+    assert.deepEqual(Object.keys(COMMON).filter((word) => !words.some((text) => text.toLowerCase() === word)), [], 'no private panel nor role has these names: take them out of COMMON');
   });
 
   it('has in COMMON no word that nothing public has', () => {
@@ -212,6 +244,7 @@ describe('what is built for everybody', { skip }, () => {
     menu: [{ title: { en: 'Home', es: 'Casa' }, entries: [entry('Settings', 'Ajustes', 'settings'), entry('Zephyrs', 'Ízaros', 'zephyrs')] }],
     texts: [{ 'house.title': 'What the house uses' }],
     tables: ['history', 'boiler_readings'],
+    roles: { family: { en: 'Family', es: 'Familia' } },
   };
 
   // Nothing that the site has makes a word common, or a leak would hide itself
@@ -244,7 +277,8 @@ describe('what is built for everybody', { skip }, () => {
   });
 
   it('would not take for a leak a common name that is in COMMON, and would find the rest of its panel', () => {
-    const later = searcher({ ...LATER, common: { home: 'alone', casa: 'alone', settings: 'never', ajustes: 'never' } });
+    const later = searcher({ ...LATER, common: { home: 'alone', casa: 'alone', settings: 'never', ajustes: 'never', family: 'alone' } });
+    // The data of a page of Next has `fontFamily`
     for (const file of pages()) {
       assertNone(later.inPage(read(`${APP}/${file}`)), file);
     }
@@ -252,7 +286,7 @@ describe('what is built for everybody', { skip }, () => {
     for (const file of assets(pages())) {
       assert.deepEqual(later.inStatic(file).filter(({ what }) => what !== 'title: Home'), [], file);
     }
-    for (const text of ['"/p/settings/"', '["p","settings"]', '"%2Fp%2Fsettings%2F"', '"Home"', '>Home<', 'the zephyrs of today', 'd="M1 2 3 4"', 't("house.title")', 'What the house uses', '.from("history")', '"boiler_readings"']) {
+    for (const text of ['"/p/settings/"', '["p","settings"]', '"%2Fp%2Fsettings%2F"', '"Home"', '>Home<', 'the zephyrs of today', 'd="M1 2 3 4"', 't("house.title")', 'What the house uses', '.from("history")', '"boiler_readings"', '"family"', '>Family<', 'the familia of today']) {
       assert.ok(later.says(text).length > 0, text);
     }
     assert.deepEqual(later.says('{home:1} "Settings" "settings"'), []);
@@ -267,7 +301,7 @@ describe('what is built for everybody', { skip }, () => {
   });
 
   it('would find a word of COMMON that is no longer needed', () => {
-    assert.deepEqual(unused({ settings: 'never', zephyrs: 'never' }, LATER.menu), ['zephyrs']);
+    assert.deepEqual(unused({ settings: 'never', zephyrs: 'never', family: 'alone', familia: 'alone' }, LATER.menu, LATER.roles), ['zephyrs', 'familia']);
   });
 
   it('would find a name of code that starts with a private word', () => {
