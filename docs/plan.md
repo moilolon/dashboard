@@ -13,7 +13,7 @@ it. What is built is what `main` holds; this file is the plan for the rest.
    page itself, with the roles its entry has in `src/lib/private-menu.ts`. `src/proxy.ts`, on `/p/`
    alone, renews the session and also turns away whoever has none of those roles, with an empty body,
    so that nothing of the page is named. The page checks the session again and never trusts the proxy.
-   Nothing of a private page is in what the build makes for everybody.
+   Nothing of a private page is in what the build makes for everybody, nor the name of any role.
 2. The repo is public and holds only what the stores already show (`CLAUDE.md`, *The data*).
 3. No phase touches `groceries/prices.json`: who writes it is in `.claude/rules/git-workflow.md`,
    *This repo*, and what a change to its shape takes in `CLAUDE.md`, *Checks*.
