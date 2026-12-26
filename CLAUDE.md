@@ -21,7 +21,11 @@ the process).
   `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries), `panel.ts` (what every
   panel draws and does the same way: the cards of the figures, the button of a chart's table, the
   redraw when the width changes), `search.ts` (the search of every panel, whatever the case and the
-  accents; "ñ" is a letter of its own) and `prices.ts` (the data, the `STORES` list and `storeLink`).
+  accents; "ñ" is a letter of its own), `prices.ts` (the data, the `STORES` list and `storeLink`) and
+  `home.ts` (the addresses of home and its cookies: their names, how they are read and written, and
+  the mark of the session). Those are written in `home.ts` and nowhere else in `src/`, not even in a
+  comment: `home.test.ts` fails with a second copy. The tests do write them by hand, to say what home
+  has. An inline script gets them as arguments, as it can import nothing.
   The pages are drawn in the browser by `summary.ts` and `groceries.ts`, started by the `boot.tsx`
   beside each `page.tsx`, which holds the HTML. What groceries shows (filters, figures, changes per
   week, orders) is worked out in `groceries-view.ts`, from the prices and the filters alone. A script
@@ -91,7 +95,7 @@ the process).
 - The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu.ts`): the
   sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
   summary from a private one. It asks home's `/api/session` once per page shown, only with the
-  `moilolon-session` cookie (`src/lib/session.ts`); the private entries are asked for after its
+  `moilolon-session` cookie (`src/lib/home.ts`); the private entries are asked for after its
   answer. The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn
   from it until home answers. It is forgotten without the cookie, on *Sign out* and when home says
   there is nobody; when home does not answer, it stays.

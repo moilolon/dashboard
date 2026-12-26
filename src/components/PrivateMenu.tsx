@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
+import { sessionMark } from '@/lib/home';
 import { privateMenuScript } from '@/lib/private-menu';
-import { sessionMark } from '@/lib/session';
 
 /**
  * The menu of a private page, with its entry marked: the page writes this after its gate. The menu of

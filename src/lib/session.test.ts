@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { hasSession, readSession, sessionMark } from './session.ts';
+import { readSession } from './session.ts';
 
 const OWNER = { name: 'Ana', avatar: null, role: 'owner' };
 
@@ -13,17 +13,6 @@ const home = (user: unknown, status = 200) => {
   }) as typeof fetch;
   return { ask, asked };
 };
-
-describe('the mark of the session', () => {
-  it('is the value of the moilolon-session cookie, and null without it', () => {
-    assert.equal(sessionMark('moilolon-lang=es; moilolon-session=a1; other=2'), 'a1');
-    assert.equal(sessionMark('moilolon-session=1'), '1');
-    for (const cookie of ['', 'moilolon-lang=es', 'not-moilolon-session=a1']) {
-      assert.equal(sessionMark(cookie), null, cookie);
-      assert.equal(hasSession(cookie), false, cookie);
-    }
-  });
-});
 
 describe('the session', () => {
   it('asks nothing without the moilolon-session cookie', async () => {

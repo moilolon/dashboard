@@ -1,6 +1,7 @@
 // With its .js, for messages.test.ts to import this file in Node
 import { type NextRequest, NextResponse } from 'next/server.js';
 import { createRouteClient, safeNext, updateSession } from '@moilolon/auth';
+import { LOGIN, NO_ACCESS_PATH } from './lib/home.ts';
 
 // Runs on what hangs from /p, where every private page is: Next writes the matcher in a file that
 // anybody can download, so it names none of them. It renews the session before the page runs, and
@@ -19,12 +20,12 @@ export async function proxy(request: NextRequest) {
   if (role === 'owner') {
     return response;
   }
-  const login = new URL(process.env.AUTH_LOGIN_URL?.trim() || 'https://moilolon.com/login');
+  const login = new URL(process.env.AUTH_LOGIN_URL?.trim() || LOGIN);
   const next = safeNext(request.nextUrl.href);
   if (role === undefined && next) {
     login.searchParams.set('next', next);
   }
-  const away = NextResponse.redirect(role === undefined ? login : new URL('/no-access', login));
+  const away = NextResponse.redirect(role === undefined ? login : new URL(NO_ACCESS_PATH, login));
   away.headers.set('Cache-Control', 'private, no-store');
   away.headers.set('Vary', 'Cookie');
   // What the renewal changed in the cookies goes along

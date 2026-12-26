@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import { page as settings, setLanguage } from './format.ts';
 import { logoutNext, startMenu } from './menu.ts';
+import { readCookie, SESSION_COOKIE, sessionMark, UNMARKED } from './home.ts';
 import { entryAt, html, icon, menuMarkup, paintMenu, PUBLIC_MENU } from './menu-markup.ts';
 import { ownerMenu, privateMenuScript } from './private-menu.ts';
-import { rememberedKeys, sessionMark, toUser, UNMARKED, type User } from './session.ts';
+import { rememberedKeys, toUser, type User } from './session.ts';
 
 const OWNER_MENU = JSON.stringify(ownerMenu());
 
@@ -279,7 +280,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   account.innerHTML = written.match(/id="account">(.*?)<\/span><div/)![1];
   (accountEntry as Element & { href?: string }).href = 'https://moilolon.com/login';
   try {
-    paintMenu(html, toUser, sessionMark, rememberedKeys, UNMARKED, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'));
+    paintMenu(html, toUser, readCookie, SESSION_COOKIE, rememberedKeys, UNMARKED, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'));
   } catch {
     // As in the page: what cannot be read is not painted
   }
