@@ -57,7 +57,10 @@ export function rememberedMenu(mark: string | null): unknown {
   }
 }
 
-/** Keeps who the visitor is, the mark of their session and what is known of their role, if anything; or forgets it all with null. */
+/**
+ * Keeps who the visitor is, the mark of their session and what is known of their role, if anything; or
+ * forgets it all with null.
+ */
 export function rememberUser(user: User | null, mark: string | null = null, menu: string | null = null) {
   try {
     for (const [key, value] of [[rememberedKeys.account, user && JSON.stringify(user)], [rememberedKeys.menu, menu], [rememberedKeys.session, user && mark]] as const) {
@@ -95,11 +98,12 @@ export async function readSession(cookie: string, ask: typeof fetch = fetch): Pr
 /**
  * What the server of this site, which checks the session by itself, says of the role of the visitor: which
  * one it is, how it is called and its whole menu, or null when it has no private entry. With the moment
- * it came. It is undefined when the server could not say.
+ * it came. It is undefined when the server could not say, or not in ten seconds: the pages shown
+ * meanwhile wait for this call, and a later one has to be able to ask again.
  */
 export async function readRoleMenu(ask: typeof fetch = fetch): Promise<unknown> {
   try {
-    const response = await ask('/p/menu/');
+    const response = await ask('/p/menu/', { signal: AbortSignal.timeout(10_000) });
     const none = response.status === 403;
     if (!response.ok && !none) {
       return undefined;

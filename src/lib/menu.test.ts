@@ -8,7 +8,8 @@ import { entryAt } from './panels.ts';
 import { enterPanel, labelOf, mayEnter, menuOf, panelOf, PRIVATE_MENU, type PrivateGroup, privateMenuScript, roleToEnter, ROLES, titleToEnter } from './private-menu.ts';
 import { rememberedKeys, toUser, type User } from './session.ts';
 
-// What the server says of a role, as its answer has it and as a browser keeps it: now, unless `at` is given
+// What the server says of a role, as its answer has it and as a browser keeps it: now, unless `at` is
+// given
 const says = (role: string, menu: Group[] | null, label: Words | null = labelOf(role)) => new Response(JSON.stringify({ role, label, menu }), { status: menu ? 200 : 403 });
 const keep = (role: string, groups: Group[] | null, label: Words | null = labelOf(role), at = Date.now()) => JSON.stringify({ role, label, at, groups });
 const DAY = 24 * 60 * 60 * 1000;
@@ -186,7 +187,7 @@ const newTab = () => ({ kept: {} as Record<string, string>, type: 'navigate', st
 // menu as its session says, which is home's unless `server` is given; `askedServer` counts those. The
 // private panels and the roles are the ones of the site unless `catalogue` and `roles` are given. A
 // private page is the one of `user`, or of `servedTo` when the server let in another role.
-async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = ownerKept() as string | null, keptMark = null as string | null, fails = false, server = undefined as (() => Response | Promise<Response>) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, homeMark = undefined as string | undefined, tab = newTab(), served = undefined as string | undefined, servedTo = undefined as string | undefined, catalogue = PRIVATE_MENU as PrivateGroup<string>[], roles = ROLES as Record<string, Words>, early = (() => {}) as (parts: { home: Home; entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
+async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = ownerKept() as string | null, keptMark = null as string | null, fails = false, server = undefined as ((signal?: AbortSignal | null) => Response | Promise<Response>) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, homeMark = undefined as string | undefined, tab = newTab(), served = undefined as string | undefined, servedTo = undefined as string | undefined, catalogue = PRIVATE_MENU as PrivateGroup<string>[], roles = ROLES as Record<string, Words>, early = (() => {}) as (parts: { home: Home; entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
@@ -274,11 +275,11 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
     }),
     navigator: { language: settings.lang },
     location: { search: '', hostname: 'localhost', href: address, reload: () => reloaded.push('loaded') },
-    fetch: async (url: string) => {
+    fetch: async (url: string, init?: RequestInit) => {
       if (url === '/p/menu/') {
         askedServer++;
         if (server) {
-          return server();
+          return server(init?.signal);
         }
         const role = home.user?.role;
         return role ? says(role, menuOf([role], catalogue), labelOf(role, roles)) : new Response('{"menu":null}', { status: 401 });
@@ -550,6 +551,54 @@ describe('the private panels of two roles', () => {
     answers.reverse().forEach((answer) => answer());
     await answered();
     assert.deepEqual([named(shown(drawn)), called(drawn), groupsIn(drawn.saved), drawn.saved.session], [['shared', 'chores'], 'Family', FAMILY, 'b2']);
+  });
+
+  it('are taken from a private page, newer than what was kept a moment ago', async () => {
+    const before = [menuOf(['owner'], catalogue)![0]];
+    const drawn = await draw({ ...site, path: '/p/ledger/', cookie: 'moilolon-session=a1', keptMark: 'a1', user: user('owner'), kept: JSON.stringify(user('owner')), keptMenu: keep('owner', before, roles.owner, Date.now() - 60000) });
+    assert.deepEqual([drawn.askedServer(), groupsIn(drawn.saved)], [0, OWNERS]);
+  });
+
+  it('are asked for again when the role changes in the same session with the answer of the other on its way', async () => {
+    const answers: (() => void)[] = [];
+    const server = () => new Promise<Response>((done) => {
+      const role = answers.length ? 'family' : 'owner';
+      answers.push(() => done(says(role, menuOf([role], catalogue), roles[role])));
+    });
+    const drawn = await draw({ ...site, cookie: 'moilolon-session=a1', user: user('owner'), server });
+    drawn.home.user = user('family');
+    drawn.show('/groceries/');
+    await answered();
+    answers.forEach((answer) => answer());
+    await answered();
+    assert.deepEqual([drawn.askedServer(), named(shown(drawn)), called(drawn), groupsIn(drawn.saved)], [2, ['shared', 'chores'], 'Family', FAMILY]);
+  });
+
+  it('do not make the bar wait for a visitor whose role is none', async () => {
+    await draw({ ...site, fails: true, kept: JSON.stringify({ ...OWNER, role: null }), keptMenu: null });
+    assert.equal((document.documentElement.dataset as Record<string, string>).visitor, undefined);
+  });
+
+  // The one that shares the answer with the pages shown meanwhile must not wait for ever
+  it('are asked for again in the next page when the server did not answer in ten seconds', async (t) => {
+    const calls: { ms: number; giveUp: () => void }[] = [];
+    t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+      const controller = new AbortController();
+      calls.push({ ms, giveUp: () => controller.abort() });
+      return controller.signal;
+    });
+    const hangs = (signal?: AbortSignal | null) => new Promise<Response>((_, fail) => signal?.addEventListener('abort', () => fail(signal.reason)));
+    const server = (signal?: AbortSignal | null) => (calls.length > 1 ? says('owner', JSON.parse(OWNERS)) : hangs(signal));
+    const drawn = await draw({ ...site, cookie: 'moilolon-session=a1', user: user('owner'), server });
+    drawn.show('/groceries/');
+    await answered();
+    assert.deepEqual([drawn.askedServer(), calls.map(({ ms }) => ms)], [1, [10000]]);
+    calls[0].giveUp();
+    await answered();
+    assert.deepEqual([drawn.askedServer(), named(shown(drawn)), drawn.saved.menu], [1, [], undefined]);
+    drawn.show('/');
+    await answered();
+    assert.deepEqual([drawn.askedServer(), named(shown(drawn)), groupsIn(drawn.saved)], [2, ['ledger', 'shared'], OWNERS]);
   });
 
   it('are taken from what another tab was told in the same session, without asking', async () => {

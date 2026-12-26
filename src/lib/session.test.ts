@@ -56,7 +56,7 @@ describe('what the server says of a role', () => {
   });
 
   it('is not known without a session, when the server fails, or when the body is not of its status', async () => {
-    for (const [body, status] of [['{"menu":null}', 401], ['{"role":"a","label":null,"menu":null}', 500], ['{"role":"a","label":null,"menu":null}', 200], ['{"role":"a","label":null,"menu":[1]}', 403], ['{"role":"a"}', 403], ['Forbidden', 403], ['<html>', 200], ['null', 200]] as const) {
+    for (const [body, status] of [['{"menu":null}', 401], ['{"role":"a","label":null,"menu":[1]}', 500], ['{"role":"a","label":null,"menu":null}', 500], ['{"role":"a","label":null,"menu":null}', 200], ['{"role":"a","label":null,"menu":[1]}', 403], ['{"role":"a"}', 403], ['Forbidden', 403], ['<html>', 200], ['null', 200]] as const) {
       assert.equal(await said(body, status), undefined, `${status} ${body}`);
     }
   });
