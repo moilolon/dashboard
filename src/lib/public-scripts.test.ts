@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import ts from 'typescript';
 import { PUBLIC_MENU } from './menu-markup.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
 import { PRIVATE_MENU } from './private-menu.ts';
@@ -42,6 +43,24 @@ describe('the private panels', () => {
       assert.ok(named.some((name) => TEXT_FILES.includes(name)), `${file} takes its texts from no src/lib/*-strings.ts`);
     }
     assert.ok(PRIVATE_TEXTS.length > 0 && PRIVATE_TEXTS.every((texts) => Object.values(texts).every((text) => typeof text === 'string')));
+  });
+
+  // A text written there by hand is in no list, so nobody would look for a copy of it
+  it('write none of their texts by hand', () => {
+    const SAID = /^(title|alt|placeholder|label|content|aria-\w*(label|description|text))$/;
+    for (const file of list('src/app/p').filter((name) => name.endsWith('.tsx'))) {
+      const found: string[] = [];
+      const visit = (node: ts.Node, said: boolean) => {
+        if (ts.isJsxText(node) || (said && (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)))) {
+          found.push(...(/\p{L}{2}/u.test(node.text) ? [node.text.trim()] : []));
+        }
+        // What is inside an element or in an attribute that is read, but for the keys and the conditions
+        const inside = ts.isJsxAttribute(node) ? SAID.test(node.name.getText()) : ts.isJsxExpression(node) ? said || !ts.isJsxAttribute(node.parent) : said && !ts.isCallExpression(node) && !ts.isElementAccessExpression(node) && !ts.isBinaryExpression(node) && !ts.isJsxOpeningLikeElement(node);
+        ts.forEachChild(node, (child) => visit(child, inside));
+      };
+      visit(ts.createSourceFile(file, read(`src/app/p/${file}`), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX), false);
+      assert.deepEqual(found.filter((text) => text !== 'UTC'), [], `src/app/p/${file} writes these texts by hand: put them in the src/lib/*-strings.ts of the panel`);
+    }
   });
 
   // Whatever the key. What a public page shows is only known with a build
