@@ -4,9 +4,9 @@
 
 import { esc, page, setup, t } from './format.ts';
 import { LOGIN, LOGOUT, NAV_SCRIPT, sessionMark, UNMARKED } from './home.ts';
-import { type Group, html, icon, PUBLIC_MENU, signInHtml } from './menu-markup.ts';
-import { entryAt, ROLES } from './panels.ts';
-import { forgetOthers, readRoleMenu, readSession, rememberedUser, rememberUser, type User } from './session.ts';
+import { html, icon, PUBLIC_MENU, type RoleMenu, signInHtml, type Words } from './menu-markup.ts';
+import { entryAt } from './panels.ts';
+import { forgetOthers, readRoleMenu, readSession, rememberedMenu, rememberedUser, rememberUser, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
 // The entry of the page shown. Only a private page knows that it is one, and says which panel it is of
@@ -75,10 +75,11 @@ function popup(button: HTMLElement, panel: HTMLElement, opening: () => void, sig
   return open;
 }
 
-// The account entry: a link to the sign-in, or who is signed in and the way out. `drawn` ends
+// The account entry: a link to the sign-in, or who is signed in and the way out. `label` is how their
+// role is called, which only the server says: without one there is no line for it. `drawn` ends
 // the listeners of the panel when the entry is drawn again. With `painted`, the entry is already
 // in the page as it has to be, and stays.
-function renderAccount(user: User | null, entry: () => Shown | undefined, drawn: AbortSignal, painted = false) {
+function renderAccount(user: User | null, label: Words | null, entry: () => Shown | undefined, drawn: AbortSignal, painted = false) {
   const slot = document.getElementById('account')!;
   const panel = document.getElementById('account-panel')!;
   // Whoever had the keyboard on the entry, or in its panel, keeps it on what replaces it
@@ -108,8 +109,7 @@ function renderAccount(user: User | null, entry: () => Shown | undefined, drawn:
     slot.innerHTML = html.account(user, t('account.of'), icon('user'));
   }
   const button = document.getElementById('account-entry')!;
-  // Home gives a name, a picture and a role: only the owner's role says something to them
-  const role = user.role === 'owner' ? `<div class="role">${t('account.owner')}</div>` : '';
+  const role = label ? `<div class="role">${esc(label[page.lang])}</div>` : '';
   panel.innerHTML = `<div class="profile"><span class="picture">${html.avatar(user.avatar, icon('user'))}</span><div class="about"><div class="name" title="${esc(user.name)}">${esc(user.name)}</div>${role}</div></div>`
     + `<form method="post" action="${LOGOUT}"><input type="hidden" name="next" id="account-next"><button type="submit">${icon('out')}${t('account.out')}</button></form>`;
   // A picture that does not load gives way to the icon, in the entry and in its panel
@@ -183,11 +183,14 @@ function loadAgain(done: string[], served: string | null, read: string | null) {
 
 const sameUser = (a: User | null, b: User | null) => a?.name === b?.name && a?.avatar === b?.avatar && a?.role === b?.role;
 
-/**
- * Starts the menu of the page at `path`, and returns what tells it that another page is shown. `roles`
- * are the ones with a menu of their own.
- */
-export function startMenu(path: string, roles: readonly string[] = ROLES) {
+// How long what the server said of a role is good for. A session may last weeks, and a new panel has to
+// show before the next one
+const DAY = 24 * 60 * 60 * 1000;
+// Of a clock that was put back, the moment it said so may be still to come
+const isFresh = ({ at }: RoleMenu) => Math.abs(Date.now() - at) < DAY;
+
+/** Starts the menu of the page at `path`, and returns what tells it that another page is shown. */
+export function startMenu(path: string) {
   setup();
   let entry = shownAt(path);
   // A private page may have been on its way while the session changed: it starts from the mark the
@@ -256,26 +259,38 @@ export function startMenu(path: string, roles: readonly string[] = ROLES) {
   forgetOthers(mark);
   let user = mark === null ? null : rememberedUser();
 
-  // A menu with private entries is only of the roles the server gave it to: when home says another one,
-  // it is neither drawn nor kept. The one in the page already is of whoever was last signed in or, on a
-  // private page, of the role the server let in, which it says (PrivateMenu.tsx)
+  // What the server says of a role, its menu and how it is called, is only of that role: when home says
+  // another one, it is neither drawn nor kept. A private page brings it, of the role the server let in
+  // (PrivateMenu.tsx). The rest is what this tab was told, or what any tab kept in this session: from
+  // there the menu of a public page was drawn before the first paint
   const entries = document.getElementById('entries')!;
   const paintedUser = document.getElementById('account')!.dataset.painted;
-  const painted: Group[] | null = JSON.parse(entries.dataset.painted ?? 'null');
-  let ofPage = entry?.private ? painted : null;
-  const roleOfPage = entry?.private ? entries.dataset.role : undefined;
-  let ofRole = { role: painted && !entry?.private && paintedUser ? (JSON.parse(paintedUser) as User).role : null, groups: painted };
-  const menuOf = (role: string | null | undefined) => {
-    if (!role) {
-      return null;
+  const painted = entries.dataset.painted;
+  const ofPage = entry?.private ? html.toRoleMenu({ role: entries.dataset.role, label: JSON.parse(entries.dataset.label ?? 'null'), at: Date.now(), groups: JSON.parse(painted ?? 'null') }) : null;
+  let known: RoleMenu | null = null;
+  // Another tab may have asked after this one did
+  const learn = () => {
+    const kept = html.toRoleMenu(rememberedMenu(mark));
+    if (kept && !(known && known.at >= kept.at)) {
+      known = kept;
     }
-    return role === ofRole.role ? ofRole.groups : role === roleOfPage ? ofPage : null;
   };
-  let drawn = JSON.stringify(painted ?? PUBLIC_MENU);
+  // A private page stays as the server wrote it until home answers
+  if (!entry?.private) {
+    learn();
+  }
+  // The last that was said of a role
+  const menuOf = (role: string | null | undefined) => {
+    const [a, b] = [ofPage, known].map((menu) => (role && menu?.role === role ? menu : null));
+    return a && b ? (b.at > a.at ? b : a) : a ?? b;
+  };
+  let drawn = painted ?? JSON.stringify(PUBLIC_MENU);
   const renderEntries = () => {
     const current = entry?.path ?? '';
-    // On a private page the server has already let the visitor in, whatever home says
-    const groups = menuOf(user?.role) ?? (entry?.private ? ofPage : null) ?? PUBLIC_MENU;
+    // On a private page the server has already let the visitor in: its menu stays until something is known
+    // of another role that home says
+    const menu = menuOf(user?.role) ?? (entry?.private ? ofPage : null);
+    const groups = menu?.groups ?? PUBLIC_MENU;
     if (drawn === JSON.stringify(groups)) {
       entries.querySelectorAll('a').forEach((a) => {
         const isCurrent = a.getAttribute('href') === current;
@@ -299,8 +314,15 @@ export function startMenu(path: string, roles: readonly string[] = ROLES) {
   };
   renderEntries();
 
-  let account = new AbortController();
-  renderAccount(user, () => entry, account.signal, user ? paintedUser === JSON.stringify(user) : paintedUser === undefined);
+  let account: AbortController | undefined;
+  let label: Words | null = null;
+  const drawAccount = (isPainted: boolean) => {
+    account?.abort();
+    account = new AbortController();
+    label = menuOf(user?.role)?.label ?? null;
+    renderAccount(user, label, () => entry, account.signal, isPainted);
+  };
+  drawAccount(user ? paintedUser === JSON.stringify(user) : paintedUser === undefined);
 
   // Signing out forgets before the form posts, and an answer still on its way is left aside
   let leaving = false;
@@ -310,20 +332,33 @@ export function startMenu(path: string, roles: readonly string[] = ROLES) {
   });
 
   const draw = (next: User | null) => {
-    if (sameUser(next, user)) {
-      return;
-    }
+    const same = sameUser(next, user);
     user = next;
-    account.abort();
-    account = new AbortController();
-    renderAccount(user, () => entry, account.signal);
+    const now = menuOf(user?.role)?.label ?? null;
+    if (!same || now?.en !== label?.en || now?.es !== label?.es) {
+      // The entry says nothing of the role: only its panel is drawn again for it
+      drawAccount(same);
+    }
     renderEntries();
   };
 
-  // Home is asked once per page shown and then, for a role with a menu of its own, the server of this
-  // site for it. Only what answers the last page counts, and without an answer the menu stays as it was
-  // drawn
+  // Home is asked once per page shown. The server of this site, only for a visitor with a role of which
+  // nothing is known in this session, or for over a day: it is known too that a role has no private
+  // panel. Only what home answers the last page counts, and without an answer the menu stays as it was drawn
   let asked = 0;
+  // What the server is being asked, which the pages shown in the meantime wait for too
+  let asking: { of: string; answer: Promise<unknown> } | undefined;
+  const askRole = (role: string) => {
+    const of = JSON.stringify([mark, role]);
+    if (asking?.of !== of) {
+      const now = { of, answer: readRoleMenu() };
+      asking = now;
+      now.answer.then(() => {
+        asking = asking === now ? undefined : asking;
+      });
+    }
+    return asking.answer;
+  };
   const ask = async (): Promise<void> => {
     const turn = ++asked;
     const late = () => leaving || turn !== asked;
@@ -332,6 +367,7 @@ export function startMenu(path: string, roles: readonly string[] = ROLES) {
     if (before !== mark) {
       mark = before;
       forgetOthers(mark);
+      known = null;
       if (entry?.private && change()) {
         return;
       }
@@ -349,31 +385,29 @@ export function startMenu(path: string, roles: readonly string[] = ROLES) {
       return ask();
     }
     mark = now;
-    const role = answer?.role && roles.includes(answer.role) ? answer.role : null;
-    const remember = () => {
-      const own = menuOf(role);
-      rememberUser(answer, mark, own && JSON.stringify(own));
+    learn();
+    const show = (visitor: User | null) => {
+      const own = menuOf(visitor?.role);
+      rememberUser(visitor, mark, own && JSON.stringify(own));
+      draw(visitor);
+      return own;
     };
-    remember();
-    draw(answer);
-    // The server gave this page the whole menu of the role it let in
-    if (!role || (role === roleOfPage && ofPage)) {
+    const own = show(answer);
+    if (!answer?.role || (own && isFresh(own))) {
       return;
     }
-    const menu = await readRoleMenu();
-    const groups = html.toGroups(menu);
-    if ((menu !== null && !groups) || late()) {
+    const said = html.toRoleMenu(await askRole(answer.role));
+    // The session may be of somebody else by then, or their role another one: an answer for a role that is
+    // not the one home said is left aside
+    if (leaving || mark !== now || said?.role !== answer.role || user?.role !== answer.role) {
       return;
     }
     if (sessionMark(document.cookie) !== mark) {
-      return ask();
+      return late() ? undefined : ask();
     }
-    ofRole = { role, groups };
-    if (!groups) {
-      ofPage = null;
-    }
-    remember();
-    renderEntries();
+    // Home may have said more of the visitor since, for another page
+    known = said;
+    show(user);
   };
   ask();
   // Back or Forward can bring this page as it was left, with whoever was signed in then

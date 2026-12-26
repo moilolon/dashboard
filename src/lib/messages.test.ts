@@ -10,8 +10,7 @@ import { config, proxy } from '../proxy.ts';
 import { freePort } from './free-port.ts';
 import { startMessages } from './messages.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
-import { ROLES } from './panels.ts';
-import { mayEnter, menuOf, MESSAGES_PATH, PRIVATE_MENU, privateMenuScript } from './private-menu.ts';
+import { labelOf, mayEnter, menuOf, MESSAGES_PATH, PRIVATE_MENU, privateMenuScript, ROLES } from './private-menu.ts';
 import { APP, PRIVATE_TEXTS, readings, saysText, skip, TABLES } from './private-words.ts';
 
 // /p/messages on the built site (`next start`, so it needs `npm run build` first) against a
@@ -21,6 +20,7 @@ let BASE: string;
 
 // Every private panel is behind the proxy and has a gate of its own: the tests of both go through this list
 const PANELS = PRIVATE_MENU.flatMap((group) => group.entries);
+const ROLE_NAMES = Object.keys(ROLES) as (keyof typeof ROLES)[];
 
 /** Whether every page says a text around its content, whoever asks: a panel may have the same name as something there. */
 const isPublic = (text: string) => saysText(readFileSync(`${APP}/_not-found.html`, 'utf8'), text);
@@ -426,7 +426,7 @@ describe('/p/messages, as built', { skip }, () => {
   // The redirect of the page has a body, with the addresses of its scripts: the proxy gives none
   it('says nothing of a panel to whoever it sends away', async () => {
     for (const { path, roles } of PANELS) {
-      const others = ['viewer', ...ROLES.filter((role) => !roles.includes(role))];
+      const others = ['viewer', ...ROLE_NAMES.filter((role) => !roles.includes(role))];
       for (const visitor of [undefined, ...await Promise.all(others.map((role) => sign(key, { user_role: role }))), await sign(await newKey(), { user_role: roles[0] })]) {
         const { status, body, cache, vary, location } = await page(visitor, path);
         assert.equal(status, 307, path);
@@ -448,7 +448,7 @@ describe('/p/messages, as built', { skip }, () => {
       const other = await page(viewer, path);
       assert.equal(other.location, 'https://moilolon.com/no-access');
       assert.deepEqual([nobody.body, other.body], [nobody.location, other.location]);
-      for (const role of ROLES) {
+      for (const role of ROLE_NAMES) {
         const status = mayEnter(role, path) ? 404 : 307;
         assert.equal((await page(await sign(key, { user_role: role }), path)).status, status, `${path} as ${role}`);
       }
@@ -470,6 +470,7 @@ describe('/p/messages, as built', { skip }, () => {
     new Function('document', script)({ getElementById: () => entries });
     assert.match(entries.innerHTML, /Portfolio<\/span><\/div><a class="item current" href="\/p\/messages\/" aria-current="page">/);
     assert.deepEqual(JSON.parse(entries.dataset.painted), menuOf(['owner']));
+    assert.deepEqual([entries.dataset.role, JSON.parse(entries.dataset.label)], ['owner', labelOf('owner')]);
   });
 
   // menu.ts compares it with the browser's, to know whether the page is still of whoever is there
@@ -626,7 +627,7 @@ describe('/p/messages, as built', { skip }, () => {
     it('sends to the sign-in without a session', () => isSentTo(LOGIN));
 
     it('sends to «no access» with another role or none', async () => {
-      for (const role of ['viewer', ...ROLES.filter((other) => !roles.includes(other))]) {
+      for (const role of ['viewer', ...ROLE_NAMES.filter((other) => !roles.includes(other))]) {
         await isSentTo('https://moilolon.com/no-access', await sign(key, { user_role: role }));
       }
       await isSentTo('https://moilolon.com/no-access', await sign(key, {}));

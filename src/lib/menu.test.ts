@@ -3,12 +3,28 @@ import { before, describe, it } from 'node:test';
 import { page as settings, setLanguage } from './format.ts';
 import { logoutNext, startMenu } from './menu.ts';
 import { readCookie, SESSION_COOKIE, sessionMark, UNMARKED } from './home.ts';
-import { html, icon, menuMarkup, paintMenu, PUBLIC_MENU } from './menu-markup.ts';
-import { entryAt, ROLES } from './panels.ts';
-import { enterPanel, mayEnter, menuOf, panelOf, PRIVATE_MENU, type PrivateGroup, privateMenuScript, roleToEnter, titleToEnter } from './private-menu.ts';
+import { type Group, html, icon, menuMarkup, paintMenu, PUBLIC_MENU, type Words } from './menu-markup.ts';
+import { entryAt } from './panels.ts';
+import { enterPanel, labelOf, mayEnter, menuOf, panelOf, PRIVATE_MENU, type PrivateGroup, privateMenuScript, roleToEnter, ROLES, titleToEnter } from './private-menu.ts';
 import { rememberedKeys, toUser, type User } from './session.ts';
 
-const OWNER_MENU = JSON.stringify(menuOf(['owner']));
+// What the server says of a role, as its answer has it and as a browser keeps it: now, unless `at` is given
+const says = (role: string, menu: Group[] | null, label: Words | null = labelOf(role)) => new Response(JSON.stringify({ role, label, menu }), { status: menu ? 200 : 403 });
+const keep = (role: string, groups: Group[] | null, label: Words | null = labelOf(role), at = Date.now()) => JSON.stringify({ role, label, at, groups });
+const DAY = 24 * 60 * 60 * 1000;
+const OWNERS = menuOf(['owner'])!;
+const ownerKept = (at?: number) => keep('owner', OWNERS, labelOf('owner'), at);
+const NONE = { role: 'viewer', label: null, groups: null };
+/** What was kept of a role, without the moment, which changes. */
+const keptMenuOf = (saved: Record<string, string>) => {
+  if (!saved.menu) {
+    return undefined;
+  }
+  const { at, ...menu } = JSON.parse(saved.menu);
+  assert.ok(Number.isFinite(at));
+  return menu;
+};
+const undated = (saved: Record<string, string>) => ({ ...saved, ...(saved.menu ? { menu: keptMenuOf(saved) } : {}) });
 
 // What home knows. As the real one, it reads the session when it is asked, and its answer writes the
 // marker cookie when it arrives: only when none came, when the one that came is not the session's, or
@@ -170,7 +186,7 @@ const newTab = () => ({ kept: {} as Record<string, string>, type: 'navigate', st
 // menu as its session says, which is home's unless `server` is given; `askedServer` counts those. The
 // private panels and the roles are the ones of the site unless `catalogue` and `roles` are given. A
 // private page is the one of `user`, or of `servedTo` when the server let in another role.
-async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = OWNER_MENU as string | null, keptMark = null as string | null, fails = false, server = undefined as (() => Response) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, homeMark = undefined as string | undefined, tab = newTab(), served = undefined as string | undefined, servedTo = undefined as string | undefined, catalogue = PRIVATE_MENU as PrivateGroup<string>[], roles = ROLES as readonly string[], early = (() => {}) as (parts: { home: Home; entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
+async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = ownerKept() as string | null, keptMark = null as string | null, fails = false, server = undefined as (() => Response | Promise<Response>) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, homeMark = undefined as string | undefined, tab = newTab(), served = undefined as string | undefined, servedTo = undefined as string | undefined, catalogue = PRIVATE_MENU as PrivateGroup<string>[], roles = ROLES as Record<string, Words>, early = (() => {}) as (parts: { home: Home; entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
@@ -264,8 +280,8 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
         if (server) {
           return server();
         }
-        const own = home.user?.role ? menuOf([home.user.role], catalogue) : null;
-        return new Response(JSON.stringify({ menu: own }), { status: own ? 200 : 403 });
+        const role = home.user?.role;
+        return role ? says(role, menuOf([role], catalogue), labelOf(role, roles)) : new Response('{"menu":null}', { status: 401 });
       }
       asked.push(url);
       const read = { ...home };
@@ -291,7 +307,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   account.innerHTML = written.match(/id="account">(.*?)<\/span><div/)![1];
   (accountEntry as Element & { href?: string }).href = 'https://moilolon.com/login';
   try {
-    paintMenu(html, toUser, readCookie, SESSION_COOKIE, rememberedKeys, UNMARKED, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'), roles);
+    paintMenu(html, toUser, readCookie, SESSION_COOKIE, rememberedKeys, UNMARKED, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'));
   } catch {
     // As in the page: what cannot be read is not painted
   }
@@ -301,10 +317,10 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
     // The mark that came with the request, which the browser may no longer have when the page arrives
     const mark = served ?? sessionMark(cookie);
     ids['private-menu'].dataset = { path: panelOf(path, catalogue).path, ...(mark === null ? {} : { mark }) };
-    new Function('document', privateMenuScript(path, servedTo ?? roleToEnter(user?.role, path, catalogue), catalogue))(globalThis.document);
+    new Function('document', privateMenuScript(path, servedTo ?? roleToEnter(user?.role, path, catalogue), catalogue, roles))(globalThis.document);
   }
   const beforeStart = { account: account.innerHTML, groups: entries.innerHTML, entry: accountEntry, links, address: (accountEntry as Element & { href?: string }).href };
-  const show = startMenu(path, roles);
+  const show = startMenu(path);
   // As the menu is before home answers
   const first = { account: account.innerHTML, groups: entries.innerHTML };
   early({ home, entry: () => accountEntry, entries, accountPanel, signOut: () => signOut });
@@ -369,7 +385,7 @@ describe('the groups of the menu', () => {
   });
 
   it('have the shape the browser takes', () => {
-    assert.deepEqual(html.toGroups(JSON.parse(OWNER_MENU)), menuOf(['owner']));
+    assert.deepEqual(html.toRoleMenu(JSON.parse(ownerKept(1))), { role: 'owner', label: ROLES.owner, at: 1, groups: OWNERS });
   });
 });
 
@@ -379,17 +395,21 @@ describe('the private panels of two roles', () => {
   const entry = (name: string, roles: [string, ...string[]]) => ({ path: `/p/${name}/`, icon: '<path d="M0 0"/>', title: { en: name, es: name }, roles });
   const group = (...entries: ReturnType<typeof entry>[]) => ({ title: { en: `Of ${entries[0].title.en}`, es: `De ${entries[0].title.es}` }, entries });
   const catalogue: PrivateGroup<string>[] = [group(entry('ledger', ['owner']), entry('shared', ['owner', 'family'])), group(entry('chores', ['family']))];
-  const roles = ['owner', 'family'];
+  const roles = { owner: ROLES.owner, family: { en: 'Family', es: 'Familia' } } as Record<string, Words>;
   const site = { catalogue, roles, cookie: SIGNED };
   const user = (role: string): User => ({ ...OWNER, role });
   const FAMILY = JSON.stringify(menuOf(['family'], catalogue));
   const OWNERS = JSON.stringify(menuOf(['owner'], catalogue));
+  const kept = (role: string, at?: number) => keep(role, menuOf([role], catalogue), labelOf(role, roles), at);
+  const groupsIn = (saved: Record<string, string>) => saved.menu && JSON.stringify(JSON.parse(saved.menu).groups);
+  // How the panel of the account calls the role
+  const called = (drawn: { accountPanel: Element }) => drawn.accountPanel.innerHTML.match(/<div class="role">(.*?)<\/div>/)?.[1];
   const broken = () => new Response('', { status: 500 });
   // The private panels that something names: some HTML, a menu that was kept or nothing
   const named = (text: string | undefined) => ['ledger', 'shared', 'chores'].filter((name) => text?.includes(`/p/${name}/`));
 
   it('are given to the roles that may enter them, and of several roles only what all of them see', () => {
-    assert.deepEqual([OWNERS, FAMILY, JSON.stringify(menuOf(roles, catalogue))].map(named), [['ledger', 'shared'], ['shared', 'chores'], ['shared']]);
+    assert.deepEqual([OWNERS, FAMILY, JSON.stringify(menuOf(['owner', 'family'], catalogue))].map(named), [['ledger', 'shared'], ['shared', 'chores'], ['shared']]);
     for (const nobody of [['viewer'], ['owner', 'viewer'], []]) {
       assert.equal(menuOf(nobody, catalogue), null, nobody.join());
     }
@@ -403,7 +423,7 @@ describe('the private panels of two roles', () => {
     for (const [path, panel, role] of PAGES) {
       const own = menuOf([role], catalogue)!;
       // Whether home answers or not, and whatever was kept before
-      for (const options of [{}, { fails: true }, { server: broken }, { kept: JSON.stringify(user(role)), keptMenu: JSON.stringify(own) }]) {
+      for (const options of [{}, { fails: true }, { server: broken }, { kept: JSON.stringify(user(role)), keptMenu: kept(role) }]) {
         const drawn = await draw({ ...site, path, user: user(role), ...options });
         assert.equal(drawn.painted.groups, html.entries(own, panel), `${path} as ${role}`);
         assert.equal(shown(drawn), drawn.painted.groups);
@@ -429,7 +449,15 @@ describe('the private panels of two roles', () => {
   it('give the browser the menu to keep, which is not asked for again', async () => {
     for (const [path, , role] of PAGES) {
       const drawn = await draw({ ...site, path, user: user(role) });
-      assert.deepEqual([drawn.askedServer(), drawn.saved.menu], [0, role === 'owner' ? OWNERS : FAMILY], `${path} as ${role}`);
+      assert.deepEqual([drawn.askedServer(), groupsIn(drawn.saved)], [0, role === 'owner' ? OWNERS : FAMILY], `${path} as ${role}`);
+      assert.equal(called(drawn), roles[role].en);
+      assert.deepEqual(keptMenuOf(drawn.saved).label, roles[role]);
+      // Nor in the next page, public or private
+      for (const next of ['/', path]) {
+        const after = await draw({ ...site, path: next, user: user(role), kept: drawn.saved.account, keptMark: drawn.saved.session, keptMenu: drawn.saved.menu, cookie: 'moilolon-session=a1' });
+        assert.deepEqual([after.askedServer(), called(after)], [0, roles[role].en]);
+        assert.equal(after.links(), after.painted.links);
+      }
     }
   });
 
@@ -443,38 +471,176 @@ describe('the private panels of two roles', () => {
     for (const [role, menu] of [['owner', OWNERS], ['family', FAMILY]]) {
       const drawn = await draw({ ...site, user: user(role) });
       assert.equal(drawn.askedServer(), 1);
-      assert.equal(drawn.saved.menu, menu, role);
+      assert.equal(groupsIn(drawn.saved), menu, role);
       assert.deepEqual(named(shown(drawn)), named(menu));
+      assert.equal(called(drawn), roles[role].en);
       // And drawn from there in the next page, before anybody answers
-      const next = await draw({ ...site, kept: JSON.stringify(user(role)), keptMenu: menu, fails: true });
+      const next = await draw({ ...site, kept: JSON.stringify(user(role)), keptMenu: kept(role), fails: true });
       assert.deepEqual(named(next.painted.groups), named(menu));
       assert.equal(next.links(), next.painted.links, 'the script leaves it as it is');
+      assert.equal(called(next), roles[role].en);
     }
     const viewer = await draw({ ...site, user: user('viewer') });
-    assert.deepEqual([viewer.askedServer(), named(shown(viewer)), viewer.saved.menu], [0, [], undefined]);
+    assert.deepEqual([viewer.askedServer(), named(shown(viewer)), keptMenuOf(viewer.saved), called(viewer)], [1, [], NONE, undefined]);
+  });
+
+  it('are asked for once in each session, and again when a day has passed', async () => {
+    for (const role of ['owner', 'family', 'viewer']) {
+      const drawn = await draw({ ...site, cookie: 'moilolon-session=a1', user: user(role) });
+      for (const path of ['/groceries/', '/', '/groceries/']) {
+        drawn.show(path);
+        await answered();
+      }
+      drawn.comeBack();
+      await answered();
+      assert.deepEqual([drawn.asked.length, drawn.askedServer()], [5, 1], role);
+      const next = { ...site, cookie: 'moilolon-session=a1', user: user(role), kept: JSON.stringify(user(role)), keptMark: 'a1' };
+      for (const [age, asks] of [[0, 0], [DAY - 60000, 0], [DAY + 60000, 1], [-DAY - 60000, 1]]) {
+        const later = await draw({ ...next, keptMenu: kept(role, Date.now() - age) });
+        assert.equal(later.askedServer(), asks, `${role}, kept ${age} ms ago`);
+        assert.equal(later.links(), later.painted.links, 'drawn from the start all the same');
+        assert.equal(isFreshIn(later.saved), true);
+      }
+      // Without an answer it stays as it was, to be asked for in the next page
+      const old = kept(role, Date.now() - 2 * DAY);
+      const unanswered = await draw({ ...next, keptMenu: old, server: broken });
+      assert.deepEqual([unanswered.askedServer(), unanswered.saved.menu, unanswered.links() === unanswered.painted.links], [1, old, true]);
+      // In another session it is asked for anew, and nothing kept is drawn
+      const other = await draw({ ...next, cookie: 'moilolon-session=b2', keptMenu: kept(role) });
+      assert.deepEqual([named(other.painted.groups), other.askedServer()], [[], 1]);
+    }
+  });
+  const isFreshIn = (saved: Record<string, string>) => Math.abs(Date.now() - JSON.parse(saved.menu).at) < DAY;
+
+  // The first answer of the server may take longer than the visitor stays in a page
+  it('are asked for once while the answer is on its way, whatever pages are shown meanwhile', async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    for (const [role, menu] of [['owner', OWNERS], ['family', FAMILY]]) {
+      for (const atOnce of [true, false]) {
+        const drawn = await draw({ ...site, cookie: 'moilolon-session=a1', user: user(role), server: () => held.then(() => says(role, JSON.parse(menu), roles[role])) });
+        for (const path of ['/groceries/', '/', '/groceries/']) {
+          drawn.show(path);
+          await answered();
+        }
+        // It may come before home answers the last page, or after
+        if (atOnce) {
+          drawn.show('/');
+        }
+        release();
+        await answered();
+        assert.deepEqual([drawn.askedServer(), named(shown(drawn)), called(drawn), groupsIn(drawn.saved)], [1, named(menu), roles[role].en, menu], role);
+      }
+    }
+  });
+
+  it('are asked for again in a new session, though the answer of the other one is on its way', async () => {
+    const answers: (() => void)[] = [];
+    const server = () => new Promise<Response>((done) => {
+      const role = answers.length ? 'family' : 'owner';
+      answers.push(() => done(says(role, menuOf([role], catalogue), roles[role])));
+    });
+    const drawn = await draw({ ...site, cookie: 'moilolon-session=a1', user: user('owner'), server });
+    Object.assign(drawn.home, { user: user('family'), mark: 'b2' });
+    setMarker('b2');
+    drawn.show('/groceries/');
+    await answered();
+    assert.equal(drawn.askedServer(), 2);
+    // The one of before comes last
+    answers.reverse().forEach((answer) => answer());
+    await answered();
+    assert.deepEqual([named(shown(drawn)), called(drawn), groupsIn(drawn.saved), drawn.saved.session], [['shared', 'chores'], 'Family', FAMILY, 'b2']);
+  });
+
+  it('are taken from what another tab was told in the same session, without asking', async () => {
+    const drawn = await draw({ ...site, cookie: 'moilolon-session=a1', user: user('family'), server: broken });
+    assert.deepEqual([drawn.askedServer(), named(shown(drawn)), called(drawn)], [1, [], undefined]);
+    const later = kept('family', Date.now() + 1000);
+    drawn.saved.menu = later;
+    drawn.show('/groceries/');
+    await answered();
+    assert.deepEqual([drawn.askedServer(), named(shown(drawn)), called(drawn), drawn.saved.menu], [1, ['shared', 'chores'], 'Family', later]);
+    // What this one was told before does not take its place
+    const newer = keep('family', null, null, Date.now() + 2000);
+    drawn.saved.menu = newer;
+    drawn.show('/');
+    await answered();
+    assert.deepEqual([drawn.askedServer(), named(shown(drawn)), called(drawn), drawn.saved.menu], [1, [], undefined, newer]);
+    // Nor is one of another session, which this browser does not have
+    Object.assign(drawn.saved, { session: 'b2', menu: kept('family', Date.now() + 3000) });
+    drawn.show('/groceries/');
+    await answered();
+    assert.deepEqual([named(shown(drawn)), drawn.saved.menu, drawn.saved.session], [[], newer, 'a1']);
+  });
+
+  it('are neither drawn nor kept from an answer for a role that is not the one home said', async () => {
+    for (const [role, other] of [['owner', 'family'], ['family', 'owner'], ['viewer', 'owner'], ['family', 'viewer']]) {
+      const server = () => says(other, menuOf([other], catalogue), labelOf(other, roles));
+      const drawn = await draw({ ...site, user: user(role), server });
+      assert.deepEqual([drawn.askedServer(), named(shown(drawn)), called(drawn), drawn.saved.menu], [1, [], undefined, undefined], `${other} for ${role}`);
+      // What was known of the role stays, and is asked for again in the next page
+      const old = kept(role, Date.now() - 2 * DAY);
+      const known = await draw({ ...site, user: user(role), kept: JSON.stringify(user(role)), keptMenu: old, server });
+      assert.deepEqual([known.askedServer(), known.links() === known.painted.links, known.saved.menu], [1, true, old]);
+      known.show('/groceries/');
+      await answered();
+      assert.equal(known.askedServer(), 2);
+    }
+  });
+
+  it('go with their name when somebody with the other role signs in, before anybody answers', async () => {
+    for (const [before, after] of [['owner', 'family'], ['family', 'owner'], ['owner', 'viewer'], ['viewer', 'owner'], ['owner', 'owner']]) {
+      const page = { ...site, kept: JSON.stringify(user(before)), keptMenu: kept(before), keptMark: 'a1' };
+      // In the page they come back to
+      const next = await draw({ ...page, cookie: 'moilolon-session=b2', user: { ...user(after), name: 'Eve' }, server: broken });
+      assert.deepEqual([named(next.painted.groups), named(next.first.groups), next.painted.account.includes('Ana'), called(next), next.saved.menu], [[], [], false, undefined, undefined], `${before}, ${after}`);
+      // In a page that was open
+      const open = await draw({ ...page, cookie: 'moilolon-session=a1', user: user(before) });
+      assert.equal(called(open), roles[before]?.en);
+      Object.assign(open.home, { user: { ...user(after), name: 'Eve' }, mark: 'b2' });
+      setMarker('b2');
+      Object.assign(document, { visibilityState: 'visible' });
+      open.focusWindow();
+      assert.deepEqual([named(shown(open)), open.accountPanel.innerHTML, open.saved], [[], '', {}]);
+      await answered();
+      assert.deepEqual([open.askedServer(), called(open), groupsIn(open.saved)], [1, roles[after]?.en, JSON.stringify(menuOf([after], catalogue))]);
+    }
+  });
+
+  it('are asked for once by a browser that kept only the menu, as before, or something else', async () => {
+    for (const [role, menu] of [['owner', OWNERS], ['family', FAMILY]]) {
+      for (const old of [menu, 'not json', '{}', keep(role, menuOf([role], catalogue), { en: 1 } as unknown as Words), kept(role).replace(/"at":\d+/, '"at":null')]) {
+        const drawn = await draw({ ...site, user: user(role), kept: JSON.stringify(user(role)), keptMenu: old });
+        assert.deepEqual([named(drawn.painted.groups), named(drawn.first.groups), drawn.askedServer()], [[], [], 1], old);
+        assert.deepEqual([named(shown(drawn)), called(drawn), groupsIn(drawn.saved)], [named(menu), roles[role].en, menu]);
+        drawn.show('/groceries/');
+        await answered();
+        assert.equal(drawn.askedServer(), 1);
+      }
+    }
   });
 
   it('go when home says the other role in the same session, even if the server cannot say its menu', async () => {
     for (const [before, menu, after, own] of [['owner', OWNERS, 'family', FAMILY], ['family', FAMILY, 'owner', OWNERS]]) {
-      const kept = { ...site, kept: JSON.stringify(user(before)), keptMenu: menu, user: user(after) };
-      const unanswered = await draw({ ...kept, server: broken });
+      const page = { ...site, kept: JSON.stringify(user(before)), keptMenu: kept(before), user: user(after) };
+      const unanswered = await draw({ ...page, server: broken });
       assert.deepEqual(named(unanswered.painted.groups), named(menu));
-      assert.deepEqual([named(shown(unanswered)), unanswered.saved.menu], [[], undefined], `from ${before} to ${after}`);
-      const answered = await draw(kept);
-      assert.deepEqual([named(shown(answered)), answered.saved.menu], [named(own), own]);
+      assert.deepEqual([named(shown(unanswered)), called(unanswered), unanswered.saved.menu], [[], undefined, undefined], `from ${before} to ${after}`);
+      const answered = await draw(page);
+      assert.deepEqual([named(shown(answered)), called(answered), groupsIn(answered.saved)], [named(own), roles[after].en, own]);
     }
   });
 
   it('go too when the role changes with the menu already given by the server', async () => {
     const drawn = await draw({ ...site, user: user('owner') });
-    assert.equal(drawn.saved.menu, OWNERS);
+    assert.equal(groupsIn(drawn.saved), OWNERS);
     drawn.home.user = user('family');
-    let kept: string | undefined = 'nothing yet';
-    drawn.home.arrived = () => setTimeout(() => (kept = drawn.saved.menu));
+    let now: string | undefined = 'nothing yet';
+    drawn.home.arrived = () => setTimeout(() => (now = drawn.saved.menu));
     drawn.show('/groceries/');
     await answered();
-    assert.ok(!named(kept).includes('ledger'), 'not kept, not even while the server answers');
-    assert.deepEqual([named(shown(drawn)), drawn.saved.menu], [['shared', 'chores'], FAMILY]);
+    assert.ok(!named(now).includes('ledger'), 'not kept, not even while the server answers');
+    assert.deepEqual([named(shown(drawn)), called(drawn), groupsIn(drawn.saved)], [['shared', 'chores'], 'Family', FAMILY]);
   });
 
   // Home may say another role than the one the server let in: it changed in between
@@ -482,22 +648,23 @@ describe('the private panels of two roles', () => {
     for (const [path, servedTo, role] of [['/p/ledger/', 'owner', 'family'], ['/p/chores/', 'family', 'owner'], ['/p/shared/', 'owner', 'family'], ['/p/shared/', 'family', 'owner'], ['/p/ledger/', 'owner', 'viewer']]) {
       const drawn = await draw({ ...site, path, servedTo, user: user(role), server: broken });
       assert.equal(drawn.saved.menu, undefined, `${path} as ${role}`);
-      // Nor when that role was the one kept in this session: the menu in the page is of the page, not theirs
-      const known = await draw({ ...site, path, servedTo, user: user(role), kept: JSON.stringify(user(role)), keptMenu: JSON.stringify(menuOf([role], catalogue)), server: broken });
-      assert.equal(known.saved.menu, undefined, `${path} as ${role}, who was kept`);
+      // When that role was kept in this session, its own menu takes the place of the one of the page once
+      // home answers, and not before
+      const known = await draw({ ...site, path, servedTo, cookie: 'moilolon-session=a1', user: user(role), kept: JSON.stringify(user(role)), keptMark: 'a1', keptMenu: kept(role), server: broken });
+      const own = menuOf([role], catalogue);
+      assert.deepEqual([known.askedServer(), groupsIn(known.saved), known.first.groups], [0, JSON.stringify(own), known.painted.groups], `${path} as ${role}, who was kept`);
+      assert.deepEqual(named(shown(known)), named(JSON.stringify(own)));
     }
     // With an answer, the menu is the one of the role they have now
     const now = await draw({ ...site, path: '/p/shared/', servedTo: 'owner', user: user('family') });
-    assert.deepEqual([now.askedServer(), now.saved.menu, named(shown(now))], [1, FAMILY, ['shared', 'chores']]);
-    // With none, nothing private stays; and the one of the page is asked for again if its role comes back
-    let answer = () => new Response('{"menu":null}', { status: 403 });
-    const none = await draw({ ...site, path: '/p/shared/', servedTo: 'owner', user: user('family'), server: () => answer() });
-    assert.deepEqual([none.saved.menu, named(shown(none))], [undefined, []]);
+    assert.deepEqual([now.askedServer(), groupsIn(now.saved), named(shown(now))], [1, FAMILY, ['shared', 'chores']]);
+    // With none, nothing private stays; and the one of the page is there if its role comes back
+    const none = await draw({ ...site, path: '/p/shared/', servedTo: 'owner', user: user('family'), server: () => says('family', null) });
+    assert.deepEqual([groupsIn(none.saved), named(shown(none))], ['null', []]);
     none.home.user = user('owner');
-    answer = () => new Response(`{"menu":${OWNERS}}`);
     none.comeBack();
     await answered();
-    assert.deepEqual([none.saved.menu, named(shown(none))], [OWNERS, ['ledger', 'shared']]);
+    assert.deepEqual([groupsIn(none.saved), named(shown(none)), called(none), none.askedServer()], [OWNERS, ['ledger', 'shared'], 'Owner', 1]);
   });
 
   it('open to their roles alone, and an address with nothing only to who may enter them all', () => {
@@ -563,20 +730,15 @@ describe('the private panels of two roles', () => {
     }
   });
 
-  // Without it here the browser would never ask for the menu of the role
-  it('are, in the site, of the roles that the browser asks for', () => {
-    assert.deepEqual([...new Set(PRIVATE_MENU.flatMap((g) => g.entries.flatMap((e) => e.roles)))].sort(), [...ROLES].sort());
-  });
-
-  // Every visitor downloads that list
-  it('are not named by the list of roles, which has names of roles alone', () => {
-    const names = PRIVATE_MENU.flatMap((g) => [g, ...g.entries]).flatMap(({ title }) => [title.en, title.es]);
-    const addresses = PRIVATE_MENU.flatMap((g) => g.entries.flatMap((e) => e.path.split('/')));
-    const taken = [...names, ...addresses].map((name) => name.toLowerCase());
-    for (const role of ROLES as readonly unknown[]) {
-      assert.ok(typeof role === 'string' && /^[a-z]+$/.test(role), `${JSON.stringify(role)} is one word`);
-      assert.ok(!taken.includes(role), `${role} is the name of a private panel`);
+  // The compiler asks for it too. A role may have a name and no panel yet
+  it('are, in the site, of roles that it knows, which have a name in both languages', () => {
+    const named = Object.keys(ROLES);
+    assert.deepEqual(PRIVATE_MENU.flatMap((g) => g.entries.flatMap((e) => e.roles)).filter((role) => !named.includes(role)), []);
+    for (const role of named) {
+      const label = labelOf(role);
+      assert.ok(label?.en && label.es, role);
     }
+    assert.deepEqual([labelOf('viewer'), labelOf('constructor'), labelOf(null)], [null, null, null]);
   });
 });
 
@@ -619,13 +781,41 @@ describe('the account entry', () => {
     assert.match(shown(drawn), /Portfolio<\/span><\/div><a class="item" href="\/p\/messages\/">/);
   });
 
-  it('heads its panel with the picture, the name and, for the owner only, the role', async () => {
+  it('heads its panel with the picture, the name and, when the server has a name for it, the role', async () => {
     const owner = (await draw({ cookie: SIGNED, user: OWNER })).accountPanel.innerHTML;
     assert.match(owner, /<span class="picture"><img src="https:\/\/example\.com\/a\.png" alt=""><\/span>/);
     assert.match(owner, /<div class="name" title="Ana &lt;b&gt;">Ana &lt;b&gt;<\/div><div class="role">Owner<\/div>/);
     const viewer = (await draw({ cookie: SIGNED, user: { ...OWNER, avatar: null, role: 'viewer' } })).accountPanel.innerHTML;
     assert.match(viewer, /<span class="picture"><svg/);
     assert.doesNotMatch(viewer, /class="role"/);
+    setLanguage('es');
+    try {
+      assert.match((await draw({ cookie: SIGNED, user: OWNER })).accountPanel.innerHTML, /<div class="role">Propietario<\/div>/);
+    } finally {
+      setLanguage('en');
+    }
+  });
+
+  it('takes the name of the role as text, whatever it says', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER, server: () => says('owner', OWNERS, { en: '<img src=x>', es: 'x' }) });
+    assert.match(drawn.accountPanel.innerHTML, /<div class="role">&lt;img src=x&gt;<\/div>/);
+  });
+
+  it('gets the name of the role when it comes, with its panel open and the keyboard where they were', async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const drawn = await draw({ cookie: SIGNED, user: OWNER, server: () => held.then(() => says('owner', OWNERS)) });
+    const entry = drawn.accountEntry;
+    entry.click();
+    drawn.signOut.focus();
+    assert.doesNotMatch(drawn.accountPanel.innerHTML, /class="role"/);
+    release();
+    await answered();
+    assert.match(drawn.accountPanel.innerHTML, /<div class="role">Owner<\/div>/);
+    assert.equal(drawn.accountEntry, entry, 'the entry itself is not drawn again');
+    assert.deepEqual([drawn.accountPanel.hidden, drawn.focused() === drawn.signOut], [false, true]);
+    entry.click();
+    assert.equal(drawn.accountPanel.hidden, true, 'one click closes it');
   });
 
   it('shows the user icon for an avatar that is not https', async () => {
@@ -845,9 +1035,11 @@ describe('the remembered account', () => {
     assert.equal(drawn.saved.account, kept);
   });
 
-  it('keeps the entry of a private page, whatever role home says', async () => {
-    const drawn = await draw({ path: '/p/messages/', cookie: SIGNED, user: { ...OWNER, role: 'viewer' }, kept });
-    assert.match(shown(drawn), /Portfolio/);
+  it('keeps the entry of a private page, whatever role home says, until the server says that it has none', async () => {
+    const page = { path: '/p/messages/', cookie: SIGNED, user: { ...OWNER, role: 'viewer' }, kept };
+    assert.match(shown(await draw({ ...page, server: () => new Response('', { status: 500 }) })), /Portfolio/);
+    assert.match(shown(await draw({ ...page, user: { ...OWNER, role: null } })), /Portfolio/);
+    assert.doesNotMatch(shown(await draw(page)), /Portfolio/);
   });
 
   it('is forgotten and not drawn without the cookie, and home is not asked', async () => {
@@ -924,7 +1116,7 @@ describe('what was kept in another session', () => {
   it('gives way to who home says is in this one, kept with its mark', async () => {
     const drawn = await draw({ cookie: session('b2'), user: VIEWER, kept, keptMark: 'a1' });
     assert.match(drawn.account.innerHTML, /class="who">Eve</);
-    assert.deepEqual(drawn.saved, { account: JSON.stringify(VIEWER), session: 'b2' });
+    assert.deepEqual(undated(drawn.saved), { account: JSON.stringify(VIEWER), session: 'b2', menu: NONE });
   });
 
   it('is not drawn either when it had no mark, or this one has none', async () => {
@@ -949,7 +1141,7 @@ describe('what was kept in another session', () => {
     assert.match(drawn.painted.groups, /messages/);
     assert.equal(drawn.accountEntry, drawn.painted.entry);
     assert.equal(drawn.links(), drawn.painted.links);
-    assert.deepEqual(drawn.saved, { account: kept, menu: OWNER_MENU, session: 'a1' });
+    assert.deepEqual(undated(drawn.saved), { account: kept, menu: { role: 'owner', label: ROLES.owner, groups: OWNERS }, session: 'a1' });
   });
 
   it('is drawn at once while home gives every session the same mark, with a mark kept or not', async () => {
@@ -990,7 +1182,7 @@ describe('what was kept in another session', () => {
     await answered();
     assert.equal(drawn.asked.length, 2);
     assert.match(drawn.account.innerHTML, /class="who">Eve</);
-    assert.deepEqual(drawn.saved, { account: JSON.stringify(VIEWER), session: 'b2' });
+    assert.deepEqual(undated(drawn.saved), { account: JSON.stringify(VIEWER), session: 'b2', menu: NONE });
   });
 
   // Then home writes the owner's marker over the new one, and nothing here can tell
@@ -1010,7 +1202,7 @@ describe('what was kept in another session', () => {
     assert.equal(sessionMark(document.cookie), 'b2');
     assert.match(drawn.account.innerHTML, /class="who">Eve</);
     assert.doesNotMatch(shown(drawn), /messages/);
-    assert.deepEqual(drawn.saved, { account: JSON.stringify(VIEWER), session: 'b2' });
+    assert.deepEqual(undated(drawn.saved), { account: JSON.stringify(VIEWER), session: 'b2', menu: NONE });
   });
 
   it('goes when another tab signs out while an answer is on its way, of home or of the menu', async () => {
@@ -1018,9 +1210,10 @@ describe('what was kept in another session', () => {
     const atHome = await draw({ ...same, early: () => setMarker(null) });
     const atMenu = await draw({
       ...same,
+      keptMenu: null,
       server: () => {
         setMarker(null);
-        return new Response(`{"menu":${OWNER_MENU}}`);
+        return says('owner', OWNERS);
       },
     });
     // With the marker of before, the answer writes one: only a sign-out after that is seen
@@ -1062,10 +1255,11 @@ describe('what was kept in another session', () => {
       early: (parts) => (home = parts.home),
       server: () => {
         signIn(home, VIEWER, 'b2');
-        return new Response(`{"menu":${OWNER_MENU}}`);
+        return says('owner', OWNERS);
       },
     });
-    assert.equal(drawn.asked.length, 2);
+    // The second answer, still of the owner, is not for the role home says by then
+    assert.deepEqual([drawn.asked.length, drawn.askedServer()], [2, 2]);
     assert.match(drawn.account.innerHTML, /class="who">Eve</);
     assert.doesNotMatch(shown(drawn), /messages/);
     assert.deepEqual(drawn.saved, { account: JSON.stringify(VIEWER), session: 'b2' });
@@ -1493,10 +1687,16 @@ describe('the menu in the page, before its script starts', () => {
   });
 
   it('has no private entry for another role, nor without the cookie', async () => {
-    const viewer = await draw({ cookie: SIGNED, fails: true, kept: JSON.stringify({ ...OWNER, role: 'viewer' }) });
+    const viewer = await draw({ cookie: SIGNED, fails: true, kept: JSON.stringify({ ...OWNER, role: 'viewer' }), keptMenu: keep('viewer', null) });
     assert.match(viewer.painted.account, /class="who"/);
     assert.doesNotMatch(viewer.painted.groups, /messages/);
     assert.equal((document.documentElement.dataset as Record<string, string>).visitor, undefined, 'the bar waits for nothing: the role has no menu');
+    // Until it is known, it waits; and what is of another role is not drawn
+    for (const keptMenu of [null, ownerKept()]) {
+      const unknown = await draw({ cookie: SIGNED, fails: true, kept: JSON.stringify({ ...OWNER, role: 'viewer' }), keptMenu });
+      assert.doesNotMatch(unknown.painted.groups + unknown.first.groups, /messages/);
+      assert.equal((document.documentElement.dataset as Record<string, string>).visitor, 'unknown');
+    }
     const nobody = await draw({ kept });
     assert.doesNotMatch(nobody.painted.account, /class="who"/);
     assert.doesNotMatch(nobody.painted.groups, /messages/);
@@ -1504,30 +1704,31 @@ describe('the menu in the page, before its script starts', () => {
   });
 
   it('keeps the owner\'s menu for the next page once home has answered, and only the owner\'s', async () => {
-    assert.equal((await draw({ cookie: SIGNED, user: OWNER })).saved.menu, OWNER_MENU);
-    assert.equal('menu' in (await draw({ cookie: SIGNED, user: { ...OWNER, role: 'viewer' }, kept })).saved, false);
+    assert.deepEqual(keptMenuOf((await draw({ cookie: SIGNED, user: OWNER })).saved), { role: 'owner', label: ROLES.owner, groups: OWNERS });
+    assert.deepEqual(keptMenuOf((await draw({ cookie: SIGNED, user: { ...OWNER, role: 'viewer' }, kept })).saved), NONE);
+    assert.equal('menu' in (await draw({ cookie: SIGNED, user: { ...OWNER, role: null }, kept })).saved, false);
     assert.equal('menu' in (await draw({ cookie: SIGNED, user: null, kept })).saved, false);
   });
 
-  it('is corrected by the server when the menu kept is of another version of the site', async () => {
-    const old = JSON.stringify([{ title: { en: 'Old', es: 'Viejo' }, entries: [{ path: '/old/', icon: '<path d="M0 0"/>', title: { en: 'Old', es: 'Viejo' } }] }]);
-    const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, keptMenu: old });
+  it('is corrected by the server within a day when the menu kept is of another version of the site', async () => {
+    const old = [{ title: { en: 'Old', es: 'Viejo' }, entries: [{ path: '/old/', icon: '<path d="M0 0"/>', title: { en: 'Old', es: 'Viejo' } }] }];
+    const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, keptMenu: keep('owner', old, ROLES.owner, Date.now() - DAY - 1) });
     assert.match(drawn.painted.groups, /href="\/old\/"/);
     assert.doesNotMatch(shown(drawn), /\/old\//);
     assert.match(shown(drawn), /href="\/p\/messages\/"/);
-    assert.equal(drawn.saved.menu, OWNER_MENU);
+    assert.deepEqual(keptMenuOf(drawn.saved).groups, OWNERS);
   });
 
   it('paints no menu kept that does not have its shape', async () => {
     const entry = { path: '/x/', icon: '<path d="M0 0"/>', title: { en: 'X', es: 'X' } };
     const group = (change: object) => [{ title: { en: 'G', es: 'G' }, entries: [{ ...entry, ...change }] }];
-    for (const tampered of ['not json', 'null', '[]', '{}', '[null]', '[{"title":{"en":"G","es":"G"}}]', ...[{ path: 'javascript:alert(1)' }, { path: '//evil.example/' }, { path: 'https://evil.example/' }, { icon: '<img src=x onerror=alert(1)>' }, { icon: '<path d="M0 0" onclick="x"/>' }, { title: { en: 1, es: 'X' } }].map((c) => JSON.stringify(group(c)))]) {
+    for (const tampered of ['not json', 'null', '[]', '{}', '[null]', '[{"title":{"en":"G","es":"G"}}]', ...[{ path: 'javascript:alert(1)' }, { path: '//evil.example/' }, { path: 'https://evil.example/' }, { icon: '<img src=x onerror=alert(1)>' }, { icon: '<path d="M0 0" onclick="x"/>' }, { title: { en: 1, es: 'X' } }].map((c) => keep('owner', group(c) as Group[])), keep('owner', []), keep('owner', OWNERS, 'Owner' as unknown as Words), JSON.stringify({ role: 'owner', groups: OWNERS })]) {
       const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, keptMenu: tampered });
       assert.match(drawn.painted.groups, /href="\/groceries\/"/, tampered);
-      assert.doesNotMatch(drawn.painted.groups, /evil|javascript|onerror|onclick|undefined/, tampered);
+      assert.doesNotMatch(drawn.painted.groups, /evil|javascript|onerror|onclick|undefined|messages/, tampered);
       assert.match(shown(drawn), /href="\/p\/messages\/"/, tampered);
     }
-    const written = await draw({ cookie: SIGNED, fails: true, kept, keptMenu: JSON.stringify(group({ title: { en: '<b>', es: '"' } })) });
+    const written = await draw({ cookie: SIGNED, fails: true, kept, keptMenu: keep('owner', group({ title: { en: '<b>', es: '"' } }) as Group[]) });
     assert.match(written.painted.groups, /&lt;b&gt;.*&quot;/);
   });
 });
@@ -1535,31 +1736,32 @@ describe('the menu in the page, before its script starts', () => {
 describe('the private entries', () => {
   const kept = JSON.stringify(OWNER);
 
-  it('are asked of the server of the site once per page, and only when home says it is the owner', async () => {
+  it('are asked of the server of the site once, and only when home says that the visitor has a role', async () => {
     const drawn = await draw({ cookie: SIGNED, user: OWNER });
     assert.equal(drawn.askedServer(), 1);
     drawn.show('/groceries/');
     await answered();
-    assert.equal(drawn.askedServer(), 2);
-    for (const options of [{}, { cookie: SIGNED }, { cookie: SIGNED, user: { ...OWNER, role: 'viewer' } }, { cookie: SIGNED, kept, fails: true }]) {
+    assert.equal(drawn.askedServer(), 1);
+    for (const options of [{}, { kept }, { cookie: SIGNED }, { cookie: SIGNED, user: { ...OWNER, role: null } }, { cookie: SIGNED, user: { ...OWNER, role: '' } }, { cookie: SIGNED, kept, fails: true }, { cookie: SIGNED, kept, keptMenu: null, fails: true }, { cookie: SIGNED, kept, user: OWNER }]) {
       assert.equal((await draw(options)).askedServer(), 0, JSON.stringify(options));
     }
   });
 
-  it('are not there, nor kept, when the server says it is not the owner', async () => {
-    const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, server: () => new Response('{"menu":null}', { status: 403 }) });
+  it('are not there, nor kept, when the server says that the role has none', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER, kept, keptMenu: ownerKept(1), server: () => says('owner', null) });
     assert.doesNotMatch(shown(drawn), /messages/);
-    assert.equal('menu' in drawn.saved, false);
+    assert.equal(keptMenuOf(drawn.saved).groups, null);
   });
 
   it('stay as they were when the server cannot say', async () => {
     const broken = () => {
       throw new TypeError('fetch failed');
     };
-    for (const server of [broken, () => new Response('', { status: 500 }), () => new Response('{"menu":null}', { status: 401 }), () => new Response('not json'), () => new Response('{"menu":[{"title":1}]}')]) {
-      const known = await draw({ cookie: SIGNED, user: OWNER, kept, server });
+    for (const server of [broken, () => new Response('', { status: 500 }), () => new Response('{"menu":null}', { status: 401 }), () => new Response('not json'), () => new Response('Forbidden', { status: 403 }), () => says('owner', [{ title: 1 }] as unknown as Group[]), () => says('owner', OWNERS, 'Owner' as unknown as Words)]) {
+      const known = await draw({ cookie: SIGNED, user: OWNER, kept, keptMenu: ownerKept(1), server });
+      assert.equal(known.askedServer(), 1);
       assert.equal(known.links(), known.painted.links);
-      assert.equal(known.saved.menu, OWNER_MENU);
+      assert.equal(known.saved.menu, ownerKept(1));
       const unknown = await draw({ cookie: SIGNED, user: OWNER, server });
       assert.match(unknown.account.innerHTML, /class="who"/);
       assert.doesNotMatch(shown(unknown), /messages/);
@@ -1575,7 +1777,7 @@ describe('the private entries', () => {
       early: ({ accountPanel }) => (signOut = () => accountPanel.submit()),
       server: () => {
         signOut();
-        return new Response(`{"menu":${OWNER_MENU}}`);
+        return says('owner', OWNERS);
       },
     });
     assert.deepEqual(drawn.saved, {});
@@ -1594,7 +1796,7 @@ describe('the private entries', () => {
       user: OWNER,
       server: () => {
         elsewhere();
-        return new Response(`{"menu":${OWNER_MENU}}`);
+        return says('owner', OWNERS);
       },
     });
     assert.equal(atMenu.askedServer(), 1);

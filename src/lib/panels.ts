@@ -1,14 +1,7 @@
-// The catalogue of the panels: which ones there are for everybody, and the roles that have more.
+// The catalogue of the panels: which ones there are for everybody.
 //
-// Every visitor downloads this file, so nothing of a private panel is here: they are in
-// private-menu.ts, the part of the catalogue that only the server reads.
-
-/**
- * The roles with a private panel. The scripts of the browser ask the server for the menu of whoever
- * has one of them, and keep it. An entry of private-menu.ts takes no role that is not here.
- */
-export const ROLES = ['owner'] as const;
-export type Role = typeof ROLES[number];
+// Every visitor downloads this file, so nothing of a private panel is here, nor the name of a role: they
+// are in private-menu.ts, the part of the catalogue that only the server reads.
 
 export interface Entry {
   title: string;
