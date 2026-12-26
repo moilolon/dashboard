@@ -107,6 +107,16 @@ describe('the proxy', () => {
     }
   });
 
+  // The tests of the gate compare the answer to whoever may not enter with that list, by that search
+  it('has texts to look for in what it answers, and a search that finds them', { skip }, () => {
+    for (const text of ['Messages', 'Mensajes', 'Portfolio', 'Contact messages']) {
+      assert.ok(PRIVATE_SAYINGS.includes(text), text);
+      assert.ok(saysText(`<b>${text}</b>`, text) && saysText(`{\\"a\\":\\"${text}\\"}`, text), text);
+      assert.ok(!saysText('<b>Summary</b><a href="/p/messages/">', text), text);
+    }
+    assert.ok(!saysText('<b>Messages of today</b>', 'Messages'), 'one word is looked for by itself');
+  });
+
   it('as built, leaves the public pages and prices.json out', { skip }, () => {
     const manifest = JSON.parse(readFileSync('.next/server/functions-config-manifest.json', 'utf8'));
     const matchers: RegExp[] = manifest.functions['/_middleware'].matchers.map((m: { regexp: string }) => new RegExp(m.regexp));
