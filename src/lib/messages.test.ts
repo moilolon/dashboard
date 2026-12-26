@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, it } from 'node:test';
@@ -10,31 +10,24 @@ import { config, proxy } from '../proxy.ts';
 import { freePort } from './free-port.ts';
 import { startMessages } from './messages.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
-import { PUBLIC_MENU } from './menu-markup.ts';
 import { ROLES } from './panels.ts';
 import { menuOf, MESSAGES_PATH, PRIVATE_MENU, privateMenuScript } from './private-menu.ts';
+import { APP, PRIVATE_TEXTS, readings, saysText, skip, TABLES } from './private-words.ts';
 
 // /p/messages on the built site (`next start`, so it needs `npm run build` first) against a
 // Supabase made here: it signs the tokens with its own key and serves the table. Nothing
 // reaches the network or the real project.
 let BASE: string;
-const built = existsSync('.next/BUILD_ID');
-const skip = built ? false : 'no build in .next: run `npm run build` first';
 
 // Every private panel is behind the proxy and has a gate of its own: the tests of both go through this list
 const PANELS = PRIVATE_MENU.flatMap((group) => group.entries);
 
-// Every text of the private panels, their titles among them: each one takes its own from a
-// <panel>-strings.ts (public-scripts.test.ts checks that it does)
-const TEXTS: string[] = (await Promise.all(readdirSync('src/lib').filter((file) => /^[\w-]+-strings\.ts$/.test(file)).map((file) => import(`./${file}`))))
-  .flatMap((file) => Object.values(file)).flatMap((languages) => Object.values(languages as object)).flatMap((texts) => Object.values(texts as Record<string, string>));
-/** Some HTML with nothing escaped, neither as in an attribute nor as in a script: a text in it is found as it is written here. */
-const plain = (text: string) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#x27;', '\'').replaceAll('&amp;', '&').replaceAll('\\u003c', '<').replaceAll('\\', '');
-/** Whether some HTML says a text: anywhere when it has several words, and between tags or quotes when it is only one. */
-const says = (body: string, text: string) => {
-  const [inside, wanted] = [plain(body), plain(text)];
-  return /\s/.test(wanted) ? inside.includes(wanted) : ['>', '"', '\''].some((open) => ['<', '"', '\''].some((end) => inside.includes(open + wanted + end)));
-};
+/** Whether every page says a text around its content, whoever asks: a panel may have the same name as something there. */
+const isPublic = (text: string) => saysText(readFileSync(`${APP}/_not-found.html`, 'utf8'), text);
+// What the answer to a visitor who may not enter must not say: the titles, the groups and the texts of
+// every private panel. Its address is in it: the proxy keeps that answer from everybody
+const PRIVATE_SAYINGS = skip ? [] : [...[...PRIVATE_MENU, ...PANELS].flatMap(({ title }) => Object.values(title)), ...PRIVATE_TEXTS.flatMap((texts) => Object.values(texts))]
+  .filter((text) => !isPublic(text));
 
 const b64 = (data: unknown) => Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)).toString('base64url');
 const newKey = () => crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -61,6 +54,13 @@ const ROW = {
   created_at: '2026-12-20T10:00:00+00:00',
   status: 'sent',
 };
+
+// Written by hand on purpose: whoever opens the messages to another role has to change this too
+describe('the panel of the messages', () => {
+  it('is for the owner alone', () => {
+    assert.deepEqual(PANELS.find((panel) => panel.path === '/p/messages/')?.roles, ['owner']);
+  });
+});
 
 describe('the texts of the panel', () => {
   it('are the same ones in both languages', () => {
@@ -107,6 +107,16 @@ describe('the proxy', () => {
     }
   });
 
+  // The tests of the gate compare the answer to whoever may not enter with that list, by that search
+  it('has texts to look for in what it answers, and a search that finds them', { skip }, () => {
+    for (const text of ['Messages', 'Mensajes', 'Portfolio', 'Contact messages']) {
+      assert.ok(PRIVATE_SAYINGS.includes(text), text);
+      assert.ok(saysText(`<b>${text}</b>`, text) && saysText(`{\\"a\\":\\"${text}\\"}`, text), text);
+      assert.ok(!saysText('<b>Summary</b><a href="/p/messages/">', text), text);
+    }
+    assert.ok(!saysText('<b>Messages of today</b>', 'Messages'), 'one word is looked for by itself');
+  });
+
   it('as built, leaves the public pages and prices.json out', { skip }, () => {
     const manifest = JSON.parse(readFileSync('.next/server/functions-config-manifest.json', 'utf8'));
     const matchers: RegExp[] = manifest.functions['/_middleware'].matchers.map((m: { regexp: string }) => new RegExp(m.regexp));
@@ -131,7 +141,10 @@ describe('/p/messages, as built', { skip }, () => {
   // 'hang' never answers the read, 'drop' cuts its connection and 'null' answers with no list
   let fault: 'hang' | 'drop' | 'null' | undefined;
   let refresh: (() => Promise<Record<string, unknown>>) | undefined;
-  let asked: { url: string; apikey: unknown; authorization: unknown; prefer: unknown }[];
+  // Every request but those of the session, whatever it asks for
+  let asked: { url: string; body: string; apikey: unknown; authorization: unknown; prefer: unknown }[];
+  // Whether one asks for a table or a function, also from inside another (`?select=id,contact_messages(*)`)
+  const asksFor = (table: string) => asked.some(({ url, body }) => new RegExp(`\\b${table}\\b`).test(decodeURIComponent(url) + body));
 
   const page = async (session?: string, path = '/p/messages/', expired = false) => {
     const response = await fetch(BASE + path, { redirect: 'manual', headers: session ? { cookie: cookie(session, expired) } : {} });
@@ -148,12 +161,18 @@ describe('/p/messages, as built', { skip }, () => {
       const answer = (status: number, body: unknown, headers: Record<string, string> = {}) => response.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body));
       if (request.url === '/auth/v1/.well-known/jwks.json') {
         answer(200, { keys: [jwk] });
-      } else if (request.url?.startsWith('/rest/v1/contact_messages?')) {
-        asked.push({ url: request.url, apikey: request.headers.apikey, authorization: request.headers.authorization, prefer: request.headers.prefer });
+      } else if (!request.url?.startsWith('/auth/')) {
+        let body = '';
+        for await (const chunk of request) {
+          body += chunk;
+        }
+        asked.push({ url: request.url!, body, apikey: request.headers.apikey, authorization: request.headers.authorization, prefer: request.headers.prefer });
         if (fault === 'drop') {
           request.socket.destroy();
         } else if (fault === 'null') {
           answer(200, null, { 'content-range': '*/0' });
+        } else if (!request.url!.startsWith('/rest/v1/contact_messages?')) {
+          answer(200, [], { 'content-range': '*/0' });
         } else if (fault !== 'hang') {
           const range = rows?.length ? `0-${rows.length - 1}` : '*';
           answer(rows ? 200 : 500, rows ?? { code: 'XX000', message: 'a raw error of the database' }, rows ? { 'content-range': `${range}/${total ?? rows.length}` } : {});
@@ -562,18 +581,18 @@ describe('/p/messages, as built', { skip }, () => {
       const answer = await visit(token, expired);
       assert.equal(answer.status, 307);
       assert.equal(answer.location, location);
-      const groups = PRIVATE_MENU.map((group) => group.title.en).filter((title) => !PUBLIC_MENU.some((group) => group.title.en === title));
-      for (const secret of ['ana@example.com', '<main', 'private-menu', ...groups]) {
+      for (const secret of ['ana@example.com', '<main', 'private-menu', ...TABLES]) {
         assert.ok(!answer.body.includes(secret), secret);
       }
-      assert.deepEqual(TEXTS.filter((text) => says(answer.body, text)), []);
-      assert.equal(asked.length, 0, 'the table is not read');
+      assert.deepEqual(PRIVATE_SAYINGS.filter((text) => saysText(answer.body, text)), []);
+      assert.deepEqual(asked, [], 'no table is read');
     };
     // Only the proxy tells the page which address was asked for: without it there is no ?next=
     const LOGIN = 'https://moilolon.com/login';
 
     it('lets its roles in', async () => {
       for (const role of roles) {
+        asked = [];
         const { status, body } = await visit(await sign(key, { user_role: role }));
         assert.equal(status, 200, role);
         assert.ok(body.includes('<main'));
@@ -582,12 +601,18 @@ describe('/p/messages, as built', { skip }, () => {
         assert.deepEqual(written, [[path, privateMenuScript(path)]]);
         const seen = menuOf(roles)!.flatMap((group) => group.entries.map((entry) => entry.path));
         for (const other of PANELS.filter((panel) => !seen.includes(panel.path))) {
-          assert.ok(!plain(body).includes(other.path) && ![other.icon, other.title.en, other.title.es].some((text) => says(body, text)), `${path} names ${other.path}`);
+          assert.ok(!readings(body).includes(other.path) && ![other.icon, other.title.en, other.title.es].some((text) => !isPublic(text) && saysText(body, text)), `${path} names ${other.path}`);
         }
         if (path === MESSAGES_PATH) {
           assert.ok(body.includes('ana@example.com'));
           assert.equal(asked.length, 1);
         }
+        // What the panel reads has a name that is looked for in what is public
+        for (const { url } of asked) {
+          assert.ok(TABLES.some((table) => new RegExp(`^/rest/v1/(rpc/)?${table}\\b`).test(url)), url);
+        }
+        // The messages are for the owner alone: no panel that somebody else enters asks for them
+        assert.ok(!asksFor('contact_messages') || roles.join() === 'owner', `${path} reads the messages`);
       }
     });
 

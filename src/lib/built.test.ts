@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { setLanguage } from './format.ts';
 import { builtGroceries } from './groceries.ts';
-import { icon, PUBLIC_MENU } from './menu-markup.ts';
+import { icon } from './menu-markup.ts';
 import { ROLES } from './panels.ts';
 import { preparePrices } from './prices.ts';
 import { menuOf, PRIVATE_MENU } from './private-menu.ts';
@@ -38,14 +38,9 @@ describe('the script of the head, as built', { skip: built ? false : 'no build i
 });
 
 const PRIVATE = PRIVATE_MENU.flatMap((group) => group.entries);
-// A private entry may go in a public group, whose name says nothing of it
-const PRIVATE_GROUPS = PRIVATE_MENU.filter(({ title }) => !PUBLIC_MENU.some((group) => group.title.en === title.en && group.title.es === title.es));
-// What says something of a private entry, whatever its case: the names of its group and its own in both
-// languages, the last part of its address and the shapes of its icon
-const PRIVATE_WORDS = [
-  ...[...PRIVATE_GROUPS, ...PRIVATE].flatMap(({ title }) => [title.en, title.es]),
-  ...PRIVATE.flatMap(({ path, icon }) => [path.split('/').at(-2)!, ...[...icon.matchAll(/<[^>]+>/g)].map(([shape]) => shape.match(/ d="([^"]+)"/)?.[1] ?? shape)]),
-].map((word) => word.toLowerCase());
+// By hand and with a plain search, apart from public-scripts.test.ts, which looks for every panel: a
+// mistake in one is seen in the other
+const MESSAGES_WORDS = ['messages', 'mensajes', 'portfolio', 'm4 7 8 6 8-6'];
 
 // What a public page sends to anybody: its HTML, what the router brings of it and its stylesheets
 describe('the menu of the public pages, as built', { skip: built ? false : 'no build in .next: run `npm run build` first' }, () => {
@@ -63,13 +58,12 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       assert.match(html, /<link rel="expect" href="#menu-paint" blocking="render"\/>/);
     });
 
-    it(`says nothing of a private entry in ${path}`, () => {
+    it(`says nothing of the messages in ${path}`, () => {
       const html = read();
       const styles = [...html.matchAll(/href="\/_next\/([^"]+\.css)"/g)].map((m) => readFileSync(`.next/${m[1]}`, 'utf8'));
       assert.ok(styles.length > 0);
-      assert.ok(['messages', 'mensajes', 'portfolio', 'm4 7 8 6 8-6'].every((word) => PRIVATE_WORDS.includes(word)), 'the words come from the catalogue');
       for (const text of [html, readFileSync(page.replace(/html$/, 'rsc'), 'utf8'), ...styles]) {
-        assert.deepEqual(PRIVATE_WORDS.filter((word) => text.toLowerCase().includes(word)), []);
+        assert.deepEqual(MESSAGES_WORDS.filter((word) => text.toLowerCase().includes(word)), [], 'a public page has these words of the messages: take them out of it');
       }
     });
 
