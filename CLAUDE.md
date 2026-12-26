@@ -165,9 +165,11 @@ holds until the next point.
 
 - Offers of a product are compared by reference price when all give it in the same unit, by
   pack price otherwise. The basket is each product at its cheapest store.
-- Each line links to the article at its store, built in `storeLink`; Gadis has no address by
-  code, so its link comes from `article`. A new store is a line in `STORES`, a case in
-  `storeLink` and its colour in `src/app/globals.css`.
+- Each line links to the article at its store; Gadis has no address by code, so its link comes from
+  `article`. A new store is one entry in `STORES` (`src/lib/prices.ts`), which the pages, the
+  validator and the tests read: its name (one word with no accents, as the keys have it in lower
+  case), its colour (one of `s1` to `s4` of `src/app/globals.css`) and its link. It also needs its
+  name in `README.md`, which names the stores.
 - Each commit of n8n is a build on Vercel (about a minute, one at a time on Hobby), so the prices
   take a little longer to show.
 - **Public repo:** only what the stores already show (name, code, photo, prices) plus the
@@ -180,7 +182,7 @@ holds until the next point.
 
 `.github/workflows/checks.yml` (job `checks`) runs on every pull request and every push to
 `main`: `groceries/prices.json` has the shape above (`.github/scripts/validate-prices.mjs`: the
-key, a store in `STORES` (read from `src/lib/prices.ts`), the unit, `ref`, and dated prices in
+key, a store in `STORES` (imported from `src/lib/prices.ts`), the unit, `ref`, and dated prices in
 order and not after `updated`), and then lint, tests and build. n8n's commits skip review, so on
 `main` a failure also comes to Moisés on Telegram from the `notify` job (secret
 `TELEGRAM_BOT_TOKEN` and variable `TELEGRAM_CHAT_MOISES` of the `telegram` environment, as in

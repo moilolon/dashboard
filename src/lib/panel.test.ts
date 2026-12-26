@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, it, type TestContext } from 'node:test
 import { startGroceries } from './groceries.ts';
 import { startMessages } from './messages.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
-import type { PricesFile } from './prices.ts';
+import { type PricesFile, STORES } from './prices.ts';
 
 // What both panels draw the same way: the cards of the figures, the button that shows the table of a
 // chart and the redraw when the width changes. Each is checked on the two panels, on a stand-in of
@@ -167,16 +167,19 @@ async function open(test: TestContext, name: Name, { lang = 'en', messages = PAN
   };
 }
 
+/** What a card says of each store, in the order of the list; the stores of no offer here say `none`. */
+const split = (none: string, said: Record<string, string>) => `<div class="split">${STORES.map(({ name, cls }) => `<span><span class="dot ${cls}"></span>${name} ${said[name] ?? none}</span>`).join('')}</div>`;
+
 describe('the cards of the figures', () => {
   it('are these in groceries', async (test) => {
     const { $ } = await open(test, 'groceries');
     assert.equal($('stats').innerHTML, [
-      '<div class="card stat"><div class="label">Basket cost</div><div class="value">€1.20</div><div class="detail">each product at its cheapest store</div><div class="split"><span><span class="dot s1"></span>Mercadona €1.20</span><span><span class="dot s3"></span>Gadis €0.00</span></div></div>',
+      `<div class="card stat"><div class="label">Basket cost</div><div class="value">€1.20</div><div class="detail">each product at its cheapest store</div>${split('€0.00', { Mercadona: '€1.20' })}</div>`,
       '<div class="card stat"><div class="label">Basket change</div><div class="value">▲ €0.20</div><div class="detail">+20% since 23 Sept 26</div></div>',
       '<div class="card stat"><div class="label">Saving</div><div class="value">€0.30</div><div class="detail">against each product at its dearest store (-20%)</div></div>',
-      '<div class="card stat"><div class="label">Cheapest at</div><div class="value">1</div><div class="detail">products in several stores</div><div class="split"><span><span class="dot s1"></span>Mercadona 1</span><span><span class="dot s3"></span>Gadis 0</span></div></div>',
-      '<div class="card stat"><div class="label">Price changes</div><div class="value">▲ 1 · ▼ 0</div><div class="detail">since 23 Sept 26</div><div class="split"><span><span class="dot s1"></span>Mercadona ▲ 1 ▼ 0</span><span><span class="dot s3"></span>Gadis ▲ 0 ▼ 0</span></div></div>',
-      '<div class="card stat"><div class="label">Products</div><div class="value">1</div><div class="detail">in 2 offers</div><div class="split"><span><span class="dot s1"></span>Mercadona 1</span><span><span class="dot s3"></span>Gadis 1</span></div></div>',
+      `<div class="card stat"><div class="label">Cheapest at</div><div class="value">1</div><div class="detail">products in several stores</div>${split('0', { Mercadona: '1' })}</div>`,
+      `<div class="card stat"><div class="label">Price changes</div><div class="value">▲ 1 · ▼ 0</div><div class="detail">since 23 Sept 26</div>${split('▲ 0 ▼ 0', { Mercadona: '▲ 1 ▼ 0' })}</div>`,
+      `<div class="card stat"><div class="label">Products</div><div class="value">1</div><div class="detail">in 2 offers</div>${split('0', { Mercadona: '1', Gadis: '1' })}</div>`,
     ].join(''));
   });
 

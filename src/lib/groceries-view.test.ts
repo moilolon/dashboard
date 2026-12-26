@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { builtGroceries } from './groceries.ts';
 import { categoriesOf, changesPerWeek, dearerBy, type Filters, NO_FILTERS, periodStart, priceHistory, sorted, totals, viewOf } from './groceries-view.ts';
-import { type Point, preparePrices, type RawOffer } from './prices.ts';
+import { type Point, preparePrices, type RawOffer, STORES } from './prices.ts';
 
 // The figures as the page shows them are in groceries-figures.test.ts; here are the edges of each
 // function, called with nothing but its data: there is no page in this file.
@@ -53,7 +53,7 @@ describe('the figures', () => {
   it('have every store, also one with nothing', () => {
     const { perStore } = totals(viewOf(file('2026-03-01', offer('Milk', 'Gadis', [['2026-01-01', 2]])), NO_FILTERS));
     assert.deepEqual(perStore, {
-      Mercadona: { now: 0, cheapest: 0, up: 0, down: 0, offers: 0 },
+      ...Object.fromEntries(STORES.map((s) => [s.name, { now: 0, cheapest: 0, up: 0, down: 0, offers: 0 }])),
       Gadis: { now: 2, cheapest: 0, up: 0, down: 0, offers: 1 },
     });
   });
