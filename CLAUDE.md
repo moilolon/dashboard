@@ -19,8 +19,10 @@ the process).
   `settings.ts` (the settings and where they come from), `format.ts` (language, texts and
   formats), `strings.ts` (every public text, by key, in English and Spanish), `panels.ts`
   (the public panels), `menu-markup.ts`,
-  `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries: lines of dates
-  and values, written as money unless the chart is given another `format`, and bars of counts; it
+  `menu.ts` (the life of the menu: its entries, and what is asked of home and of the server), with its
+  parts in `menu-account.ts` (the account entry, and how a button opens its panel) and
+  `menu-settings.ts` (the panel of the settings), `navigation.ts`,
+  `charts.ts` (hand-written SVG, no libraries: lines of dates and values, written as money unless the chart is given another `format`, and bars of counts; it
   imports nothing of the prices),
   `panel.ts` (what every panel draws and does the same way: the cards of the figures, the button of
   a chart's table, the redraw when the width changes), `search.ts` (the search of every panel,
@@ -140,8 +142,8 @@ the process).
     `POSTGRES_*` there: nothing here reads them.
   - `src/lib/messages.test.ts` runs the built page against a Supabase made in the test, which notes
     every read of every private page: only a panel of the owner alone may ask for the messages.
-- The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu.ts`): the
-  sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
+- The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu-account.ts` draws
+  it, when `menu.ts` says): the sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
   summary from a private one. It asks home's `/api/session` once per page shown, only with the
   `moilolon-session` cookie (`readSession`, in `src/lib/session.ts`; the address and the cookie are
   in `src/lib/home.ts`); the private entries are asked for after its answer, when they are
