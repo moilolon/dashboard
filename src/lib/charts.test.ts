@@ -131,7 +131,25 @@ describe('a small chart', () => {
     assert.match(sparkline(series(['2026-01-01', 20], ['2026-01-06', 22]), '2026-01-11'), /<path d="M2,19H42V3H82"\/>/);
   });
 
-  it('is nothing for a series that has not changed, or has no point', () => {
+  it('leaves out the points after that date', () => {
+    const points = series(['2026-01-01', 20], ['2026-01-06', 22], ['2026-01-11', 21], ['2026-01-12', 90]);
+    assert.match(sparkline(points, '2026-01-11'), /<path d="M2,19H42V3H82V11H82"\/>/, 'the one of the date itself stays');
+    assert.equal(sparkline(points, '2026-01-05'), '', 'only the first is left');
+  });
+
+  it('is flat for equal values', () => {
+    assert.match(sparkline(series(['2026-01-01', 20], ['2026-01-06', 20]), '2026-01-11'), /<path d="M2,19H42V19H82"\/>/);
+  });
+
+  it('covers at least a day, also when it ends on the day it starts', () => {
+    assert.match(sparkline(series(['2026-01-01', 20], ['2026-01-01', 22]), '2026-01-01'), /<path d="M2,19H2V3H82"\/>/);
+  });
+
+  it('is hidden from screen readers', () => {
+    assert.match(sparkline(series(['2026-01-01', 20], ['2026-01-06', 22]), '2026-01-11'), /^<svg [^>]*aria-hidden="true"/);
+  });
+
+  it('is nothing with fewer than two points', () => {
     assert.equal(sparkline(series(['2026-01-01', 20]), '2026-01-11'), '');
     assert.equal(sparkline([], '2026-01-11'), '');
   });

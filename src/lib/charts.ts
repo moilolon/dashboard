@@ -194,20 +194,22 @@ export function barChart(box: HTMLElement, groups: Group[], series: { name: stri
   });
 }
 
-// Tiny step line of a series, from its first point to a date; nothing when it has not changed.
+// Tiny step line of a series, from its first point to a date: the points after it are left out.
+// Nothing with fewer than two points.
 export function sparkline(series: Series[], to: string) {
-  if (series.length < 2) {
+  const points = series.filter((s) => s.date <= to);
+  if (points.length < 2) {
     return '';
   }
-  const t0 = day(series[0].date).getTime();
+  const t0 = day(points[0].date).getTime();
   const t1 = Math.max(day(to).getTime(), t0 + 86400000);
-  const values = series.map((s) => s.value);
+  const values = points.map((s) => s.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const x = (time: number) => 2 + ((time - t0) / (t1 - t0)) * 80;
   const y = (v: number) => 19 - ((v - min) / (max - min || 1)) * 16;
   let d = '';
-  series.forEach(({ date, value }, i) => {
+  points.forEach(({ date, value }, i) => {
     d += i === 0 ? `M${x(day(date).getTime())},${y(value)}` : `H${x(day(date).getTime())}V${y(value)}`;
   });
   return `<svg class="spark" viewBox="0 0 84 22" aria-hidden="true"><path d="${d}H82"/></svg>`;
