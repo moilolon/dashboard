@@ -22,8 +22,8 @@ the process).
   `menu.ts` (the life of the menu: its entries, and what is asked of home and of the server), with its
   parts in `menu-account.ts` (the account entry, and how a button opens its panel) and
   `menu-settings.ts` (the panel of the settings), `navigation.ts`,
-  `charts.ts` (hand-written SVG, no libraries: lines of dates and values, written as money unless the chart is given another `format`, and bars of counts; it
-  imports nothing of the prices),
+  `charts.ts` (hand-written SVG, no libraries: lines of dates and values, written as money unless
+  the chart is given another `format`, and bars of counts; it imports nothing of the prices),
   `panel.ts` (what every panel draws and does the same way: the cards of the figures, the button of
   a chart's table, the redraw when the width changes), `search.ts` (the search of every panel,
   whatever the case and the accents; "ñ" is a letter of its own), `prices.ts` (the data, the
@@ -142,14 +142,14 @@ the process).
     `POSTGRES_*` there: nothing here reads them.
   - `src/lib/messages.test.ts` runs the built page against a Supabase made in the test, which notes
     every read of every private page: only a panel of the owner alone may ask for the messages.
-- The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu-account.ts` draws
-  it, when `menu.ts` says): the sign-in of home, or who is signed in and *Sign out*, which goes back to the page, or to the
-  summary from a private one. It asks home's `/api/session` once per page shown, only with the
-  `moilolon-session` cookie (`readSession`, in `src/lib/session.ts`; the address and the cookie are
-  in `src/lib/home.ts`); the private entries are asked for after its answer, when they are
-  not kept. The last answer (name, avatar and role) stays in `localStorage`, and the menu is drawn from
-  it until home answers. It is forgotten without the cookie, on *Sign out* and when home says there is
-  nobody; when home does not answer, it stays.
+- The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu-account.ts`
+  draws it, when `menu.ts` says): the sign-in of home, or who is signed in and *Sign out*, which
+  goes back to the page, or to the summary from a private one. It asks home's `/api/session` once
+  per page shown, only with the `moilolon-session` cookie (`readSession`, in `src/lib/session.ts`;
+  the address and the cookie are in `src/lib/home.ts`); the private entries are asked for after its
+  answer, when they are not kept. The last answer (name, avatar and role) stays in `localStorage`,
+  and the menu is drawn from it until home answers. It is forgotten without the cookie, on *Sign
+  out* and when home says there is nobody; when home does not answer, it stays.
   - What is kept (name and menu) belongs to one session: its mark, the value of `moilolon-session`,
     goes beside it (`session` in `localStorage`), and with another mark nothing kept is drawn and it
     is forgotten: before the first paint, at a change of panel, and when the page is brought back, its
