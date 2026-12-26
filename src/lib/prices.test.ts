@@ -100,6 +100,14 @@ describe('preparePrices', () => {
   });
 });
 
+describe('the list of stores', () => {
+  // The order of the buttons, the figures and the columns: the other tests take it from the list
+  it('has Mercadona before Gadis', () => {
+    const known = ['Mercadona', 'Gadis'];
+    assert.deepEqual(STORES.map((s) => s.name).filter((name) => known.includes(name)), known);
+  });
+});
+
 describe('storeLink', () => {
   const base = { prices: [], unit: 'ud', factor: 1, name: 'x' };
 
@@ -108,6 +116,14 @@ describe('storeLink', () => {
     assert.equal(storeLink({ ...base, id: 'gadis:9', store: 'Gadis', article: 'Aceite de Oliva Virgen Extra' }), 'https://www.gadisline.com/aceite-de-oliva-virgen-extra');
     assert.equal(storeLink({ ...base, id: 'gadis:9', store: 'Gadis' }), '');
     assert.equal(storeLink({ ...base, id: 'other:1', store: 'Other' }), '');
+  });
+
+  it('takes the accents off the name of a Gadis article', () => {
+    assert.equal(storeLink({ ...base, id: 'gadis:9', store: 'Gadis', article: 'Jamón ibérico Piñeiro' }), 'https://www.gadisline.com/jamon-iberico-pineiro');
+  });
+
+  it('leaves no hyphen at the ends of the name of a Gadis article', () => {
+    assert.equal(storeLink({ ...base, id: 'gadis:9', store: 'Gadis', article: '(Pack) leche 1 l.' }), 'https://www.gadisline.com/pack-leche-1-l');
   });
 
   it('is that of the store in the list, with the code ready for an address', (test) => {

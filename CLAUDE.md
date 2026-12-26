@@ -168,7 +168,8 @@ holds until the next point.
 - Each line links to the article at its store; Gadis has no address by code, so its link comes from
   `article`. A new store is one entry in `STORES` (`src/lib/prices.ts`), which the pages, the
   validator and the tests read: its name (one word with no accents, as the keys have it in lower
-  case), its colour (one of `s1` to `s4` of `src/app/globals.css`) and its link.
+  case), its colour (one of `s1` to `s4` of `src/app/globals.css`) and its link. It also needs its
+  name in `README.md`, which names the stores.
 - Each commit of n8n is a build on Vercel (about a minute, one at a time on Hobby), so the prices
   take a little longer to show.
 - **Public repo:** only what the stores already show (name, code, photo, prices) plus the
