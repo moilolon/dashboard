@@ -9,8 +9,8 @@ import { entryAt, ROLES } from './panels.ts';
 import { forgetOthers, readRoleMenu, readSession, rememberedUser, rememberUser, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
-// The entry of the page shown. Only a private page knows that it is one, and says its path
-// (PrivateMenu.tsx).
+// The entry of the page shown. Only a private page knows that it is one, and says which panel it is of
+// (PrivateMenu.tsx): its address may be one under the path of the panel.
 interface Shown {
   path: string;
   private?: boolean;
@@ -18,7 +18,7 @@ interface Shown {
 
 function shownAt(path: string): Shown | undefined {
   const own = document.getElementById('private-menu')?.dataset.path;
-  return entryAt(path) ?? (own && path.replace(/\/?$/, '/') === own ? { path: own, private: true } : undefined);
+  return entryAt(path) ?? (own && path.replace(/\/?$/, '/').startsWith(own) ? { path: own, private: true } : undefined);
 }
 
 /** Where signing out goes: this page, or the summary when this one is private. */
@@ -258,18 +258,18 @@ export function startMenu(path: string, roles: readonly string[] = ROLES) {
 
   // A menu with private entries is only of the roles the server gave it to: when home says another one,
   // it is neither drawn nor kept. The one in the page already is of whoever was last signed in or, on a
-  // private page, of every role let in there (PrivateMenu.tsx)
+  // private page, of the role the server let in, which it says (PrivateMenu.tsx)
   const entries = document.getElementById('entries')!;
   const paintedUser = document.getElementById('account')!.dataset.painted;
   const painted: Group[] | null = JSON.parse(entries.dataset.painted ?? 'null');
   let ofPage = entry?.private ? painted : null;
-  const rolesOfPage: readonly string[] = entries.dataset.roles ? JSON.parse(entries.dataset.roles) : roles;
+  const roleOfPage = entry?.private ? entries.dataset.role : undefined;
   let ofRole = { role: painted && !entry?.private && paintedUser ? (JSON.parse(paintedUser) as User).role : null, groups: painted };
   const menuOf = (role: string | null | undefined) => {
     if (!role) {
       return null;
     }
-    return role === ofRole.role ? ofRole.groups : rolesOfPage.includes(role) ? ofPage : null;
+    return role === ofRole.role ? ofRole.groups : role === roleOfPage ? ofPage : null;
   };
   let drawn = JSON.stringify(painted ?? PUBLIC_MENU);
   const renderEntries = () => {
@@ -356,7 +356,8 @@ export function startMenu(path: string, roles: readonly string[] = ROLES) {
     };
     remember();
     draw(answer);
-    if (!role) {
+    // The server gave this page the whole menu of the role it let in
+    if (!role || (role === roleOfPage && ofPage)) {
       return;
     }
     const menu = await readRoleMenu();

@@ -3,11 +3,12 @@
 // private pages. No script of the browser may import it, or its entries would reach everybody:
 // public-scripts.test.ts looks for them in what is built.
 //
-// A new private dashboard is an entry here and its folder, with its gate and its <PrivateMenu>. The
-// proxy, the menus and the tests take the rest from the entry.
+// A new private dashboard is an entry here and its folder, whose page starts with its gate (enterPanel)
+// and writes its <PrivateMenu>. The proxy, the menus and the tests take the rest from the entry.
 
+import { getSession, requireRole } from '@moilolon/auth';
 import { type Group, html, PUBLIC_MENU, type Words } from './menu-markup.ts';
-import { type Role, ROLES } from './panels.ts';
+import { type Role } from './panels.ts';
 
 export interface PrivateGroup<R extends string = Role> {
   title: Words;
@@ -16,6 +17,12 @@ export interface PrivateGroup<R extends string = Role> {
 }
 // The functions below take any catalogue, for the tests to have one with more roles
 type Catalogue = readonly PrivateGroup<string>[];
+
+/** How each role is called. */
+const LABELS: Record<Role, Words> = { owner: { en: 'Owner', es: 'Propietario' } };
+
+/** The name of a role, or null for one that this site does not know. */
+export const labelOf = (role: string | null): Words | null => (role !== null && Object.hasOwn(LABELS, role) ? LABELS[role as Role] : null);
 
 /** The address of the messages panel, which its page marks in the menu too. */
 export const MESSAGES_PATH = '/p/messages/';
@@ -50,13 +57,22 @@ export function menuOf(roles: readonly string[], catalogue: Catalogue = PRIVATE_
 
 const entriesOf = (catalogue: Catalogue) => catalogue.flatMap((g) => g.entries);
 
-/** The roles that may enter the panel at `path`. A page that is not in the catalogue gets an error, not a menu. */
-function rolesAt(path: string, catalogue: Catalogue) {
-  const entry = entriesOf(catalogue).find((e) => e.path === path);
-  if (!entry) {
+/**
+ * The panel an address belongs to: the one whose path it starts with, the longest if several do. So
+ * `/p/chores/2026/` is of `/p/chores/`, and opens to the same roles.
+ */
+function panelAt(address: string, catalogue: Catalogue) {
+  const folder = address.replace(/\/?$/, '/');
+  return entriesOf(catalogue).filter((e) => folder.startsWith(e.path)).sort((a, b) => b.path.length - a.path.length).at(0);
+}
+
+/** The same, for a page: one that is of no panel gets an error, not a menu. */
+export function panelOf(path: string, catalogue: Catalogue = PRIVATE_MENU) {
+  const panel = panelAt(path, catalogue);
+  if (!panel) {
     throw new Error(`${path} is not in the catalogue of private panels`);
   }
-  return entry.roles;
+  return panel;
 }
 
 /**
@@ -64,29 +80,50 @@ function rolesAt(path: string, catalogue: Catalogue) {
  * all of them: to any other, a panel that is not theirs and an address with nothing answer the same.
  */
 export function mayEnter(role: string | null | undefined, address: string, catalogue: Catalogue = PRIVATE_MENU) {
-  const all = entriesOf(catalogue);
-  const there = all.filter((e) => e.path === address.replace(/\/?$/, '/'));
-  const asked = there.length ? there : all;
+  const panel = panelAt(address, catalogue);
+  const asked = panel ? [panel] : entriesOf(catalogue);
   return !!role && asked.length > 0 && asked.every((e) => e.roles.includes(role));
 }
 
 /** The role that the gate of the panel at `path` asks for, given the visitor's: theirs when it may enter, or one that may. */
 export function roleToEnter(role: string | null | undefined, path: string, catalogue: Catalogue = PRIVATE_MENU) {
-  const roles = rolesAt(path, catalogue);
+  const { roles } = panelOf(path, catalogue);
   return role && roles.includes(role) ? role : roles[0];
+}
+
+// Who is there and who may go on, as the package says. The tests give others
+const auth = { getSession, requireRole };
+
+/**
+ * The gate of the private page at `path`, the first thing it does: without a session, the sign-in;
+ * with a role that may not enter, «no access». It gives the role of whoever entered.
+ */
+export async function enterPanel(path: string, catalogue: Catalogue = PRIVATE_MENU, { getSession, requireRole }: Pick<typeof auth, 'getSession' | 'requireRole'> = auth): Promise<{ role: string }> {
+  const role = roleToEnter((await getSession())?.role, path, catalogue);
+  await requireRole(role);
+  return { role };
+}
+
+/**
+ * The title of the private page at `path`, only for who may enter: Next writes it in the answer that
+ * sends a visitor away too.
+ */
+export async function titleToEnter(path: string, title: string, catalogue: Catalogue = PRIVATE_MENU, { getSession }: Pick<typeof auth, 'getSession'> = auth) {
+  return mayEnter((await getSession())?.role, path, catalogue) ? title : undefined;
 }
 
 // Inside a <script>, no text may close it
 const literal = (value: string) => JSON.stringify(value).replaceAll('<', '\\u003c');
 
 /**
- * What completes the menu in a private page, with the entry at `path` marked: only the entries that
- * every role let in there sees. As paintMenu, it notes what it draws; and which roles it is for, unless
- * they are all the ones there are, which is what menu.ts takes without the note.
+ * What completes the menu in the private page at `path`, with its panel marked: the menu of `role`, the
+ * one of the visitor who entered. As paintMenu, it notes what it draws; and whose it is, for menu.ts.
  */
-export function privateMenuScript(path: string, catalogue: Catalogue = PRIVATE_MENU, all: readonly string[] = ROLES) {
-  const roles = rolesAt(path, catalogue);
-  const menu = menuOf(roles, catalogue)!;
-  const note = all.every((role) => roles.includes(role)) ? '' : `e.dataset.roles=${literal(JSON.stringify(roles))};`;
-  return `(function(){var e=document.getElementById('entries');e.innerHTML=${literal(html.entries(menu, path))};e.dataset.painted=${literal(JSON.stringify(menu))};${note}})();`;
+export function privateMenuScript(path: string, role: string, catalogue: Catalogue = PRIVATE_MENU) {
+  const panel = panelOf(path, catalogue);
+  if (!panel.roles.includes(role)) {
+    throw new Error(`${path} is not for the role of this visitor`);
+  }
+  const menu = menuOf([role], catalogue)!;
+  return `(function(){var e=document.getElementById('entries');e.innerHTML=${literal(html.entries(menu, panel.path))};e.dataset.painted=${literal(JSON.stringify(menu))};e.dataset.role=${literal(role)};})();`;
 }

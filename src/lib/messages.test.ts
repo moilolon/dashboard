@@ -11,7 +11,7 @@ import { freePort } from './free-port.ts';
 import { startMessages } from './messages.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
 import { ROLES } from './panels.ts';
-import { menuOf, MESSAGES_PATH, PRIVATE_MENU, privateMenuScript } from './private-menu.ts';
+import { mayEnter, menuOf, MESSAGES_PATH, PRIVATE_MENU, privateMenuScript } from './private-menu.ts';
 import { APP, PRIVATE_TEXTS, readings, saysText, skip, TABLES } from './private-words.ts';
 
 // /p/messages on the built site (`next start`, so it needs `npm run build` first) against a
@@ -439,7 +439,7 @@ describe('/p/messages, as built', { skip }, () => {
   });
 
   // An address with no panel only says so to a role that may enter all of them: any other gets the same
-  // as at a panel that is not theirs
+  // as at a panel that is not theirs. One under a panel is of that panel
   it('sends away from an address with no panel as from any private one, but for who may enter them all', async () => {
     const viewer = await sign(key, { user_role: 'viewer' });
     for (const path of ['/p/', '/p/nothing/', '/p/messages/more/']) {
@@ -449,7 +449,7 @@ describe('/p/messages, as built', { skip }, () => {
       assert.equal(other.location, 'https://moilolon.com/no-access');
       assert.deepEqual([nobody.body, other.body], [nobody.location, other.location]);
       for (const role of ROLES) {
-        const status = PANELS.every((panel) => panel.roles.includes(role)) ? 404 : 307;
+        const status = mayEnter(role, path) ? 404 : 307;
         assert.equal((await page(await sign(key, { user_role: role }), path)).status, status, `${path} as ${role}`);
       }
     }
@@ -494,19 +494,26 @@ describe('/p/messages, as built', { skip }, () => {
     it('gives the owner their whole menu', async () => {
       const { status, body } = await ask(await owner());
       assert.equal(status, 200);
-      assert.deepEqual(JSON.parse(body), { menu: menuOf(['owner']) });
+      assert.deepEqual(JSON.parse(body), { role: 'owner', label: { en: 'Owner', es: 'Propietario' }, menu: menuOf(['owner']) });
     });
 
-    it('says nothing of it to anybody else', async () => {
-      for (const [visitor, status] of [[undefined, 401], [await sign(await newKey(), { user_role: 'owner' }), 401], [await sign(key, { user_role: 'viewer' }), 403], [await sign(key, {}), 403]] as const) {
+    it('says nothing of it to anybody else, but the role they have', async () => {
+      // The site has a name only for its own roles: `constructor` is one of none
+      for (const [visitor, status, body] of [
+        [undefined, 401, '{"menu":null}'],
+        [await sign(await newKey(), { user_role: 'owner' }), 401, '{"menu":null}'],
+        [await sign(key, { user_role: 'viewer' }), 403, '{"role":"viewer","label":null,"menu":null}'],
+        [await sign(key, { user_role: 'constructor' }), 403, '{"role":"constructor","label":null,"menu":null}'],
+        [await sign(key, {}), 403, '{"role":null,"label":null,"menu":null}'],
+      ] as const) {
         const answer = await ask(visitor);
         assert.equal(answer.status, status);
-        assert.equal(answer.body, '{"menu":null}');
+        assert.equal(answer.body, body);
       }
     });
 
     it('is kept by no cache, whoever asks', async () => {
-      for (const visitor of [undefined, await owner()]) {
+      for (const visitor of [undefined, await owner(), await sign(key, { user_role: 'viewer' })]) {
         const { cache, vary } = await ask(visitor);
         assert.match(cache!, /private/);
         assert.match(cache!, /no-store/);
@@ -596,10 +603,10 @@ describe('/p/messages, as built', { skip }, () => {
         const { status, body } = await visit(await sign(key, { user_role: role }));
         assert.equal(status, 200, role);
         assert.ok(body.includes('<main'));
-        // What the page writes of the menu is of this page, and only what all its roles see
+        // What the page writes of the menu is the menu of the role that entered
         const written = [...body.matchAll(/<script id="private-menu" data-path="([^"]*)"[^>]*>([\s\S]*?)<\/script>/g)].map(([, of, script]) => [of, script]);
-        assert.deepEqual(written, [[path, privateMenuScript(path)]]);
-        const seen = menuOf(roles)!.flatMap((group) => group.entries.map((entry) => entry.path));
+        assert.deepEqual(written, [[path, privateMenuScript(path, role)]]);
+        const seen = menuOf([role])!.flatMap((group) => group.entries.map((entry) => entry.path));
         for (const other of PANELS.filter((panel) => !seen.includes(panel.path))) {
           assert.ok(!readings(body).includes(other.path) && ![other.icon, other.title.en, other.title.es].some((text) => !isPublic(text) && saysText(body, text)), `${path} names ${other.path}`);
         }

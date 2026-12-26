@@ -1,12 +1,10 @@
 import type { Metadata } from 'next';
 import { Fragment } from 'react';
-import { getSession, requireRole } from '@moilolon/auth';
 import PrivateMenu from '@/components/PrivateMenu';
 import { readMessages, type Message } from '@/lib/messages-data';
 import { MESSAGES_STRINGS } from '@/lib/messages-strings';
 import { replyLinks } from '@/lib/messages-view';
-import { privatePageScript } from '@/lib/navigation';
-import { mayEnter, MESSAGES_PATH, roleToEnter } from '@/lib/private-menu';
+import { enterPanel, MESSAGES_PATH, titleToEnter } from '@/lib/private-menu';
 import Boot from './boot';
 import './messages.css';
 
@@ -24,13 +22,11 @@ const says = (key: Key) => ({ 'data-i18n': key, 'children': TEXTS[key] });
 const labelled = (key: Key) => ({ 'data-i18n-label': key });
 const hinted = (key: Key) => ({ 'data-i18n-placeholder': key });
 
-// The title is in English; the page puts it in the language of the visitor. Next writes it in the
-// answer that sends a visitor to the sign-in too, so only who may enter gets it. What a visitor wrote is
+// The title is in English; the page puts it in the language of the visitor. What a visitor wrote is
 // plain text: phones must not turn it into links either.
 export async function generateMetadata(): Promise<Metadata> {
-  const session = await getSession();
   return {
-    title: mayEnter(session?.role, MESSAGES_PATH) ? TEXTS['messages.pageTitle'] : undefined,
+    title: await titleToEnter(MESSAGES_PATH, TEXTS['messages.pageTitle']),
     robots: { index: false, follow: false },
     formatDetection: { email: false, telephone: false, address: false },
   };
@@ -75,15 +71,13 @@ function Card({ message }: { message: Message }) {
 }
 
 export default async function Messages() {
-  // The gate: without a session, the sign-in; with another role, «no access»
-  await requireRole(roleToEnter((await getSession())?.role, MESSAGES_PATH));
+  const { role } = await enterPanel(MESSAGES_PATH);
   const read = await readMessages();
   const messages = read?.messages;
 
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: privatePageScript }} />
-      <PrivateMenu path={MESSAGES_PATH} />
+      <PrivateMenu path={MESSAGES_PATH} role={role} />
 
       <main className="page">
         {/* For screen readers: on screen the page starts with its toolbar */}
