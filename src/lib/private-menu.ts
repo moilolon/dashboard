@@ -1,7 +1,7 @@
 // The roles of the site and the private panels of the catalogue (the public ones are in panels.ts), with
-// the roles that may enter each, and what a role sees of them. Only the server reads this file: the proxy, /p/menu/ and the
-// private pages. No script of the browser may import it, or its entries would reach everybody:
-// public-scripts.test.ts looks for them in what is built.
+// the roles that may enter each, and what a role sees of them. Only the server reads this file: the
+// proxy, /p/menu/ and the private pages. No script of the browser may import it, or its entries would
+// reach everybody: public-scripts.test.ts looks for them in what is built.
 //
 // A new private dashboard is an entry here and its folder, whose page starts with its gate (enterPanel)
 // and writes its <PrivateMenu>. The proxy, the menus and the tests take the rest from the entry.

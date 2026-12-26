@@ -65,9 +65,9 @@ the process).
       nothing public has it any more, a test fails until it is taken out.
     - Limits: a word cut by a value, in base64 or built by code is not found; nor is a text of one or
       two words that a public page shows too («Show table»), leak or not. The name and the label of a role
-      are looked for anywhere in the pages and the data, but in a script only as a whole word: one in a
-      longer name that starts with it (`ownerMenu`) is not found, as React and Next have `ownerDocument`
-      and `ownerStack`.
+      are looked for anywhere in the pages and the data, but in a script only as a whole word: it is not
+      found inside a longer name (`ownerMenu`, `owners`), unless it ends it (`isOwner`), as React and Next
+      have `ownerDocument` and `ownerStack`.
     - A text written by hand in a private page fails too. It is not found in a constant, a list with
       `map`, a prop of a component (`heading="…"`), the `value` of a button, `innerHTML`, the argument of
       a function or the title in `metadata` or `generateMetadata`. `&nbsp;` and a unit (`kWh`) are taken
@@ -82,7 +82,8 @@ the process).
     shape is checked. It asks when home has said that the visitor has a role and nothing is kept of that role
     in this session, by this tab or another, or it is over a day old: a session lasts weeks, and a new panel
     has to show before. That a role has no private panel (`groups: null`) is kept too, so it is not asked for
-    in every page.
+    in every page. The pages shown while the answer is on its way wait for that same call, which gives up
+    after ten seconds: the next page asks again.
     - **What is kept is only drawn for the role that home says**: the scripts compare the two, and so have
       no list of roles. An answer for another role is left aside, and without one the menu stays as it was.
     - The panel of the account names the role with that `label`, and has no line for it when it is null.

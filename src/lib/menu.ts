@@ -344,7 +344,8 @@ export function startMenu(path: string) {
 
   // Home is asked once per page shown. The server of this site, only for a visitor with a role of which
   // nothing is known in this session, or for over a day: it is known too that a role has no private
-  // panel. Only what home answers the last page counts, and without an answer the menu stays as it was drawn
+  // panel. Only what home answers the last page counts, and without an answer the menu stays as it was
+  // drawn
   let asked = 0;
   // What the server is being asked, which the pages shown in the meantime wait for too
   let asking: { of: string; answer: Promise<unknown> } | undefined;

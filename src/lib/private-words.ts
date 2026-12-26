@@ -1,7 +1,7 @@
 // For the tests that look for private words in what is built or served: which words those are, and how
 // each one is looked for. They come from the catalogue (the roles too), the texts of the private panels
-// and the tables that are read, so a new panel or role needs no edit here, unless its name is a common word (COMMON).
-// No code of the site imports this file.
+// and the tables that are read, so a new panel or role needs no edit here, unless its name is a common
+// word (COMMON). No code of the site imports this file.
 
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -13,9 +13,9 @@ import { STRINGS } from './strings.ts';
 
 /**
  * The titles, groups and addresses of the private panels, and the names and labels of the roles, in small
- * letters, that the site or Next also use for something else. Any other is looked for anywhere. This list is written by hand on purpose:
- * worked out from what the site says, a word that leaked would count as a common one. A word goes in it
- * only with the owner's yes.
+ * letters, that the site or Next also use for something else. Any other is looked for anywhere. This list
+ * is written by hand on purpose: worked out from what the site says, a word that leaked would count as a
+ * common one. A word goes in it only with the owner's yes.
  *
  * - `alone`: the title is only looked for as a whole text («Home» between quotes or tags).
  * - `never`: it is not looked for, as a public page says that very text («Settings»). Nor is a text of the
@@ -218,8 +218,8 @@ function word(text: string) {
   const [small, capital] = [text[0].toLowerCase(), text[0].toUpperCase()].map((first) => escaped(first + text.slice(1)));
   return new RegExp(`(?i:(?<![\\p{L}\\p{N}])${escaped(text)}(?![\\p{L}\\p{N}]))|(?<=\\p{Ll})${capital}(?!\\p{Ll})|(?<![\\p{L}\\p{N}])(?:${small}|${capital})(?=\\p{Lu})`, 'u');
 }
-// The name or the label of a role, whole. Not a longer name that starts with it, as `ownerDocument`, which
-// is of every browser, and `ownerStack`, of Next. One that ends with it (`isOwner`) is found
+// The name or the label of a role, whole. Not inside a longer name, as `ownerDocument`, which is of every
+// browser, and `ownerStack`, of Next, unless it ends it (`isOwner`)
 function roleWord(text: string) {
   const capital = escaped(text[0].toUpperCase() + text.slice(1));
   return new RegExp(`(?i:(?<![\\p{L}\\p{N}])${escaped(text)}(?![\\p{L}\\p{N}]))|(?<=\\p{Ll})${capital}(?![\\p{L}\\p{N}])`, 'u');

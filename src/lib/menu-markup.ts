@@ -5,8 +5,9 @@
 // Every text is written in both languages and the stylesheet shows the one of <html data-lang>.
 //
 // Which panels there are is in panels.ts. Every visitor downloads this file, so nothing of a private
-// entry is here, nor the name of a role: those are in private-menu.ts, on the server, which gives each role
-// its own (/p/menu/). That menu is then kept in the browser (session.ts), and the script draws it from there.
+// entry is here, nor the name of a role: those are in private-menu.ts, on the server, which gives each
+// role its own (/p/menu/). That menu is then kept in the browser (session.ts), and the script draws it
+// from there.
 
 import { LOGIN, readCookie, SESSION_COOKIE, UNMARKED } from './home.ts';
 import { entryAt, MENU } from './panels.ts';
@@ -105,9 +106,10 @@ export const html = htmlParts();
 
 // Completes the menu the build wrote, before the first paint: the sign-in that comes back here or,
 // with the session cookie, who was last signed in and the menu of their role, if they were kept in
-// this same session. The menu is only drawn when its role is the one home said. What it draws is noted in data-painted, for menu.ts to take it as it is; what is
-// of another session, menu.ts forgets. With a session but nothing remembered of it, <html> says so
-// (data-visitor), and the bar at the top keeps the room of what home may answer.
+// this same session. The menu is only drawn when its role is the one home said. What it draws is noted
+// in data-painted, for menu.ts to take it as it is; what is of another session, menu.ts forgets. With a
+// session but nothing remembered of it, or of its role, <html> says so (data-visitor), and the bar at the
+// top keeps the room of what home may answer.
 export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typeof readCookie, cookie: string, keys: typeof rememberedKeys, unmarked: string, label: Words, userIcon: string) {
   const root = document.documentElement;
   const slot = document.getElementById('account')!;
