@@ -106,10 +106,11 @@ export async function enterPanel(path: string, catalogue: Catalogue = PRIVATE_ME
 
 /**
  * The title of the private page at `path`, only for who may enter: Next writes it in the answer that
- * sends a visitor away too.
+ * sends a visitor away too. As the gate, it fails for a path of no panel.
  */
 export async function titleToEnter(path: string, title: string, catalogue: Catalogue = PRIVATE_MENU, { getSession }: Pick<typeof auth, 'getSession'> = auth) {
-  return mayEnter((await getSession())?.role, path, catalogue) ? title : undefined;
+  const { roles } = panelOf(path, catalogue);
+  return roles.includes((await getSession())?.role ?? '') ? title : undefined;
 }
 
 // Inside a <script>, no text may close it

@@ -415,6 +415,17 @@ describe('the private panels of two roles', () => {
     assert.throws(() => privateMenuScript('/p/ledger/', 'family', catalogue), /not for the role/);
   });
 
+  it('cannot close the script of the menu with a title, which the browser reads as it was written', () => {
+    const title = 'a</script><script>alert(1)</script><!--';
+    const odd = [group({ ...entry('odd', ['owner']), title: { en: title, es: title } })];
+    const script = privateMenuScript('/p/odd/', 'owner', odd);
+    assert.doesNotMatch(script, /</);
+    const entries = { innerHTML: '', dataset: {} as Record<string, string> };
+    new Function('document', script)({ getElementById: () => entries });
+    assert.deepEqual(JSON.parse(entries.dataset.painted), menuOf(['owner'], odd));
+    assert.equal(entries.innerHTML, html.entries(menuOf(['owner'], odd)!, '/p/odd/'));
+  });
+
   it('give the browser the menu to keep, which is not asked for again', async () => {
     for (const [path, , role] of PAGES) {
       const drawn = await draw({ ...site, path, user: user(role) });
@@ -536,7 +547,7 @@ describe('the private panels of two roles', () => {
         },
       };
       const gate = await enterPanel(path, catalogue, auth).then((entered) => entered.role, (error: Error) => error.message);
-      return [gate, await titleToEnter(path, 'The title', catalogue, auth)];
+      return [gate, await titleToEnter(path, 'The title', catalogue, auth).catch((error: Error) => error.message)];
     };
     for (const [path, , role] of PAGES) {
       assert.deepEqual(await visit(role, path), [role, 'The title'], `${path} as ${role}`);
@@ -545,7 +556,11 @@ describe('the private panels of two roles', () => {
       assert.deepEqual(await visit(role, path), ['no access', undefined], `${path} as ${role}`);
     }
     assert.deepEqual(await visit(undefined, '/p/shared/'), ['sign in', undefined]);
-    assert.deepEqual(await visit('owner', '/p/unknown/').catch((error: Error) => error.message), ['/p/unknown/ is not in the catalogue of private panels', undefined]);
+    // A page of no panel gets an error from both, whoever asks
+    const unknown = '/p/unknown/ is not in the catalogue of private panels';
+    for (const role of ['owner', 'viewer', undefined]) {
+      assert.deepEqual(await visit(role, '/p/unknown/'), [unknown, unknown], `as ${role}`);
+    }
   });
 
   // Without it here the browser would never ask for the menu of the role

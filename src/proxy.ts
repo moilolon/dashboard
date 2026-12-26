@@ -9,7 +9,7 @@ import { mayEnter } from './lib/private-menu.ts';
 // tells it which address was asked for, for the ?next= of the sign-in. It also sends away whoever may
 // not enter there, as the catalogue of private panels says, with no body: the redirect of the page
 // itself comes with one that Next writes, where the scripts and the styles of the page are named. The
-// page checks the session again by itself (requireRole) and never trusts this. The public pages and
+// page checks the session again by itself (enterPanel) and never trusts this. The public pages and
 // prices.json stay out of the matcher: they come from the build, with no function. It lives in src/
 // beside app/: Next ignores it at the root.
 export async function proxy(request: NextRequest) {
