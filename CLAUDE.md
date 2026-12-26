@@ -50,13 +50,16 @@ the process).
     `public-scripts.test.ts` looks for all of it, and for the tables that the private panels read, in
     what is built, and follows every script a public page names.
   - `private-words.ts`, which only the tests import, takes those words from the catalogue, the
-    `*-strings.ts` and the source: a new panel or role needs no edit in it. A word is looked for
-    anywhere (as a word of its own in a script), and one that the public pages or Next use too
-    («Home») only as a whole text. The words of the messages must stay in the first case, and a
-    test written by hand says so: a public text or name with one of them makes it fail.
-    - Limits: a word cut by a value, in base64 or built by code is not found; nor is the title of a
-      panel that a public page has as a text of its own («Settings»), though its address, its icon
-      and its texts are.
+    `*-strings.ts` and the source, and looks for them anywhere (in a script, as a word of its own).
+    What the site says or uses never makes a word public, or a leak would hide itself.
+    - A new panel or role needs no edit in the tests, unless a title, a group or an address of its is a
+      word that the site or Next use for something else («Home», «Settings»): the tests fail, with
+      what to do. If it is no leak, the word goes by hand in `COMMON` (`private-words.ts`), in small
+      letters: `'alone'`, to look for it only as a whole text, or `'never'` if a public file has
+      that very text. The whole address, the icon, the texts and the tables are always looked for: when
+      one of those is in a public file with no leak, it is changed in the panel.
+    - Limits: a word cut by a value, in base64 or built by code is not found; nor is a text of a panel
+      that `strings.ts` has too and a public page shows («Show table»), leak or not.
   - The menu of a role comes from `/p/menu/` (`src/app/p/menu/route.ts`), which checks the session by
     itself and answers `{ menu: null }` to anybody else (401 without a session, 403 with a role that
     has no private panel), never kept by a cache. `menu.ts` asks for it once per page shown, after home
@@ -182,9 +185,10 @@ the process).
   `<PrivateMenu>`, its entry in `private-menu.ts` instead of `MENU`, with its `roles` (one that has no
   private panel yet goes in `ROLES` too), its title in `generateMetadata` once the session is checked,
   its texts in a `src/lib/*-strings.ts` that only the server imports (`public-scripts.test.ts`
-  finds it by that name) and no card. That table is in HTML, for the *Panel* header to span three
-  cells; the third cell of every row marks its access: 🌐 for a public panel, 🔒 for a private one,
-  each in a `<span>` that names it (`title`: *Public* or *Private*; GitHub strips `aria-label`).
+  finds it by that name, and fails with a text written by hand in the page) and no card. That table
+  is in HTML, for the *Panel* header to span three cells; the third cell of every row marks its
+  access: 🌐 for a public panel, 🔒 for a private one, each in a `<span>` that names it (`title`:
+  *Public* or *Private*; GitHub strips `aria-label`).
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
   `light`, `dark`) and `width` (`narrow`, `full`) fix that frame's settings without saving them.
   Embedded, the links to the stores open in the whole window (`storeLinkTarget` in `prices.ts`):

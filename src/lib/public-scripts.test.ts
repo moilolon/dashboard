@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { PUBLIC_MENU } from './menu-markup.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
 import { PRIVATE_MENU } from './private-menu.ts';
-import { APP, FRAMEWORK, list, PRIVATE_TEXTS, read, searcher, SHOWN, skip, STATIC, TEXT_FILES } from './private-words.ts';
+import { APP, assertNone, COMMON, list, PRIVATE_TEXTS, read, searcher, SHOWN, skip, STATIC, TEXT_FILES } from './private-words.ts';
 import { STRINGS } from './strings.ts';
 
 // Nothing of a private entry may reach a visitor without a session: this reads what the build made
@@ -66,7 +66,7 @@ describe('what is built for everybody', { skip }, () => {
 
   it('says nothing of a private entry in a page', () => {
     for (const file of pages()) {
-      assert.deepEqual(says(read(`${APP}/${file}`)), [], file);
+      assertNone(says(read(`${APP}/${file}`)), file);
     }
   });
 
@@ -75,7 +75,7 @@ describe('what is built for everybody', { skip }, () => {
     // Those of the menu are among them: the search has something to look in
     assert.ok(files.some((file) => file.endsWith('.js') && read(`${STATIC}/${file}`).includes('Supermercado')));
     for (const file of files) {
-      assert.deepEqual(inStatic(file), [], file);
+      assertNone(inStatic(file), file);
     }
   });
 
@@ -84,7 +84,7 @@ describe('what is built for everybody', { skip }, () => {
     const manifests = list(STATIC).filter((file) => /manifest/i.test(file));
     assert.ok(manifests.some((file) => read(`${STATIC}/${file}`).includes('"/p/:path*"')));
     for (const file of manifests) {
-      assert.deepEqual(inStatic(file), [], file);
+      assertNone(inStatic(file), file);
     }
   });
 
@@ -97,10 +97,10 @@ describe('what is built for everybody', { skip }, () => {
     assert.ok(scripts.length > 0);
     assert.deepEqual(scripts.filter((file) => reached.includes(file)), []);
     for (const file of files) {
-      assert.deepEqual(found.get(file)!.filter((what) => /^(text|table): /.test(what)), [], file);
+      assertNone(found.get(file)!.filter((what) => /^(text|table): /.test(what)), file);
     }
     for (const file of list('public').filter((name) => /\.\w+$/.test(name))) {
-      assert.deepEqual(says(read(`public/${file}`)), [], file);
+      assertNone(says(read(`public/${file}`)), file);
     }
   });
 
@@ -112,8 +112,7 @@ describe('what is built for everybody', { skip }, () => {
     assert.deepEqual(says('"in the last 7 days",d[d.Pending=1]="Pending"'), []);
   });
 
-  // Written by hand on purpose. Once a public text or a name in the code has one of these words, it is
-  // looked for less strictly: this fails then, for somebody to see it first
+  // Written by hand on purpose: with one of these words in COMMON, this fails
   it('would find the words of the messages however they are written', () => {
     const coded = (text: string, before: string, digits: number, after = '') => [...text].map((c) => before + c.charCodeAt(0).toString(16).padStart(digits, '0') + after).join('');
     for (const text of ['Messages', 'Mensajes', 'Portfolio', '/p/messages/', 'contact_messages']) {
@@ -122,28 +121,53 @@ describe('what is built for everybody', { skip }, () => {
         assert.ok(says(form).length > 0, form);
       }
     }
-    for (const file of FRAMEWORK) {
-      assert.doesNotMatch(read(`${STATIC}/${file}`).replaceAll('nextjs.org/docs/messages/', ''), /messages|mensajes|portfolio/i, file);
-    }
   });
 
-  // Its name may be that of something public, and the rest of the panel is still found. The rare words are
-  // ones that no product has: those of groceries/prices.json are public too
-  it('would not take for a leak the common name of a later panel', () => {
-    const entry = (en: string, es: string, name: string) => ({ title: { en, es }, path: `/p/${name}/`, icon: '<path d="M1 2 3 4"/>' });
-    const later = searcher({
-      menu: [{ title: { en: 'Home', es: 'Casa' }, entries: [entry('Settings', 'Ajustes', 'settings'), entry('Home', 'Inicio', 'home'), entry('Zephyrs', 'Ízaros', 'zephyrs')] }],
-      texts: [{ 'home.title': 'What the house uses' }],
-      tables: ['history'],
-    });
+  it('has in COMMON only words of the private panels', () => {
+    const words = PRIVATE_MENU.flatMap((group) => [group, ...group.entries]).flatMap(({ title }) => Object.values(title)).concat(PRIVATE_MENU.flatMap((group) => group.entries.map((entry) => entry.path.split('/').at(-2)!)));
+    assert.deepEqual(Object.keys(COMMON).filter((word) => !words.some((text) => text.toLowerCase() === word)), [], 'no private panel has these names: take them out of COMMON');
+  });
+
+  // A later panel with common names, and another one with a name that is only its own
+  const entry = (en: string, es: string, name: string) => ({ title: { en, es }, path: `/p/${name}/`, icon: '<path d="M1 2 3 4"/>' });
+  const LATER = {
+    menu: [{ title: { en: 'Home', es: 'Casa' }, entries: [entry('Settings', 'Ajustes', 'settings'), entry('Zephyrs', 'Ízaros', 'zephyrs')] }],
+    texts: [{ 'house.title': 'What the house uses' }],
+    tables: ['history', 'boiler_readings'],
+  };
+
+  // Nothing that the site has makes a word common, or a leak would hide itself
+  it('would find any word that is not in COMMON, also one that the site uses', () => {
+    const { says, saysInScript } = searcher({ ...LATER, common: {} });
+    for (const search of [says, saysInScript]) {
+      for (const [text, what] of [['"Settings"', 'title: Settings'], ['Open the settings now', 'title: Settings'], ['{ajustes:1}', 'title: Ajustes'], ['.home{}', 'title: Home'], ['openHome', 'title: Home'], ['class="settings"', 'address: settings'], ['los ízaros', 'title: Ízaros'], ['"boiler_readings"', 'table: boiler_readings']]) {
+        assert.ok(search(text).includes(what), text);
+      }
+    }
+    assert.ok(pages().some((file) => says(read(`${APP}/${file}`)).includes('title: Settings')));
+    assert.throws(() => assertNone(['title: Settings'], 'index.html'), /index\.html[^]*title: Settings[^]*write it in COMMON/);
+  });
+
+  // n8n writes them with no review: main must not turn red for one
+  it('would not take a product for a leak, and would find its words anywhere else', () => {
+    const { name } = Object.values(JSON.parse(read('groceries/prices.json')).products as Record<string, { name: string }>)[0];
+    const { says } = searcher({ ...LATER, menu: [{ title: { en: 'Zzz', es: 'Zzz' }, entries: [entry(name, name, 'zzz')] }], common: {} });
+    assert.deepEqual(says(read(`${APP}/groceries/prices.json.body`)), []);
+    assert.ok(says(`"Open ${name} now"`).includes(`title: ${name}`));
+  });
+
+  it('would not take for a leak a common name that is in COMMON, and would find the rest of its panel', () => {
+    const later = searcher({ ...LATER, common: { home: 'alone', casa: 'alone', settings: 'never', ajustes: 'never' } });
     for (const file of pages()) {
-      assert.deepEqual(later.says(read(`${APP}/${file}`)), [], file);
+      assertNone(later.says(read(`${APP}/${file}`)), file);
     }
+    // Next names a key of the keyboard «Home»
     for (const file of assets(pages())) {
-      assert.deepEqual(later.inStatic(file), [], file);
+      assert.deepEqual(later.inStatic(file).filter((what) => what !== 'title: Home'), [], file);
     }
-    for (const text of ['"/p/settings/"', '["p","home"]', '"%2Fp%2Fhome%2F"', '"Home"', '>Inicio<', 'the zephyrs of today', 'los ízaros', 'd="M1 2 3 4"', 't("home.title")', 'What the house uses', '.from("history")']) {
+    for (const text of ['"/p/settings/"', '["p","settings"]', '"%2Fp%2Fsettings%2F"', '"Home"', '>Home<', 'the zephyrs of today', 'd="M1 2 3 4"', 't("house.title")', 'What the house uses', '.from("history")', '"boiler_readings"']) {
       assert.ok(later.says(text).length > 0, text);
     }
+    assert.deepEqual(later.says('{home:1} "Settings" "settings"'), []);
   });
 });

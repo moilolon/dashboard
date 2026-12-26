@@ -1,14 +1,29 @@
 // For the tests that look for private words in what is built or served: which words those are, and how
 // each one is looked for. They come from the catalogue, the texts of the private panels and the tables
-// that are read, so a new panel or role needs no edit here. No code of the site imports this file.
+// that are read, so a new panel or role needs no edit here, unless its name is a common word (COMMON).
+// No code of the site imports this file.
 
+import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import ts from 'typescript';
 import { SETTING_COOKIES } from './home.ts';
 import { PUBLIC_MENU, type Words } from './menu-markup.ts';
 import { PRIVATE_MENU } from './private-menu.ts';
 import { STRINGS } from './strings.ts';
+
+/**
+ * The titles, groups and addresses of the private panels, in small letters, that the site or Next also
+ * use for something else. Any other is looked for anywhere. This list is written by hand on purpose:
+ * worked out from what the site says, a word that leaked would count as a common one.
+ *
+ * - `alone`: the title is only looked for as a whole text («Home» between quotes or tags).
+ * - `never`: it is not looked for, as a public page says that very text («Settings»).
+ *
+ * Of its address, both leave the whole of it (`/p/home/`). Its icon, its texts and its tables are always
+ * looked for.
+ */
+type Common = Record<string, 'alone' | 'never'>;
+export const COMMON: Common = {};
 
 export const APP = '.next/server/app';
 export const STATIC = '.next/static';
@@ -160,24 +175,6 @@ async function onScreen() {
 const seen = skip ? new Set<string>() : await onScreen();
 export const SHOWN = NAMED.filter((text) => seen.has(text));
 
-/** The names that the code and the styles of the public pages use. No text of theirs is among them: a private word there is a leak. */
-function publicNames() {
-  const names = new Set<string>();
-  for (const [file, code] of SOURCE) {
-    const visit = (node: ts.Node) => {
-      if (ts.isIdentifier(node)) {
-        names.add(node.text);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(ts.createSourceFile(file, code, ts.ScriptTarget.Latest));
-  }
-  for (const file of list('src/app').filter((name) => name.endsWith('.css') && !name.startsWith('p/'))) {
-    names.add(read(`src/app/${file}`).replace(/\/\*[\s\S]*?\*\/|"[^"]*"|'[^']*'/g, ' '));
-  }
-  return [...names];
-}
-
 const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', apos: '\'', amp: '&' };
 const char = (code: string, base: number) => (parseInt(code, base) <= 0x10ffff ? String.fromCodePoint(parseInt(code, base)) : '');
 
@@ -212,41 +209,35 @@ const own = (text: string) => text.replaceAll('nextjs.org/docs/messages/', '').r
 /** What is searched of some text: it as it is written, and as it reads. */
 export const readings = (text: string) => own(`${text}\n${unescaped(text)}`);
 
-// With the letters of every language: for \b, «É» is not one
-const word = (text: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escaped(text)}(?![\\p{L}\\p{N}])`, 'iu');
+// With the letters of every language: for \b, «É» is not one. A capital after a small letter starts a word too (`openHome`)
+const word = (text: string) => new RegExp(`(?i:(?<![\\p{L}\\p{N}])${escaped(text)}(?![\\p{L}\\p{N}]))|(?<=\\p{Ll})${escaped(text[0].toUpperCase() + text.slice(1))}(?!\\p{Ll})`, 'u');
 /** A text by itself: between quotes or tags. */
 const whole = (text: string) => new RegExp(`["'\`>]\\s*${escaped(text)}\\s*["'\`<\\\\]`);
 
-// What the public pages say and use without any private panel. The products come with the data
-const PUBLIC = readings([...publicNames(), ...SHOWN.map((text) => `"${text}"`), read('groceries/prices.json')].join(' '));
-
-/** Where something is looked for: what is public there, and whether it is a script, where the code of the libraries has any word inside another («files» in `polyfillFiles`). */
-interface Place {
-  open: string;
-  script: boolean;
-}
-
-/**
- * How to look for a word that may be a common one («Home», «Settings»): in the strictest way that does
- * not find it in what is public anyway. Anywhere, whatever the case; as a word; or as `otherwise` says.
- * None when that is public too, as nothing tells one from the other.
- */
-const wayOf = (text: string, otherwise: RegExp, { open, script }: Place) =>
-  [...(script ? [] : [new RegExp(escaped(text), 'iu')]), word(text), otherwise].find((way) => !way.test(open));
+// What n8n writes of the products (names, categories, images) is public and has no review: a product with
+// a private word must not turn main red. Each of those texts, whole, is left out of what is searched
+const products = new Set<string>();
+JSON.parse(read('groceries/prices.json'), (key, value) => {
+  // The keys of the products too (`gadis:3530114`), but not the names of the fields
+  [key.includes(':') ? key : '', value].filter((text) => typeof text === 'string' && /\p{L}{3}/u.test(text)).forEach((text) => products.add(text).add(JSON.stringify(text).slice(1, -1)));
+  return value;
+});
+const PRODUCT = new RegExp(`(?<=["'\`>])(?:${[...products].map(escaped).join('|')})(?=["'\`<\\\\])`, 'g');
 
 interface Panels {
   menu: readonly { title: Words; entries: readonly { path: string; icon: string; title: Words }[] }[];
   texts: readonly Record<string, string>[];
   tables: readonly string[];
+  common: Common;
 }
 
-/** What must not be found in a place, by what it is. */
-function forbidden({ menu, texts, tables }: Panels, place: Place) {
+/** What must not be found, by what it is. In a script a word is looked for as such: the code of the libraries has any of them inside another («files» in `polyfillFiles`). */
+function forbidden({ menu, texts, tables, common }: Panels, script: boolean) {
   const found = new Map<string, RegExp>();
   const add = (what: string, text: string, otherwise: RegExp) => {
-    const way = wayOf(text, otherwise, place);
-    if (way) {
-      found.set(`${what}: ${text}`, way);
+    const how = common[text.toLowerCase()];
+    if (how !== 'never') {
+      found.set(`${what}: ${text}`, how ? otherwise : script ? word(text) : new RegExp(escaped(text), 'iu'));
     }
   };
   for (const { title, entries } of menu) {
@@ -282,11 +273,11 @@ function forbidden({ menu, texts, tables }: Panels, place: Place) {
     }
     // One word alone («Failed»), or a few that are part of a public text («7 days»), are looked for as
     // a whole text
-    const common = (text: string) => !/\s/.test(text) || NAMED.some((name) => name.includes(text));
-    found.set(`text: ${value}`, common(value) ? whole(value) : new RegExp(escaped(value)));
+    const short = (text: string) => !/\s/.test(text) || NAMED.some((name) => name.includes(text));
+    found.set(`text: ${value}`, short(value) ? whole(value) : new RegExp(escaped(value)));
     // Its {placeholders} may be something else by then: what is between them says enough
     for (const piece of value.split(/\{\w+\}/).map((part) => part.trim())) {
-      if (piece !== value && piece.split(/\s+/).length > 2 && !common(piece)) {
+      if (piece !== value && piece.split(/\s+/).length > 2 && !short(piece)) {
         found.set(`text: ${piece}`, new RegExp(escaped(piece)));
       }
     }
@@ -294,23 +285,28 @@ function forbidden({ menu, texts, tables }: Panels, place: Place) {
   return [...found];
 }
 
-/** The scripts of Next and React alone, which have words of their own and no code of the site. */
-export const FRAMEWORK: string[] = skip ? [] : ['rootMainFiles', 'polyfillFiles']
-  .flatMap((which) => JSON.parse(read('.next/build-manifest.json'))[which]).map((file: string) => file.replace('static/', ''));
-
 /** Looks for the private things of some panels, those of the site if not given: it says which ones are in a text, or in a file of .next/static. */
-export function searcher(panels: Panels = { menu: PRIVATE_MENU, texts: PRIVATE_TEXTS, tables: TABLES }) {
-  const page = forbidden(panels, { open: PUBLIC, script: false });
-  const script = forbidden(panels, { open: PUBLIC, script: true });
-  const framework = forbidden(panels, { open: [PUBLIC, ...FRAMEWORK.map((file) => readings(read(`${STATIC}/${file}`)))].join('\n'), script: true });
+export function searcher(panels: Panels = { menu: PRIVATE_MENU, texts: PRIVATE_TEXTS, tables: TABLES, common: COMMON }) {
+  const [page, script] = [forbidden(panels, false), forbidden(panels, true)];
   const search = (text: string, patterns: typeof page) => {
-    const all = readings(text);
+    const all = readings(text).replace(PRODUCT, '');
     return patterns.filter(([, pattern]) => pattern.test(all)).map(([what]) => what);
   };
   return {
     says: (text: string) => search(text, page),
-    inStatic: (file: string) => search(read(`${STATIC}/${file}`), FRAMEWORK.includes(file) ? framework : file.endsWith('.js') ? script : page),
+    saysInScript: (text: string) => search(text, script),
+    inStatic: (file: string) => search(read(`${STATIC}/${file}`), file.endsWith('.js') ? script : page),
   };
+}
+
+/** Fails if something private was found in a file, and says what to do. */
+export function assertNone(found: string[], file: string) {
+  assert.deepEqual(found, [], `${file} is public and has private things in it:
+  ${found.join('\n  ')}
+If one got there by mistake, it is a leak: take it out of the public pages, or of strings.ts.
+If a title or an address is a common word that the site or Next use for something else, write it in COMMON (src/lib/private-words.ts), in small letters: { word: 'alone' }, or 'never' if it still fails.
+If it is anything else (a whole address, an icon, a text, a key or a table), change its name in the private panel.
+`);
 }
 
 /** Whether some HTML says a text: anywhere when it has several words, and by itself when it is only one. */
