@@ -3,22 +3,20 @@
 // would reach the site unseen. Prints one line per error and exits 1 if there is any; with
 // --out <file> it also writes them there, for the Telegram message.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { STORES } from '../../src/lib/prices.ts';
 
 const FILE = 'groceries/prices.json';
 const UNITS = ['ud', 'kg'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-// The stores the site knows: the names in STORES (src/lib/prices.ts).
-function stores() {
-  const line = readFileSync('src/lib/prices.ts', 'utf8').split('\n').find((l) => l.startsWith('export const STORES = '));
-  return [...(line ?? '').matchAll(/name: '([^']+)'/g)].map((m) => m[1]);
-}
+// The stores the site knows.
+const known = STORES.map((s) => s.name);
 
 const isDate = (s) => typeof s === 'string' && DATE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 const isText = (s) => typeof s === 'string' && s.trim() !== '';
 const isPrice = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
-export function validate(data, known) {
+export function validate(data) {
   const errors = [];
   if (!data || typeof data !== 'object' || Array.isArray(data)) return ['the file is not a JSON object'];
   if (!isDate(data.updated)) errors.push(`updated: ${JSON.stringify(data.updated)} is not a YYYY-MM-DD date`);
@@ -64,7 +62,7 @@ export function validate(data, known) {
 if (process.argv[1]?.endsWith('validate-prices.mjs')) {
   let errors;
   try {
-    errors = validate(JSON.parse(readFileSync(FILE, 'utf8')), stores());
+    errors = validate(JSON.parse(readFileSync(FILE, 'utf8')));
   } catch (e) {
     errors = [`${FILE} does not parse: ${e.message}`];
   }

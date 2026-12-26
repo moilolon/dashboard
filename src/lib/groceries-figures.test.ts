@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import { startGroceries } from './groceries.ts';
-import type { Point, PricesFile, RawOffer } from './prices.ts';
+import { type Point, type PricesFile, type RawOffer, STORES } from './prices.ts';
 
 // What the visitor reads on the page for a set of prices worked out by hand. The page is a stand-in
 // with the elements the script looks for; "today" is the date of the prices, never the real one.
@@ -31,12 +31,12 @@ const fileOf = (...offers: RawOffer[]): PricesFile => ({ updated: FILE.updated, 
 
 const OPTIONS: Record<string, string[]> = {
   category: ['', 'Dairy', 'Fruit', 'Pantry', '-'],
-  cheapest: ['', 'Mercadona', 'Gadis'],
+  cheapest: ['', ...STORES.map((s) => s.name)],
   sort: ['gap', 'change', 'price', 'name'],
 };
 const BUTTONS: Record<string, Record<string, string>[]> = {
   period: ['30', '90', '365', '0'].map((days) => ({ days })),
-  store: ['', 'Mercadona', 'Gadis'].map((store) => ({ store })),
+  store: ['', ...STORES.map((s) => s.name)].map((store) => ({ store })),
 };
 
 class FakeElement {
@@ -87,6 +87,9 @@ class FakeElement {
 
 /** The texts of some markup, a line per piece that `per` separates. */
 const texts = (html: string, per: RegExp) => html.split(per).slice(1).map((part) => part.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
+
+/** What a figure says of each store, in the order of the list; the stores of no offer here say `none`. */
+const each = (none: string, said: Record<string, string> = {}) => STORES.map(({ name }) => `${name} ${said[name] ?? none}`).join(' ');
 
 // The prices are kept some minutes for the visit: each page opens an hour after the one before, to
 // ask for its own
@@ -149,12 +152,12 @@ const named = async (filters: Record<string, unknown>) => (await open({ sort: 'n
 describe('the figures of groceries', () => {
   it('with no filter are those of the last 90 days', async () => {
     assert.deepEqual((await open()).stats(), [
-      'Basket cost €10.70 each product at its cheapest store Mercadona €2.00 Gadis €8.70',
+      `Basket cost €10.70 each product at its cheapest store ${each('€0.00', { Mercadona: '€2.00', Gadis: '€8.70' })}`,
       'Basket change ▼ €1.65 -13.4% since 23 Sept 26',
       'Saving €3.10 against each product at its dearest store (-22.5%)',
-      'Cheapest at 3 products in several stores Mercadona 1 Gadis 2',
-      'Price changes ▲ 1 · ▼ 2 since 23 Sept 26 Mercadona ▲ 1 ▼ 0 Gadis ▲ 0 ▼ 2',
-      'Products 5 in 8 offers Mercadona 4 Gadis 4',
+      `Cheapest at 3 products in several stores ${each('0', { Mercadona: '1', Gadis: '2' })}`,
+      `Price changes ▲ 1 · ▼ 2 since 23 Sept 26 ${each('▲ 0 ▼ 0', { Mercadona: '▲ 1 ▼ 0', Gadis: '▲ 0 ▼ 2' })}`,
+      `Products 5 in 8 offers ${each('0', { Mercadona: '4', Gadis: '4' })}`,
     ]);
   });
 
@@ -162,9 +165,9 @@ describe('the figures of groceries', () => {
     const of = async (days: number) => (await open({ days })).stats();
     const [cost, , saving, cheapest, , products] = (await open()).stats();
     const expected: [number, string, string][] = [
-      [30, 'Basket change ▼ €0.15 -1.4% since 22 Nov 26', 'Price changes ▲ 1 · ▼ 1 since 22 Nov 26 Mercadona ▲ 1 ▼ 0 Gadis ▲ 0 ▼ 1'],
-      [365, 'Basket change ▼ €1.60 -13% since 22 Dec 25', 'Price changes ▲ 3 · ▼ 2 since 22 Dec 25 Mercadona ▲ 2 ▼ 0 Gadis ▲ 1 ▼ 2'],
-      [0, 'Basket change ▼ €1.60 -13% since 2 Jun 25', 'Price changes ▲ 3 · ▼ 2 since 2 Jun 25 Mercadona ▲ 2 ▼ 0 Gadis ▲ 1 ▼ 2'],
+      [30, 'Basket change ▼ €0.15 -1.4% since 22 Nov 26', `Price changes ▲ 1 · ▼ 1 since 22 Nov 26 ${each('▲ 0 ▼ 0', { Mercadona: '▲ 1 ▼ 0', Gadis: '▲ 0 ▼ 1' })}`],
+      [365, 'Basket change ▼ €1.60 -13% since 22 Dec 25', `Price changes ▲ 3 · ▼ 2 since 22 Dec 25 ${each('▲ 0 ▼ 0', { Mercadona: '▲ 2 ▼ 0', Gadis: '▲ 1 ▼ 2' })}`],
+      [0, 'Basket change ▼ €1.60 -13% since 2 Jun 25', `Price changes ▲ 3 · ▼ 2 since 2 Jun 25 ${each('▲ 0 ▼ 0', { Mercadona: '▲ 2 ▼ 0', Gadis: '▲ 1 ▼ 2' })}`],
     ];
     for (const [days, change, changes] of expected) {
       assert.deepEqual(await of(days), [cost, change, saving, cheapest, changes, products], `${days} days`);
@@ -173,12 +176,12 @@ describe('the figures of groceries', () => {
 
   it('are those of the products the filters leave', async () => {
     assert.deepEqual((await open({ category: 'Pantry' })).stats(), [
-      'Basket cost €4.80 each product at its cheapest store Mercadona €0.80 Gadis €4.00',
+      `Basket cost €4.80 each product at its cheapest store ${each('€0.00', { Mercadona: '€0.80', Gadis: '€4.00' })}`,
       'Basket change ▼ €1.50 -23.8% since 23 Sept 26',
       'Saving €2.00 against each product at its dearest store (-29.4%)',
-      'Cheapest at 1 products in several stores Mercadona 0 Gadis 1',
-      'Price changes ▲ 0 · ▼ 1 since 23 Sept 26 Mercadona ▲ 0 ▼ 0 Gadis ▲ 0 ▼ 1',
-      'Products 2 in 3 offers Mercadona 2 Gadis 1',
+      `Cheapest at 1 products in several stores ${each('0', { Gadis: '1' })}`,
+      `Price changes ▲ 0 · ▼ 1 since 23 Sept 26 ${each('▲ 0 ▼ 0', { Gadis: '▲ 0 ▼ 1' })}`,
+      `Products 2 in 3 offers ${each('0', { Mercadona: '2', Gadis: '1' })}`,
     ]);
   });
 
@@ -194,9 +197,9 @@ describe('the figures of groceries', () => {
       offer('Eggs', 'Gadis', 'Dairy', [['2026-01-05', 1.2]], { ref: [1.2, 'ud'] }),
     ));
     const [cost, , saving, cheapest] = page.stats();
-    assert.equal(cost, 'Basket cost €6.00 each product at its cheapest store Mercadona €6.00 Gadis €0.00');
+    assert.equal(cost, `Basket cost €6.00 each product at its cheapest store ${each('€0.00', { Mercadona: '€6.00' })}`);
     assert.match(saving, /^Saving €1\.20 .*\(-16\.7%\)$/);
-    assert.match(cheapest, /Mercadona 1 Gadis 0$/);
+    assert.ok(cheapest.endsWith(` ${each('0', { Mercadona: '1' })}`), cheapest);
     assert.match(page.card('Eggs'), /€6\.00 \/unit · Mercadona Mercadona €6\.00 €1\.00\/ud cheapest Gadis €1\.20 €1\.20\/ud \+20%$/);
   });
 
@@ -222,12 +225,12 @@ describe('the figures of groceries', () => {
   it('are nothing when no product is left, with no percentage of the saving', async () => {
     const page = await open({ text: 'nothing' });
     assert.deepEqual(page.stats(), [
-      'Basket cost €0.00 each product at its cheapest store Mercadona €0.00 Gadis €0.00',
+      `Basket cost €0.00 each product at its cheapest store ${each('€0.00')}`,
       'Basket change No change since 23 Sept 26',
       'Saving €0.00 against each product at its dearest store',
-      'Cheapest at 0 products in several stores Mercadona 0 Gadis 0',
-      'Price changes ▲ 0 · ▼ 0 since 23 Sept 26 Mercadona ▲ 0 ▼ 0 Gadis ▲ 0 ▼ 0',
-      'Products 0 in 0 offers Mercadona 0 Gadis 0',
+      `Cheapest at 0 products in several stores ${each('0')}`,
+      `Price changes ▲ 0 · ▼ 0 since 23 Sept 26 ${each('▲ 0 ▼ 0')}`,
+      `Products 0 in 0 offers ${each('0')}`,
     ]);
     assert.match(page.$('products').innerHTML, /No product matches the filters/);
   });
@@ -235,12 +238,12 @@ describe('the figures of groceries', () => {
   it('are nothing in Spanish too', async () => {
     const page = await open({ text: 'nada' }, '?embed=1&lang=es');
     assert.deepEqual(page.stats(), [
-      'Coste de la cesta 0,00 € cada producto en su tienda más barata Mercadona 0,00 € Gadis 0,00 €',
+      `Coste de la cesta 0,00 € cada producto en su tienda más barata ${each('0,00 €')}`,
       'Variación de la cesta Sin cambios desde el 23 sept 26',
       'Ahorro 0,00 € frente a cada producto en su tienda más cara',
-      'Más barato en 0 productos en varias tiendas Mercadona 0 Gadis 0',
-      'Cambios de precio ▲ 0 · ▼ 0 desde el 23 sept 26 Mercadona ▲ 0 ▼ 0 Gadis ▲ 0 ▼ 0',
-      'Productos 0 en 0 ofertas Mercadona 0 Gadis 0',
+      `Más barato en 0 productos en varias tiendas ${each('0')}`,
+      `Cambios de precio ▲ 0 · ▼ 0 desde el 23 sept 26 ${each('▲ 0 ▼ 0')}`,
+      `Productos 0 en 0 ofertas ${each('0')}`,
     ]);
     assert.match(page.$('products').innerHTML, /Ningún producto coincide con los filtros/);
     assert.match(page.$('weeks').innerHTML, /Ningún precio ha cambiado en este periodo\./);
@@ -406,18 +409,20 @@ describe('the order of the products', () => {
 });
 
 describe('the changes per week', () => {
-  const some = (page: Page) => page.rows('weeks-table').filter((row) => !row.endsWith(' 0 0'));
+  /** A row of the table: the week and how many changes at each store, in the order of the list. */
+  const week = (label: string, changes: Record<string, number> = {}) => [label, ...STORES.map((s) => changes[s.name] ?? 0)].join(' ');
+  const some = (page: Page) => page.rows('weeks-table').filter((row) => !row.endsWith(week('')));
 
   it('has every week of the period, the last one first', async () => {
     const rows = (await open()).rows('weeks-table');
     assert.equal(rows.length, 14);
-    assert.equal(rows[0], '21 Dec 0 0');
-    assert.equal(rows.at(-1), '21 Sept 0 0');
+    assert.equal(rows[0], week('21 Dec'));
+    assert.equal(rows.at(-1), week('21 Sept'));
   });
 
   it('counts by store what changed after the period starts, not the first price', async () => {
-    assert.deepEqual(some(await open()), ['14 Dec 0 1', '30 Nov 1 0', '12 Oct 0 1']);
-    assert.deepEqual(some(await open({ days: 365 })), ['14 Dec 0 1', '30 Nov 1 0', '12 Oct 0 1', '21 Sept 2 0', '5 Jan 0 1']);
+    assert.deepEqual(some(await open()), [week('14 Dec', { Gadis: 1 }), week('30 Nov', { Mercadona: 1 }), week('12 Oct', { Gadis: 1 })]);
+    assert.deepEqual(some(await open({ days: 365 })), [week('14 Dec', { Gadis: 1 }), week('30 Nov', { Mercadona: 1 }), week('12 Oct', { Gadis: 1 }), week('21 Sept', { Mercadona: 2 }), week('5 Jan', { Gadis: 1 })]);
   });
 
   it('draws in the chart what the table says', async () => {
@@ -433,7 +438,7 @@ describe('the changes per week', () => {
   });
 
   it('counts only the products the filters leave', async () => {
-    assert.deepEqual(some(await open({ category: 'Pantry' })), ['12 Oct 0 1']);
+    assert.deepEqual(some(await open({ category: 'Pantry' })), [week('12 Oct', { Gadis: 1 })]);
   });
 });
 

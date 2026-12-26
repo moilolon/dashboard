@@ -39,7 +39,31 @@ export interface Prices extends PricesFile {
   groups: Product[];
 }
 
-export const STORES = [{ name: 'Mercadona', cls: 's1' }, { name: 'Gadis', cls: 's3' }];
+export interface Store {
+  // As the file has it in `store` and, in lower case, before the code in its keys.
+  name: string;
+  // Its colour: one of the series of src/app/globals.css.
+  cls: string;
+  // The page of an offer at the store, from the code of the article, ready for an address; '' when
+  // there is no link.
+  link: (code: string, offer: Offer) => string;
+}
+
+// The stores, each with all the site needs of it. .github/scripts/validate-prices.mjs takes them
+// from here too, before any dependency is installed: this file imports no package.
+export const STORES: Store[] = [
+  { name: 'Mercadona', cls: 's1', link: (code) => `https://tienda.mercadona.es/product/${code}` },
+  {
+    name: 'Gadis',
+    cls: 's3',
+    // Gadis has no address by code: its pages are named after the article, so without the name of
+    // the article there is no link.
+    link: (_, offer) => {
+      const slug = String(offer.article || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      return slug ? `https://www.gadisline.com/${slug}` : '';
+    },
+  },
+];
 export const STORE_CLASS: Record<string, string> = Object.fromEntries(STORES.map((s) => [s.name, s.cls]));
 
 // Where the page reads the prices: the file n8n writes in groceries/prices.json, served on
@@ -130,18 +154,10 @@ export function cheapestOffer(product: Product, date: string) {
   return product.offers.reduce((best, o) => (comparable(o, date) < comparable(best, date) ? o : best));
 }
 
-// The page of an offer at its store. Gadis has no address by code: its pages are named
-// after the article, so without the name of the article there is no link.
+// The page of an offer at its store, or '' when there is none.
 export function storeLink(offer: Offer) {
   const code = encodeURIComponent(offer.id.slice(offer.id.indexOf(':') + 1));
-  switch (offer.store) {
-    case 'Mercadona': return `https://tienda.mercadona.es/product/${code}`;
-    case 'Gadis': {
-      const slug = String(offer.article || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      return slug ? `https://www.gadisline.com/${slug}` : '';
-    }
-    default: return '';
-  }
+  return STORES.find((s) => s.name === offer.store)?.link(code, offer) ?? '';
 }
 
 // Where a link to a store opens. The stores refuse to be shown inside a frame, so an embedded

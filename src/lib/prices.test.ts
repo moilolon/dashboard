@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { afterEach, describe, it } from 'node:test';
 import { GET } from '../app/groceries/prices.json/route.ts';
-import { loadPrices, PRICES_URL, preparePrices, pricesOfVisit, type PricesFile, storeLink, storeLinkTarget } from './prices.ts';
+import { loadPrices, PRICES_URL, preparePrices, pricesOfVisit, type PricesFile, storeLink, storeLinkTarget, STORES } from './prices.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -108,6 +108,12 @@ describe('storeLink', () => {
     assert.equal(storeLink({ ...base, id: 'gadis:9', store: 'Gadis', article: 'Aceite de Oliva Virgen Extra' }), 'https://www.gadisline.com/aceite-de-oliva-virgen-extra');
     assert.equal(storeLink({ ...base, id: 'gadis:9', store: 'Gadis' }), '');
     assert.equal(storeLink({ ...base, id: 'other:1', store: 'Other' }), '');
+  });
+
+  it('is that of the store in the list, with the code ready for an address', (test) => {
+    STORES.push({ name: 'Third', cls: 's2', link: (code, offer) => `https://third.example/${code}/${offer.name}` });
+    test.after(() => STORES.pop());
+    assert.equal(storeLink({ ...base, id: 'third:a b:1', store: 'Third' }), 'https://third.example/a%20b%3A1/x');
   });
 
   it('opens in a new tab, and in the whole window when the page is embedded', () => {
