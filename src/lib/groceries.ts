@@ -25,7 +25,9 @@ import {
   NO_FILTERS,
   periodStart,
   priceHistory,
+  pricesBetween,
   type Row,
+  seriesOf,
   type Sort,
   sorted,
   summarise,
@@ -159,7 +161,7 @@ function renderProducts({ from, today, rows }: View) {
           <div class="minor">${esc(categoryOf(r.p))}</div>
           <div class="best">${fmt.money.format(r.now)}<span class="minor">/${esc(unitOf(r.p))}${r.offers.length > 1 ? ' · ' + esc(r.best.store) : ''}</span></div>
         </div>
-        <div class="side">${changesAfter(r.best, from).length ? sparkline(r.best, from, today) : ''}${change(r.before, r.now, true)}</div>
+        <div class="side">${changesAfter(r.best, from).length ? sparkline(pricesBetween(r.best, from, today), today) : ''}${change(r.before, r.now, true)}</div>
       </div>
       <ul class="offers">${r.offers.map((o) => offerLine(o, r, today)).join('')}</ul>
     </article>`;
@@ -178,7 +180,7 @@ function openDetail(name: string) {
   $('detail-offers').innerHTML = r.offers.map((o) => offerLine(o, r, today)).join('');
   $('detail-table').innerHTML = `<table><thead><tr><th>${t('groceries.colFrom')}</th><th>${t('groceries.colStore')}</th><th class="num">${t('groceries.colPrice')}</th><th class="num">${t('groceries.colChange')}</th></tr></thead><tbody>${priceHistory(r.offers).map((x) => `<tr><td>${fmt.longDate.format(day(x.date))}</td><td><span class="tag"><span class="dot ${STORE_CLASS[x.store] || ''}"></span>${esc(x.store)}</span></td><td class="num">${fmt.money.format(x.price)}</td><td class="num">${x.before == null ? '' : change(x.before, x.price)}</td></tr>`).join('')}</tbody></table>`;
   ($('detail') as HTMLDialogElement).showModal();
-  const lines = r.offers.map((o) => ({ name: o.store, cls: STORE_CLASS[o.store] || '', series: o.prices.map(([date, value]) => ({ date, value })) }));
+  const lines = r.offers.map((o) => ({ name: o.store, cls: STORE_CLASS[o.store] || '', series: seriesOf(o.prices) }));
   linesChart($('detail-chart'), lines, { title: t('groceries.priceOf', { name: p.name }), height: 190, to: today });
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { builtGroceries } from './groceries.ts';
-import { categoriesOf, changesPerWeek, dearerBy, type Filters, NO_FILTERS, periodStart, priceHistory, sorted, totals, viewOf } from './groceries-view.ts';
+import { categoriesOf, changesPerWeek, dearerBy, type Filters, NO_FILTERS, periodStart, priceHistory, pricesBetween, sorted, totals, viewOf } from './groceries-view.ts';
 import { type Point, preparePrices, type RawOffer, STORES } from './prices.ts';
 
 // The figures as the page shows them are in groceries-figures.test.ts; here are the edges of each
@@ -69,6 +69,20 @@ describe('the changes per week', () => {
       { start: '2026-03-09', values: { Gadis: 1 } },
       { start: '2026-03-16', values: {} },
     ]);
+  });
+});
+
+describe('the price of an offer between two dates', () => {
+  const milk = { prices: [['2026-01-10', 1], ['2026-02-10', 2], ['2026-03-10', 3], ['2026-04-10', 4]] as Point[] };
+  const between = (from: string, to: string) => pricesBetween(milk, from, to).map((s) => [s.date, s.value]);
+
+  it('starts with what it cost on the first one, and has each change after it, as far as the other', () => {
+    assert.deepEqual(between('2026-01-20', '2026-03-10'), [['2026-01-20', 1], ['2026-02-10', 2], ['2026-03-10', 3]]);
+    assert.deepEqual(between('2026-02-10', '2026-03-09'), [['2026-02-10', 2]], 'a change of the first date is not told twice');
+  });
+
+  it('starts with its first price when it is newer', () => {
+    assert.deepEqual(between('2026-01-01', '2026-01-31'), [['2026-01-01', 1], ['2026-01-10', 1]]);
   });
 });
 

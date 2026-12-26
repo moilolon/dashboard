@@ -1,7 +1,8 @@
-// The charts, drawn by hand as SVG: no libraries.
+// The charts, drawn by hand as SVG: no libraries. They know nothing of what they draw: a panel gives
+// them its points. Two limits: a date is a day ('2026-01-31'), with no time, and only the small chart
+// takes values below zero, which leave the frame of the others.
 
 import { day, esc, fmt, t } from './format.ts';
-import { type Point, priceOn } from './prices.ts';
 
 export interface Series {
   date: string;
@@ -22,21 +23,27 @@ interface ChartOptions {
   empty?: string;
 }
 
+interface LineOptions extends ChartOptions {
+  // How a value is written, on the axis and beside the pointer: as money unless it says otherwise.
+  format?: (value: number) => string;
+}
+
 // Step line: a value holds until it changes.
-export function lineChart(box: HTMLElement, series: Series[], options: ChartOptions = {}) {
+export function lineChart(box: HTMLElement, series: Series[], options: LineOptions = {}) {
   linesChart(box, series.length ? [{ cls: options.cls || '', series }] : [], options);
 }
 
 // Several step lines on the same axes.
-//   lines: [{ name: 'Mercadona', cls: 's1', series: [{ date, value }] }]
+//   lines: [{ name: 'Kitchen', cls: 's1', series: [{ date, value }] }]
 // options.to stretches every line up to that date.
-export function linesChart(box: HTMLElement, lines: Line[], options: ChartOptions = {}) {
+export function linesChart(box: HTMLElement, lines: Line[], options: LineOptions = {}) {
   box.innerHTML = '';
   const points = lines.flatMap((l) => l.series);
   if (!points.length) {
     box.innerHTML = `<p class="empty">${t('chart.noData')}</p>`;
     return;
   }
+  const format = options.format ?? ((value: number) => fmt.money.format(value));
   const single = lines.length === 1;
   const width = Math.max(box.clientWidth, 280);
   const height = options.height || 210;
@@ -64,7 +71,7 @@ export function linesChart(box: HTMLElement, lines: Line[], options: ChartOption
     return `<path class="line ${l.cls || ''}" d="${path}H${x(t1)}"/>`;
   }).join('');
 
-  const axisY = [0, 0.5, 1].map((f) => min + (max - min) * f).map((v) => `<line class="grid-y" x1="${m.left}" x2="${width - m.right}" y1="${y(v)}" y2="${y(v)}"/><text x="${m.left - 8}" y="${y(v) + 3}" text-anchor="end">${fmt.money.format(v)}</text>`).join('');
+  const axisY = [0, 0.5, 1].map((f) => min + (max - min) * f).map((v) => `<line class="grid-y" x1="${m.left}" x2="${width - m.right}" y1="${y(v)}" y2="${y(v)}"/><text x="${m.left - 8}" y="${y(v) + 3}" text-anchor="end">${esc(format(v))}</text>`).join('');
   const axisX = `<text x="${m.left}" y="${height - 5}">${fmt.shortDate.format(new Date(t0))}</text><text x="${width - m.right}" y="${height - 5}" text-anchor="end">${fmt.shortDate.format(new Date(t1))}</text>`;
   const first = lines[0];
   const marks = single && first.series.length > 1 && first.series.length <= 40 ? first.series.slice(1, -1).map((s) => `<circle class="mark ${first.cls || ''}" r="4" cx="${x(day(s.date).getTime())}" cy="${y(s.value)}"/>`).join('') : '';
@@ -101,11 +108,11 @@ export function linesChart(box: HTMLElement, lines: Line[], options: ChartOption
     let top = m.top + 16;
     if (single) {
       const current = at(first.series, time) || first.series[0];
-      tip.textContent = t('chart.since', { value: fmt.money.format(current.value), date: fmt.shortDate.format(day(current.date)) });
+      tip.textContent = t('chart.since', { value: format(current.value), date: fmt.shortDate.format(day(current.date)) });
       top = y(current.value);
     } else {
       const when = fmt.shortDate.format(new Date(Math.min(Math.max(time, t0), t1)));
-      tip.textContent = `${when} · ${lines.map((l) => [l, at(l.series, time)] as const).filter(([, p]) => p).map(([l, p]) => `${l.name} ${fmt.money.format(p!.value)}`).join(' · ')}`;
+      tip.textContent = `${when} · ${lines.map((l) => [l, at(l.series, time)] as const).filter(([, p]) => p).map(([l, p]) => `${l.name} ${format(p!.value)}`).join(' · ')}`;
     }
     placeTip(tip, (cx / width) * frame.width, (top / height) * frame.height, frame.width);
   };
@@ -131,8 +138,8 @@ export interface Group {
 }
 
 // Stacked bars: one per group, with a segment per series.
-//   groups: [{ label, values: { Mercadona: 3, Gadis: 1 } }]
-//   series: [{ name: 'Mercadona', cls: 's1' }]
+//   groups: [{ label, values: { Kitchen: 3, Hall: 1 } }]
+//   series: [{ name: 'Kitchen', cls: 's1' }]
 export function barChart(box: HTMLElement, groups: Group[], series: { name: string; cls: string }[], options: ChartOptions = {}) {
   box.innerHTML = '';
   const total = (g: Group) => series.reduce((sum, s) => sum + (g.values[s.name] || 0), 0);
@@ -188,22 +195,23 @@ export function barChart(box: HTMLElement, groups: Group[], series: { name: stri
   });
 }
 
-// Tiny chart of the price of a product between two dates.
-export function sparkline(product: { prices: Point[] }, from: string, to: string) {
-  const points: Point[] = [[from, priceOn(product, from)], ...product.prices.filter(([d]) => d > from && d <= to)];
+// Tiny step line of a series, from its first point to a date: the points after it are left out.
+// Nothing with fewer than two points.
+export function sparkline(series: Series[], to: string) {
+  const points = series.filter((s) => s.date <= to);
   if (points.length < 2) {
     return '';
   }
-  const t0 = day(from).getTime();
+  const t0 = day(points[0].date).getTime();
   const t1 = Math.max(day(to).getTime(), t0 + 86400000);
-  const values = points.map(([, p]) => p);
+  const values = points.map((s) => s.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const x = (time: number) => 2 + ((time - t0) / (t1 - t0)) * 80;
   const y = (v: number) => 19 - ((v - min) / (max - min || 1)) * 16;
   let d = '';
-  points.forEach(([date, p], i) => {
-    d += i === 0 ? `M${x(day(date).getTime())},${y(p)}` : `H${x(day(date).getTime())}V${y(p)}`;
+  points.forEach(({ date, value }, i) => {
+    d += i === 0 ? `M${x(day(date).getTime())},${y(value)}` : `H${x(day(date).getTime())}V${y(value)}`;
   });
   return `<svg class="spark" viewBox="0 0 84 22" aria-hidden="true"><path d="${d}H82"/></svg>`;
 }

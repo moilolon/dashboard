@@ -18,10 +18,13 @@ the process).
 - `src/app/globals.css` (themes, light and dark) and `src/lib/` are shared by every page:
   `settings.ts` (the settings and where they come from), `format.ts` (language, texts and
   formats), `strings.ts` (every public text, by key, in English and Spanish), `menu-markup.ts`,
-  `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries), `panel.ts` (what every
-  panel draws and does the same way: the cards of the figures, the button of a chart's table, the
-  redraw when the width changes), `search.ts` (the search of every panel, whatever the case and the
-  accents; "ñ" is a letter of its own), `prices.ts` (the data, the `STORES` list and `storeLink`) and
+  `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries: lines of dates
+  and values, written as money unless the chart is given another `format`, and bars of counts; it
+  imports nothing of the prices),
+  `panel.ts` (what every panel draws and does the same way: the cards of the figures, the button of
+  a chart's table, the redraw when the width changes), `search.ts` (the search of every panel,
+  whatever the case and the accents; "ñ" is a letter of its own), `prices.ts` (the data, the
+  `STORES` list and `storeLink`) and
   `home.ts` (the addresses of home and its cookies: their names, how they are read and written, and
   the mark of the session). Those are written in `home.ts` and nowhere else in `src/`, not even in a
   comment: `home.test.ts` fails with a copy written whole, or in the other forms that it lists, but
