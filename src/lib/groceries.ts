@@ -25,6 +25,7 @@ import {
   NO_FILTERS,
   periodStart,
   priceHistory,
+  pricesBetween,
   type Row,
   type Sort,
   sorted,
@@ -159,7 +160,7 @@ function renderProducts({ from, today, rows }: View) {
           <div class="minor">${esc(categoryOf(r.p))}</div>
           <div class="best">${fmt.money.format(r.now)}<span class="minor">/${esc(unitOf(r.p))}${r.offers.length > 1 ? ' · ' + esc(r.best.store) : ''}</span></div>
         </div>
-        <div class="side">${changesAfter(r.best, from).length ? sparkline(r.best, from, today) : ''}${change(r.before, r.now, true)}</div>
+        <div class="side">${changesAfter(r.best, from).length ? sparkline(pricesBetween(r.best, from, today), today) : ''}${change(r.before, r.now, true)}</div>
       </div>
       <ul class="offers">${r.offers.map((o) => offerLine(o, r, today)).join('')}</ul>
     </article>`;

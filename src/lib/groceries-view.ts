@@ -2,6 +2,7 @@
 // filters leave, their figures, the changes of each week and the order of the cards. "Today" is the
 // date of the prices.
 
+import type { Series } from './charts.ts';
 import { minusDays, monday } from './format.ts';
 import { cheapestOffer, comparable, type Offer, type Prices, priceOn, type Product, productPrice, STORES } from './prices.ts';
 import { finds, searchText } from './search.ts';
@@ -122,6 +123,12 @@ export function totals({ from, today, rows }: View) {
 
 /** The changes of price of an offer after a date. Its first price is not one. */
 export const changesAfter = (offer: Offer, from: string) => offer.prices.filter(([d], i) => i > 0 && d > from);
+
+/** The price of an offer between two dates, for a chart: what it cost on the first one, and each change up to the other. */
+export const pricesBetween = (offer: Pick<Offer, 'prices'>, from: string, to: string): Series[] => [
+  { date: from, value: priceOn(offer, from) },
+  ...offer.prices.filter(([d]) => d > from && d <= to).map(([date, value]) => ({ date, value })),
+];
 
 /** How many prices changed at each store, for every week of the period. */
 export function changesPerWeek({ from, today, rows }: View) {

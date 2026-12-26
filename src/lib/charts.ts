@@ -1,7 +1,7 @@
-// The charts, drawn by hand as SVG: no libraries.
+// The charts, drawn by hand as SVG: no libraries. They know nothing of what they draw: a panel gives
+// them its points, whatever they measure.
 
 import { day, esc, fmt, t } from './format.ts';
-import { type Point, priceOn } from './prices.ts';
 
 export interface Series {
   date: string;
@@ -188,22 +188,21 @@ export function barChart(box: HTMLElement, groups: Group[], series: { name: stri
   });
 }
 
-// Tiny chart of the price of a product between two dates.
-export function sparkline(product: { prices: Point[] }, from: string, to: string) {
-  const points: Point[] = [[from, priceOn(product, from)], ...product.prices.filter(([d]) => d > from && d <= to)];
-  if (points.length < 2) {
+// Tiny step line of a series, from its first point to a date; nothing when it has not changed.
+export function sparkline(series: Series[], to: string) {
+  if (series.length < 2) {
     return '';
   }
-  const t0 = day(from).getTime();
+  const t0 = day(series[0].date).getTime();
   const t1 = Math.max(day(to).getTime(), t0 + 86400000);
-  const values = points.map(([, p]) => p);
+  const values = series.map((s) => s.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const x = (time: number) => 2 + ((time - t0) / (t1 - t0)) * 80;
   const y = (v: number) => 19 - ((v - min) / (max - min || 1)) * 16;
   let d = '';
-  points.forEach(([date, p], i) => {
-    d += i === 0 ? `M${x(day(date).getTime())},${y(p)}` : `H${x(day(date).getTime())}V${y(p)}`;
+  series.forEach(({ date, value }, i) => {
+    d += i === 0 ? `M${x(day(date).getTime())},${y(value)}` : `H${x(day(date).getTime())}V${y(value)}`;
   });
   return `<svg class="spark" viewBox="0 0 84 22" aria-hidden="true"><path d="${d}H82"/></svg>`;
 }

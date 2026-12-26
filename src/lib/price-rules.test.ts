@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { sparkline } from './charts.ts';
+import { pricesBetween } from './groceries-view.ts';
 import { basketSeries, cheapestOffer, type Point, preparePrices, priceAt, priceOn, productPrice, type RawOffer } from './prices.ts';
 import { summaryParts } from './summary.ts';
 
@@ -95,7 +96,7 @@ describe('the cost of the basket', () => {
 
 describe('a product older than the period', () => {
   it('starts its small chart at the price it had then, not at its first one', () => {
-    const path = sparkline({ prices: [['2026-01-01', 4], ['2026-01-10', 2], ['2026-02-10', 3], ['2026-02-20', 1]] }, '2026-01-15', '2026-03-01');
+    const path = sparkline(pricesBetween({ prices: [['2026-01-01', 4], ['2026-01-10', 2], ['2026-02-10', 3], ['2026-02-20', 1]] }, '2026-01-15', '2026-03-01'), '2026-03-01');
     // From 2, half way up, to 3 and down to 1; the 4 came before
     assert.deepEqual([...path.matchAll(/[M,V]([\d.]+)(?=[HV"])/g)].map((m) => m[1]), ['11', '3', '19']);
   });
@@ -120,7 +121,7 @@ describe('a product older than the period', () => {
 // Before its first price a product has cost that one: being new is not a change
 describe('a product newer than the period', () => {
   it('starts its small chart at its first price', () => {
-    const path = sparkline({ prices: [['2026-02-10', 2], ['2026-02-20', 1]] }, '2026-01-15', '2026-03-01');
+    const path = sparkline(pricesBetween({ prices: [['2026-02-10', 2], ['2026-02-20', 1]] }, '2026-01-15', '2026-03-01'), '2026-03-01');
     assert.deepEqual([...path.matchAll(/[M,V]([\d.]+)(?=[HV"])/g)].map((m) => m[1]), ['3', '3', '19']);
   });
 
