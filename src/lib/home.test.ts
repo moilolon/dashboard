@@ -24,7 +24,7 @@ describe('what is known of home', () => {
     for (const host of ['moilolon.com', 'dashboard.moilolon.com', 'a.b.moilolon.com']) {
       assert.equal(isOfHome(host), true, host);
     }
-    for (const host of ['localhost', 'not-moilolon.com', 'moilolon.com.example', 'dashboard.vercel.app', '']) {
+    for (const host of ['localhost', 'not-moilolon.com', 'moilolon.com.example', 'a.moilolon.com.example', 'dashboard.vercel.app', '']) {
       assert.equal(isOfHome(host), false, host);
     }
   });
@@ -35,6 +35,7 @@ describe('a cookie of home', () => {
     assert.equal(readCookie('a=1; moilolon-lang=es; b=2', 'moilolon-lang'), 'es');
     assert.equal(readCookie('moilolon-lang=es', 'moilolon-lang'), 'es');
     assert.equal(readCookie('moilolon-lang=', 'moilolon-lang'), '');
+    assert.equal(readCookie('moilolon-session=a=b; c=d', 'moilolon-session'), 'a=b', 'whole, whatever it has');
     for (const cookies of ['', 'moilolon-theme=dark', 'not-moilolon-lang=es', 'moilolon-language=es']) {
       assert.equal(readCookie(cookies, 'moilolon-lang'), null, cookies);
     }
@@ -53,6 +54,12 @@ describe('the mark of the session', () => {
     for (const cookie of ['', 'moilolon-lang=es', 'not-moilolon-session=a1']) {
       assert.equal(sessionMark(cookie), null, cookie);
       assert.equal(hasSession(cookie), false, cookie);
+    }
+  });
+
+  it('says that there is a session whatever it is, even empty', () => {
+    for (const cookie of ['moilolon-session=a1', 'moilolon-lang=es; moilolon-session=1', 'moilolon-session=']) {
+      assert.equal(hasSession(cookie), true, cookie);
     }
   });
 });
