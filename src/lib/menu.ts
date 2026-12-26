@@ -6,7 +6,7 @@ import { esc, page, setup, t } from './format.ts';
 import { LOGIN, LOGOUT, NAV_SCRIPT, sessionMark, UNMARKED } from './home.ts';
 import { type Group, html, icon, PUBLIC_MENU, signInHtml } from './menu-markup.ts';
 import { entryAt, ROLES } from './panels.ts';
-import { forgetOthers, readOwnerMenu, readSession, rememberedUser, rememberUser, type User } from './session.ts';
+import { forgetOthers, readRoleMenu, readSession, rememberedUser, rememberUser, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
 // The entry of the page shown. Only a private page knows that it is one, and says its path
@@ -359,7 +359,7 @@ export function startMenu(path: string, roles: readonly string[] = ROLES) {
     if (!role) {
       return;
     }
-    const menu = await readOwnerMenu();
+    const menu = await readRoleMenu();
     const groups = html.toGroups(menu);
     if ((menu !== null && !groups) || late()) {
       return;

@@ -86,7 +86,7 @@ export async function readSession(cookie: string, ask: typeof fetch = fetch): Pr
  * The menu of the visitor's role, private entries included, from the server of this site, which checks
  * the session by itself: null when it says the role has none, or undefined when it could not say.
  */
-export async function readOwnerMenu(ask: typeof fetch = fetch): Promise<unknown> {
+export async function readRoleMenu(ask: typeof fetch = fetch): Promise<unknown> {
   try {
     const response = await ask('/p/menu/');
     if (response.status === 403) {
