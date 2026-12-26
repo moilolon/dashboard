@@ -61,24 +61,35 @@ describe('the mark of the session', () => {
 // script of the first paint would stop drawing who is signed in, and the menu would jump on load
 describe('the addresses and the cookies of home', () => {
   const COPIES: Record<string, RegExp> = {
-    // Not the other sites under it (dashboard.…), and also as a regular expression writes it
-    'the host': /(?<![\w-]\\?\.)moilolon\\?\.com/i,
+    // Not the other sites under it (dashboard.…), and also as a regular expression writes it. What
+    // follows its dot may be a variable
+    'the host': /(?:(?<![\w-]\\?\.)|\bwww\\?\.)moilolon\\?\.(?:com|\$\{|['"`])/i,
     'a path': /(?<![\w-])\/(?:login|logout|no-access|api\/session|nav\.js)\b/,
+    // As new URL() takes it, or after a variable that ends in one
+    'a path without its slash': /(?:\bURL\(\s*['"`]|\+\s*['"`]|\$\{[^}]*\})(?:login|logout|no-access|api\/session|nav\.js)(?=['"`?#])/,
     // <moilolon-nav> is the element of the switcher, and x-moilolon-… the headers of @moilolon/auth.
     // The start of a name is enough: it may be completed with a variable
     'the name of a cookie': /(?<!x-)moilolon-(?!nav\b)/i,
-    'how a cookie is read': /\(\?:\^\|;|\(\^\|;|\bcookies?\s*\??\.\s*(?:match|matchAll|split|includes|indexOf|replace)\b/,
-    'how a cookie is written': /\bcookie\s*=(?!=|>|\s*sharedCookie\()|\bdomain=|\bsamesite=/i,
+    'a name cut in two': /['"`]moilolon['"`]\s*\+|(?:['"`]|\$\{[^}]*\})-(?:session|lang|theme)\b/i,
+    'how a cookie is read': /\(\?:\^\|;|\(\^\|;|\bcookies?\s*\??\.\s*(?:match|matchAll|split|includes|indexOf|replace)\b|\.(?:exec|test)\(\s*(?:[\w.?]+\.)?cookies?\b/,
+    'how a cookie is read, through a variable': /\b(\w+)\s*=\s*document\.cookie\b[^]*?(?:\b\1\s*\??\.\s*(?:match|matchAll|split|includes|indexOf|replace)\b|\.(?:exec|test)\(\s*\1\b)/,
+    // Next's own way does no harm with a name that comes from home.ts
+    'a cookie asked for by a name written there': /\b(?:cookies|cookieStore)(?:\(\))?\)?\s*\??\.\s*(?:get|getAll|has|set|delete)\(\s*['"`{]/,
+    'how a cookie is written': /\bcookie\s*=(?!=|>|\s*sharedCookie\()|\bdomain=|\bsamesite\s*[=:]/i,
   };
+  const IMPORTS_TEST = /(?:\bfrom|\bimport|\bimport\(|\brequire\()\s*['"`][^'"`]*\.test(?:\.ts)?['"`]/;
   const copies = (text: string) => Object.keys(COPIES).filter((what) => COPIES[what].test(text));
   const files = readdirSync('src', { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
     .map((entry) => `${entry.parentPath}/${entry.name}`.replaceAll('\\', '/').replace(/^src\//, ''))
-    .filter((file) => /\.(?:[cm]?[jt]sx?|css|json|html)$/.test(file) && !/\.test\.ts$/.test(file) && file !== 'lib/home.ts');
+    .filter((file) => !/\.(?:png|jpe?g|webp|avif|gif|ico|woff2?)$/.test(file) && !/\.test\.ts$/.test(file) && file !== 'lib/home.ts');
 
   it('are written in home.ts alone, comments included', () => {
     assert.ok(['proxy.ts', 'app/globals.css', 'components/PrivateMenu.tsx', 'lib/menu.ts'].every((file) => files.includes(file)));
     for (const file of files) {
-      assert.deepEqual(copies(readFileSync(`src/${file}`, 'utf8')), [], file);
+      const text = readFileSync(`src/${file}`, 'utf8');
+      assert.deepEqual(copies(text), [], file);
+      // The tests are left out, so nothing of the site may come from one
+      assert.doesNotMatch(text, IMPORTS_TEST, file);
     }
   });
 
@@ -89,21 +100,46 @@ describe('the addresses and the cookies of home', () => {
     }
   });
 
-  it('are found however they are written, and nothing else is taken for one', () => {
+  // One put together from smaller pieces is not found
+  it('are found in the forms code usually takes, and nothing else is taken for one', () => {
     for (const [text, what] of [
       ['fetch(\'https://moilolon.com/x\')', 'the host'],
       ['/(^|\\.)moilolon\\.com$/', 'the host'],
       ['domain=.moilolon.com', 'the host'],
+      ['\'https://www.moilolon.com/x\'', 'the host'],
+      ['`https://moilolon.${tld}`', 'the host'],
+      ['\'https://moilolon.\' + tld', 'the host'],
       ['new URL(\'/no-access\', login)', 'a path'],
       ['`${HOME}/login`', 'a path'],
+      ['new URL(\'login\', SESSION_API)', 'a path without its slash'],
+      ['new URL("nav.js", LOGIN).href', 'a path without its slash'],
+      ['base + \'api/session\'', 'a path without its slash'],
+      ['`${base}logout?next=${next}`', 'a path without its slash'],
       ['\'moilolon-session\'', 'the name of a cookie'],
       ['`moilolon-${name}=`', 'the name of a cookie'],
+      ['\'moilolon\' + suffix', 'a name cut in two'],
+      ['brand + \'-lang\'', 'a name cut in two'],
+      ['`${brand}-session`', 'a name cut in two'],
       ['/(?:^|; )other=/', 'how a cookie is read'],
       ['document.cookie.split(\'; \')', 'how a cookie is read'],
+      ['/x=(\\w+)/.exec(document.cookie)', 'how a cookie is read'],
+      ['/x=1/.test(request.headers.cookie)', 'how a cookie is read'],
+      ['const c = document.cookie; c.split(\';\')', 'how a cookie is read, through a variable'],
+      ['const all = document.cookie;\nconst x = /x=(\\w+)/.exec(all);', 'how a cookie is read, through a variable'],
+      ['request.cookies.get(\'x\')', 'a cookie asked for by a name written there'],
+      ['(await cookies()).get("x")', 'a cookie asked for by a name written there'],
+      ['cookieStore.get(`x`)', 'a cookie asked for by a name written there'],
+      ['response.cookies.set(\'x\', \'1\')', 'a cookie asked for by a name written there'],
+      ['cookieStore.set({ name, value })', 'a cookie asked for by a name written there'],
       ['document.cookie = `a=1`', 'how a cookie is written'],
       ['\'; SameSite=Lax\'', 'how a cookie is written'],
+      ['`; domain=${domain}`', 'how a cookie is written'],
+      ['response.cookies.set(name, \'1\', { domain, sameSite: \'lax\' })', 'how a cookie is written'],
     ]) {
       assert.ok(copies(text).includes(what), text);
+    }
+    for (const [text, isOne] of [['import { a } from \'./home.test.ts\'', true], ['await import(\'../lib/x.test.ts\')', true], ['import { a } from \'./home.ts\'', false], ['// see home.test.ts', false]] as const) {
+      assert.equal(IMPORTS_TEST.test(text), isOne, text);
     }
     for (const text of ['https://dashboard.moilolon.com/', '<moilolon-nav current="dashboard">', '--moilolon-nav-text', '\'x-moilolon-auth-unreachable\'', '\'@moilolon/auth\'', 'document.cookie = sharedCookie(name, value)', 'sessionMark(document.cookie) !== mark', 'forEach((cookie) => away)', '\'/p/menu/\'']) {
       assert.deepEqual(copies(text), [], text);
