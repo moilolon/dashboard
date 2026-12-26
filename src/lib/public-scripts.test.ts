@@ -64,10 +64,11 @@ describe('the private panels', () => {
   });
 
   // Whatever the key. What a public page shows is only known with a build
-  it('have none of their texts in strings.ts, but for what a public page shows', { skip }, () => {
+  it('have none of their texts in strings.ts, but for the short ones that a public page shows', { skip }, () => {
     const texts = PRIVATE_TEXTS.flatMap((all) => Object.values(all)).filter((text) => !SHOWN.includes(text));
     const open = [STRINGS.en, STRINGS.es].flatMap((all) => Object.entries(all));
-    assert.deepEqual(open.filter(([, text]) => typeof text === 'string' && texts.includes(text)), []);
+    assert.deepEqual(open.filter(([, text]) => typeof text === 'string' && texts.includes(text)), [], 'strings.ts, which everybody downloads, has these texts of a private panel: take them out of it, or write another one in the panel');
+    assert.ok(SHOWN.includes('Show table') && !SHOWN.includes(STRINGS.en['groceries.basketDetail'] as string));
   });
 });
 

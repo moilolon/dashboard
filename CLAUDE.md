@@ -58,8 +58,8 @@ the process).
       letters: `'alone'`, to look for it only as a whole text, or `'never'` if a public file has
       that very text. The whole address, the icon, the texts and the tables are always looked for: when
       one of those is in a public file with no leak, it is changed in the panel.
-    - Limits: a word cut by a value, in base64 or built by code is not found; nor is a text of a panel
-      that `strings.ts` has too and a public page shows («Show table»), leak or not.
+    - Limits: a word cut by a value, in base64 or built by code is not found; nor is a text of one or
+      two words that a public page shows too («Show table»), leak or not.
   - The menu of a role comes from `/p/menu/` (`src/app/p/menu/route.ts`), which checks the session by
     itself and answers `{ menu: null }` to anybody else (401 without a session, 403 with a role that
     has no private panel), never kept by a cache. `menu.ts` asks for it once per page shown, after home

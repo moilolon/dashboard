@@ -171,9 +171,10 @@ async function onScreen() {
 // The texts that a public page really shows. A panel may say the same («Show table»), and finding
 // those words gives nothing away. It is not enough for a text to be in strings.ts, nor for its key to
 // be named: a private one put there by mistake is what this looks for. Nor is it enough to be in a
-// page: one written there by hand is a leak too.
+// page: one written there by hand is a leak too. And only a text of one or two words may be of both: a
+// longer one says something of the panel, and is a leak wherever it is.
 const seen = skip ? new Set<string>() : await onScreen();
-export const SHOWN = NAMED.filter((text) => seen.has(text));
+export const SHOWN = NAMED.filter((text) => seen.has(text) && text.split(/\s+/).length < 3);
 
 const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', apos: '\'', amp: '&' };
 const char = (code: string, base: number) => (parseInt(code, base) <= 0x10ffff ? String.fromCodePoint(parseInt(code, base)) : '');
