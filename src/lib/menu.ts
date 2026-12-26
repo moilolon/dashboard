@@ -3,8 +3,9 @@
 // another: startMenu() runs once per load and show() on every page after that.
 
 import { esc, page, setup, t } from './format.ts';
-import { entryAt, type Group, html, icon, LOGIN, LOGOUT, PUBLIC_MENU, signInHtml } from './menu-markup.ts';
-import { forgetOthers, readOwnerMenu, readSession, rememberedUser, rememberUser, sessionMark, UNMARKED, type User } from './session.ts';
+import { LOGIN, LOGOUT, NAV_SCRIPT, sessionMark, UNMARKED } from './home.ts';
+import { entryAt, type Group, html, icon, PUBLIC_MENU, signInHtml } from './menu-markup.ts';
+import { forgetOthers, readOwnerMenu, readSession, rememberedUser, rememberUser, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
 // The entry of the page shown. Only a private page knows that it is one, and says its path
@@ -238,11 +239,11 @@ export function startMenu(path: string) {
     return () => {};
   }
 
-  // The name of the site is the switcher shared with the other sites under moilolon.com.
+  // The name of the site is the switcher shared with the other sites of home.
   // Its script comes from there; until it loads, or if it does not, the link shows.
   const nav = document.createElement('script');
   nav.defer = true;
-  nav.src = 'https://moilolon.com/nav.js';
+  nav.src = NAV_SCRIPT;
   document.head.appendChild(nav);
   followWidth(document.getElementById('menu')!);
 

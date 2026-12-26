@@ -78,7 +78,7 @@ a { color: inherit; text-decoration: none; }
   margin-bottom: 8px;
 }
 
-/* The site switcher (https://moilolon.com/nav.js) wears the colours of the page. */
+/* The site switcher (home's nav.js) wears the colours of the page. */
 moilolon-nav { --moilolon-nav-surface: var(--surface); --moilolon-nav-text: var(--text); --moilolon-nav-border: var(--border); }
 /* Until its script comes, the link takes the room of the button that replaces it, the arrow
    included: nothing moves then. The measures are the ones of nav.js. */

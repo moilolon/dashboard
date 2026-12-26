@@ -1,6 +1,8 @@
 // Who is visiting, as home says. It only decides what the menu shows: the gate of a private page
 // is its route, on the server.
 
+import { hasSession, SESSION_API, UNMARKED } from './home.ts';
+
 export interface User {
   name: string;
   avatar: string | null;
@@ -12,22 +14,6 @@ export interface User {
 // to goes beside them: they are only read in that session, and forgotten when a page is next opened
 // in another one or in none.
 export const rememberedKeys = { account: 'account', menu: 'menu', session: 'session' };
-
-// What home wrote in moilolon-session, for every session, before it gave each its own mark. A browser
-// from then may still hold it, and what it kept then has no mark beside it.
-export const UNMARKED = '1';
-
-/**
- * The mark of the session of this browser, or null without one: the value of home's moilolon-session
- * cookie, the only thing of the session that a script can read. Home gives each session its own, which
- * stays when the token is renewed. It is also written inline in the page (menu-markup.ts): it must be
- * self-contained.
- */
-export function sessionMark(cookie: string): string | null {
-  return cookie.match(/(?:^|; )moilolon-session=([^;]*)/)?.[1] ?? null;
-}
-
-export const hasSession = (cookie: string) => sessionMark(cookie) !== null;
 
 // What home answers and what was kept are both read through this: only what the menu shows, or
 // nobody when it does not have that shape. It is also written inline in the page (menu-markup.ts):
@@ -78,7 +64,7 @@ export function rememberUser(user: User | null, mark: string | null = null, menu
 
 /**
  * The visitor's session: who they are, null when there is nobody, or undefined when home could
- * not say. Home is only asked when its moilolon-session cookie says there may be one, as nav.js
+ * not say. Home is only asked when the cookie of the session says there may be one, as nav.js
  * does: a visitor without one causes no request. The menu asks once per page shown.
  */
 export async function readSession(cookie: string, ask: typeof fetch = fetch): Promise<User | null | undefined> {
@@ -86,7 +72,7 @@ export async function readSession(cookie: string, ask: typeof fetch = fetch): Pr
     return null;
   }
   try {
-    const response = await ask('https://moilolon.com/api/session', { credentials: 'include' });
+    const response = await ask(SESSION_API, { credentials: 'include' });
     if (response.status === 401 || response.status === 403) {
       return null;
     }

@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import { page as settings, setLanguage } from './format.ts';
 import { logoutNext, startMenu } from './menu.ts';
+import { readCookie, SESSION_COOKIE, sessionMark, UNMARKED } from './home.ts';
 import { entryAt, html, icon, menuMarkup, paintMenu, PUBLIC_MENU } from './menu-markup.ts';
 import { ownerMenu, privateMenuScript } from './private-menu.ts';
-import { rememberedKeys, sessionMark, toUser, UNMARKED, type User } from './session.ts';
+import { rememberedKeys, toUser, type User } from './session.ts';
 
 const OWNER_MENU = JSON.stringify(ownerMenu());
 
@@ -105,7 +106,11 @@ class Element {
     return selector === 'button[data-key]' && this.dataset.key ? this : null;
   }
 
-  appendChild() {}
+  appended: Element[] = [];
+
+  appendChild(child: Element) {
+    this.appended.push(child);
+  }
 
   querySelectorAll(): Element[] {
     return [];
@@ -279,7 +284,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   account.innerHTML = written.match(/id="account">(.*?)<\/span><div/)![1];
   (accountEntry as Element & { href?: string }).href = 'https://moilolon.com/login';
   try {
-    paintMenu(html, toUser, sessionMark, rememberedKeys, UNMARKED, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'));
+    paintMenu(html, toUser, readCookie, SESSION_COOKIE, rememberedKeys, UNMARKED, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'));
   } catch {
     // As in the page: what cannot be read is not painted
   }
@@ -353,6 +358,28 @@ describe('the groups of the menu', () => {
 
   it('have the shape the browser takes', () => {
     assert.deepEqual(html.toGroups(JSON.parse(OWNER_MENU)), ownerMenu());
+  });
+});
+
+describe('the switcher of the sites', () => {
+  // The scripts that the menu put in the <head>
+  const scripts = () => ((globalThis.document as unknown as { head: Element }).head.appended as (Element & { src?: string; defer?: boolean })[]).map(({ src, defer }) => ({ src, defer }));
+
+  it('is the script of home, once, on a public page and on a private one', async () => {
+    for (const path of ['/', '/p/messages/']) {
+      await draw({ path });
+      assert.deepEqual(scripts(), [{ src: 'https://moilolon.com/nav.js', defer: true }], path);
+    }
+  });
+
+  it('is not there when embedded', async () => {
+    settings.embed = true;
+    try {
+      await draw();
+      assert.deepEqual(scripts(), []);
+    } finally {
+      settings.embed = false;
+    }
   });
 });
 

@@ -5,7 +5,8 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { authMatcher } from '@moilolon/auth';
-import { config } from '../proxy.ts';
+import { NextRequest } from 'next/server.js';
+import { config, proxy } from '../proxy.ts';
 import { freePort } from './free-port.ts';
 import { startMessages } from './messages.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
@@ -65,6 +66,28 @@ describe('the texts of the panel', () => {
 describe('the proxy', () => {
   it('runs on what hangs from /p and nothing else', () => {
     assert.deepEqual(config.matcher, authMatcher(['/p'], { authRoutes: false }));
+  });
+
+  // The built site below runs without the variable. Here the proxy runs by itself, with a key of its own
+  it('sends to the sign-in of AUTH_LOGIN_URL and to «no access» beside it, or to home without the variable', async (t) => {
+    const key = await newKey();
+    const jwk = { ...(await crypto.subtle.exportKey('jwk', key.publicKey)), kid: 'test', alg: 'ES256', use: 'sig' };
+    t.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => {
+      assert.equal(String(url), 'http://127.0.0.1:9/auth/v1/.well-known/jwks.json');
+      return Response.json({ keys: [jwk] });
+    });
+    const before = process.env;
+    t.after(() => {
+      process.env = before;
+    });
+    const address = 'https://dashboard.example.com/p/messages/';
+    const viewer = cookie(await sign(key, { user_role: 'viewer' }));
+    const location = async (headers: Record<string, string>) => (await proxy(new NextRequest(address, { headers }))).headers.get('location');
+    for (const [variable, site] of [['https://preview.example.com/login', 'https://preview.example.com'], [' ', 'https://moilolon.com'], [undefined, 'https://moilolon.com']]) {
+      process.env = { ...before, SUPABASE_URL: 'http://127.0.0.1:9', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', AUTH_ALLOWED_HOSTS: 'dashboard.example.com', AUTH_COOKIE_DOMAIN: '', AUTH_LOGIN_URL: variable };
+      assert.equal(await location({}), `${site}/login?next=${encodeURIComponent(address)}`, variable);
+      assert.equal(await location({ cookie: viewer }), `${site}/no-access`, variable);
+    }
   });
 
   it('as built, leaves the public pages and prices.json out', { skip }, () => {

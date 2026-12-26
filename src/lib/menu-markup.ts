@@ -8,7 +8,8 @@
 // private-menu.ts, on the server, which gives them to the owner (/p/menu/). Their menu is then kept
 // in the browser (session.ts), and the script draws it from there.
 
-import { rememberedKeys, sessionMark, toUser, UNMARKED, type User } from './session.ts';
+import { LOGIN, readCookie, SESSION_COOKIE, UNMARKED } from './home.ts';
+import { rememberedKeys, toUser, type User } from './session.ts';
 import type { Lang } from './settings.ts';
 import { STRINGS } from './strings.ts';
 
@@ -22,12 +23,6 @@ const ICONS: Record<string, string> = {
   out: '<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>',
 };
 export const icon = (name: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-
-// The login lives in home. The paths are joined to the host, as in nav.js, so that the link check
-// does not visit them: /logout only takes a POST.
-const HOME = 'https://moilolon.com';
-export const LOGIN = `${HOME}/login`;
-export const LOGOUT = `${HOME}/logout`;
 
 export interface Entry {
   title: string;
@@ -118,14 +113,14 @@ export const html = htmlParts();
 // same session. What it draws is noted in data-painted, for menu.ts to take it as it is; what is of
 // another session, menu.ts forgets. With a session but nothing remembered of it, <html> says so
 // (data-visitor), and the bar at the top keeps the room of what home may answer.
-export function paintMenu(parts: typeof html, readUser: typeof toUser, readMark: typeof sessionMark, keys: typeof rememberedKeys, unmarked: string, label: Words, userIcon: string) {
+export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typeof readCookie, cookie: string, keys: typeof rememberedKeys, unmarked: string, label: Words, userIcon: string) {
   const root = document.documentElement;
   const slot = document.getElementById('account')!;
   if (root.dataset.embed === 'true') {
     return;
   }
   slot.querySelector('a')!.href += `?next=${encodeURIComponent(location.href)}`;
-  const mark = readMark(document.cookie);
+  const mark = read(document.cookie, cookie);
   if (mark === null) {
     return;
   }
@@ -149,7 +144,7 @@ export function paintMenu(parts: typeof html, readUser: typeof toUser, readMark:
 }
 
 /** The script that goes right after the menu, in every page. */
-export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htmlParts.toString()})(),${toUser.toString()},${sessionMark.toString()},${JSON.stringify(rememberedKeys)},${JSON.stringify(UNMARKED)},${JSON.stringify(words('account.of'))},${JSON.stringify(icon('user'))});}catch(e){}})();`;
+export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htmlParts.toString()})(),${toUser.toString()},${readCookie.toString()},${JSON.stringify(SESSION_COOKIE)},${JSON.stringify(rememberedKeys)},${JSON.stringify(UNMARKED)},${JSON.stringify(words('account.of'))},${JSON.stringify(icon('user'))});}catch(e){}})();`;
 
 export const signInHtml = (address: string) => `<a class="item" id="account-entry" href="${html.esc(address)}">${icon('user')}${html.text(words('account.in'))}</a>`;
 
