@@ -75,7 +75,7 @@ describe('the addresses and the cookies of home', () => {
     'how a cookie is read, through a variable': /\b(\w+)\s*=\s*document\.cookie\b[^]*?(?:\b\1\s*\??\.\s*(?:match|matchAll|split|includes|indexOf|replace)\b|\.(?:exec|test)\(\s*\1\b)/,
     // Next's own way does no harm with a name that comes from home.ts
     'a cookie asked for by a name written there': /\b(?:cookies|cookieStore)(?:\(\))?\)?\s*\??\.\s*(?:get|getAll|has|set|delete)\(\s*['"`{]/,
-    'how a cookie is written': /\bcookie\s*=(?!=|>|\s*sharedCookie\()|\bdomain=|\bsamesite\s*[=:]/i,
+    'how a cookie is written': /\bdocument\.cookie\s*=(?!=|\s*sharedCookie\()|(?<![?&])\bdomain=|\bsamesite\s*[=:]/i,
   };
   const IMPORTS_TEST = /(?:\bfrom|\bimport|\bimport\(|\brequire\()\s*['"`][^'"`]*\.test(?:\.ts)?['"`]/;
   const copies = (text: string) => Object.keys(COPIES).filter((what) => COPIES[what].test(text));
@@ -141,7 +141,26 @@ describe('the addresses and the cookies of home', () => {
     for (const [text, isOne] of [['import { a } from \'./home.test.ts\'', true], ['await import(\'../lib/x.test.ts\')', true], ['import { a } from \'./home.ts\'', false], ['// see home.test.ts', false]] as const) {
       assert.equal(IMPORTS_TEST.test(text), isOne, text);
     }
-    for (const text of ['https://dashboard.moilolon.com/', '<moilolon-nav current="dashboard">', '--moilolon-nav-text', '\'x-moilolon-auth-unreachable\'', '\'@moilolon/auth\'', 'document.cookie = sharedCookie(name, value)', 'sessionMark(document.cookie) !== mark', 'forEach((cookie) => away)', '\'/p/menu/\'']) {
+    for (const text of [
+      'https://dashboard.moilolon.com/',
+      '<moilolon-nav current="dashboard">',
+      '--moilolon-nav-text',
+      '\'x-moilolon-auth-unreachable\'',
+      '\'@moilolon/auth\'',
+      '\'/p/menu/\'',
+      'new URL(NO_ACCESS_PATH, login)',
+      'text + \'login failed\'',
+      'document.cookie = sharedCookie(name, value)',
+      'document.cookie === before',
+      'sessionMark(document.cookie) !== mark',
+      'const before = document.cookie; sessionMark(before)',
+      'request.cookies.get(SESSION_COOKIE)',
+      'forEach((cookie) => away)',
+      'const cookie = (await headers()).get(\'cookie\') ?? \'\';',
+      'let cookie = \'\';',
+      'https://example.com/icon?domain=x',
+      'https://example.com/icon?size=64&domain=x',
+    ]) {
       assert.deepEqual(copies(text), [], text);
     }
   });
