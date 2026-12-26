@@ -44,6 +44,23 @@ const ROW = {
   status: 'sent',
 };
 
+describe('the texts of the panel', () => {
+  it('are the same ones in both languages', () => {
+    assert.deepEqual(Object.keys(MESSAGES_STRINGS.es).sort(), Object.keys(MESSAGES_STRINGS.en).sort());
+  });
+
+  it('are not written again in the page', () => {
+    const source = readFileSync('src/app/p/messages/page.tsx', 'utf8');
+    // A text between tags or quotes, or as far as its first {placeholder}
+    const again = Object.values(MESSAGES_STRINGS).flatMap((texts) => Object.values(texts)).filter((text) => {
+      const [start, ...rest] = text.split('{');
+      const ends = rest.length ? [''] : ['<', '\'', '"', '`'];
+      return start && ['>', '\'', '"', '`'].some((open) => ends.some((end) => source.includes(open + start + end)));
+    });
+    assert.deepEqual(again, []);
+  });
+});
+
 describe('the proxy', () => {
   it('runs on what hangs from /p and nothing else', () => {
     assert.deepEqual(config.matcher, authMatcher(['/p'], { authRoutes: false }));
@@ -244,6 +261,22 @@ describe('/p/messages, as built', { skip }, () => {
   it('keeps its heading for screen readers only', async () => {
     const { body } = await page(await owner());
     assert.match(body, /<h1 class="sr-only" data-i18n="messages\.title">Contact messages<\/h1>/);
+  });
+
+  // Each text is written once, in messages-strings.ts. This is what arrives, before any script
+  it('says each text as the list has it', async () => {
+    const said = new Set<string>();
+    const statuses = ['sent', 'pending', 'failed'].map((status) => ({ ...ROW, id: status, status }));
+    for (const answer of [statuses, [], null]) {
+      rows = answer;
+      for (const [, key, text] of main((await page(await owner())).body).matchAll(/ data-i18n="([^"]+)"[^>]*>([^<]*)</g)) {
+        assert.equal(text, MESSAGES_STRINGS.en[key as keyof typeof MESSAGES_STRINGS.en], key);
+        said.add(key);
+      }
+    }
+    for (const key of ['title', 'status.sent', 'status.pending', 'status.failed', 'showMore', 'all', 'perWeek', 'clear', 'empty', 'loadError']) {
+      assert.ok(said.has(`messages.${key}`), key);
+    }
   });
 
   it('has its own empty state', async () => {

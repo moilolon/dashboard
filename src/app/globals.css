@@ -194,9 +194,6 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
 th { color: var(--text-3); font-weight: 500; font-size: 11px; }
 td.num, th.num { text-align: right; white-space: nowrap; }
-td.rank { color: var(--text-3); width: 28px; }
-tr.row { cursor: pointer; }
-tr.row:hover td { background: var(--active); }
 .wide-table { overflow-x: auto; }
 .name { font-weight: 600; }
 .minor { color: var(--text-3); font-size: 11px; }

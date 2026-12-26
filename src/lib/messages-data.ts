@@ -13,17 +13,18 @@ export interface Message {
   status: string;
 }
 
-/** How many are shown, the newest ones; the page says so when there are more. */
-export const SHOWN = 200;
+// How many are shown, the newest ones; the page says so when there are more
+const SHOWN = 200;
 
 // For the whole read, the library's retries included
 const DEADLINE = 4000;
 
 /**
- * The newest first and how many there are in all (`null` when the database does not say), or
- * `null` when they could not be read in time: a failure is not an empty list.
+ * The newest first, how many there are in all (`null` when the database does not say) and whether
+ * older ones were left out, or `null` when they could not be read in time: a failure is not an empty
+ * list.
  */
-export async function readMessages(): Promise<{ messages: Message[]; total: number | null } | null> {
+export async function readMessages(): Promise<{ messages: Message[]; total: number | null; more: boolean } | null> {
   try {
     const client = await createClient();
     const { data, error, count } = await client
@@ -37,7 +38,10 @@ export async function readMessages(): Promise<{ messages: Message[]; total: numb
       return null;
     }
     // A count the database leaves out arrives as null, or as NaN for «*»
-    return { messages: data as Message[], total: Number.isFinite(count) ? count : null };
+    const total = Number.isFinite(count) ? count : null;
+    // Without a count, a full list may have left older ones out
+    const more = total === null ? data.length >= SHOWN : total > data.length;
+    return { messages: data as Message[], total, more };
   } catch (error) {
     console.error('contact_messages could not be read:', error instanceof Error ? error.message : error);
     return null;
