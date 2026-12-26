@@ -120,8 +120,8 @@ describe('the account entry by itself', () => {
   const USER: User = { name: 'Ana <b>', avatar: 'https://example.com/a.png', role: 'any' };
   const LABEL = { en: 'Reader <i>', es: 'Lectora' };
   const NEXT = 'https://dashboard.example.com/after';
-  const draw = ({ user = USER as User | null, label = null as typeof LABEL | null, next = (): string => NEXT, painted = false } = {}) =>
-    renderAccount(user, label, next, new AbortController().signal, painted);
+  const draw = ({ user = USER as User | null, label = null as typeof LABEL | null, next = (): string => NEXT, painted = false, drawn = new AbortController() } = {}) =>
+    renderAccount(user, label, next, drawn.signal, painted);
 
   it('is a link to the sign-in for nobody, with nothing in its panel', () => {
     ids['account-panel'].innerHTML = 'somebody';
@@ -176,6 +176,17 @@ describe('the account entry by itself', () => {
     next = 'https://dashboard.example.com/';
     happen('click', ids['account-entry']);
     assert.equal(ids['account-next'].value, next);
+  });
+
+  it('has its panel hear nothing more once it is drawn again', () => {
+    const drawn = new AbortController();
+    draw({ drawn });
+    drawn.abort();
+    happen('click', ids['account-entry']);
+    assert.equal(ids['account-panel'].hidden, true);
+    draw();
+    happen('click', ids['account-entry']);
+    assert.equal(ids['account-panel'].hidden, false, 'one click opens it, and is not undone by the one before');
   });
 
   it('keeps its panel open and the keyboard where it was', () => {
