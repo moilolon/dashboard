@@ -14,13 +14,15 @@ import { STRINGS } from './strings.ts';
 /**
  * The titles, groups and addresses of the private panels, in small letters, that the site or Next also
  * use for something else. Any other is looked for anywhere. This list is written by hand on purpose:
- * worked out from what the site says, a word that leaked would count as a common one.
+ * worked out from what the site says, a word that leaked would count as a common one. A word goes in it
+ * only with the owner's yes.
  *
  * - `alone`: the title is only looked for as a whole text («Home» between quotes or tags).
- * - `never`: it is not looked for, as a public page says that very text («Settings»).
+ * - `never`: it is not looked for, as a public page says that very text («Settings»). Nor is a text of the
+ *   panel that is only that word.
  *
- * Of its address, both leave the whole of it (`/p/home/`). Its icon, its texts and its tables are always
- * looked for.
+ * Of its address, both leave the whole of it (`/p/home/`). Its icon, its tables and the rest of its texts
+ * are always looked for.
  */
 type Common = Record<string, 'alone' | 'never'>;
 export const COMMON: Common = {};
@@ -210,22 +212,27 @@ const own = (text: string) => text.replaceAll('nextjs.org/docs/messages/', '').r
 /** What is searched of some text: it as it is written, and as it reads. */
 export const readings = (text: string) => own(`${text}\n${unescaped(text)}`);
 
-// With the letters of every language: for \b, «É» is not one. A capital after a small letter starts a word too (`openHome`)
-const word = (text: string) => new RegExp(`(?i:(?<![\\p{L}\\p{N}])${escaped(text)}(?![\\p{L}\\p{N}]))|(?<=\\p{Ll})${escaped(text[0].toUpperCase() + text.slice(1))}(?!\\p{Ll})`, 'u');
+// With the letters of every language: for \b, «É» is not one. A capital after a small letter starts a
+// word too (`openHome`), and one after the word ends it (`homeOpen`, `HomePanel`)
+function word(text: string) {
+  const [small, capital] = [text[0].toLowerCase(), text[0].toUpperCase()].map((first) => escaped(first + text.slice(1)));
+  return new RegExp(`(?i:(?<![\\p{L}\\p{N}])${escaped(text)}(?![\\p{L}\\p{N}]))|(?<=\\p{Ll})${capital}(?!\\p{Ll})|(?<![\\p{L}\\p{N}])(?:${small}|${capital})(?=\\p{Lu})`, 'u');
+}
 /** A text by itself: between quotes or tags. */
 const whole = (text: string) => new RegExp(`["'\`>]\\s*${escaped(text)}\\s*["'\`<\\\\]`);
 
 // What n8n writes of the products (names, categories, images) is public and has no review: a product with
-// a private word must not turn main red. Each of those texts, whole, is left out of what is searched
+// a private word must not turn main red. Each of those texts, whole, is left out of what is searched. In
+// the data of a page the tag before a name is escaped (`\u003cb\u003eName`)
 const products = new Set<string>();
 JSON.parse(read('groceries/prices.json'), (key, value) => {
   // The keys of the products too (`gadis:3530114`), but not the names of the fields
   [key.includes(':') ? key : '', value].filter((text) => typeof text === 'string' && /\p{L}{3}/u.test(text)).forEach((text) => products.add(text).add(JSON.stringify(text).slice(1, -1)));
   return value;
 });
-const PRODUCT = new RegExp(`(?<=["'\`>])(?:${[...products].map(escaped).join('|')})(?=["'\`<\\\\])`, 'g');
+const PRODUCT = new RegExp(`(?<=["'\`>]|\\\\u003e)(?:${[...products].map(escaped).join('|')})(?=["'\`<\\\\])`, 'g');
 
-interface Panels {
+export interface Panels {
   menu: readonly { title: Words; entries: readonly { path: string; icon: string; title: Words }[] }[];
   texts: readonly Record<string, string>[];
   tables: readonly string[];
@@ -269,7 +276,7 @@ function forbidden({ menu, texts, tables, common }: Panels, script: boolean) {
   }
   for (const [key, value] of texts.flatMap((all) => Object.entries(all))) {
     found.set(`key: ${key}`, new RegExp(escaped(key)));
-    if (SHOWN.includes(value)) {
+    if (SHOWN.includes(value) || common[value.toLowerCase()] === 'never') {
       continue;
     }
     // One word alone («Failed»), or a few that are part of a public text («7 days»), are looked for as
@@ -286,26 +293,36 @@ function forbidden({ menu, texts, tables, common }: Panels, script: boolean) {
   return [...found];
 }
 
-/** Looks for the private things of some panels, those of the site if not given: it says which ones are in a text, or in a file of .next/static. */
+/** Something private that was found, and what is around it: that tells a leak from a common word. */
+interface Find {
+  what: string;
+  around: string;
+}
+
+/** Looks for the private things of some panels, those of the site if not given, in a text or in a file of .next/static. */
 export function searcher(panels: Panels = { menu: PRIVATE_MENU, texts: PRIVATE_TEXTS, tables: TABLES, common: COMMON }) {
   const [page, script] = [forbidden(panels, false), forbidden(panels, true)];
-  const search = (text: string, patterns: typeof page) => {
+  const search = (text: string, patterns: typeof page): Find[] => {
     const all = readings(text).replace(PRODUCT, '');
-    return patterns.filter(([, pattern]) => pattern.test(all)).map(([what]) => what);
+    return patterns.flatMap(([what, pattern]) => {
+      const match = pattern.exec(all);
+      return match ? [{ what, around: all.slice(Math.max(0, match.index - 40), match.index + match[0].length + 40).replace(/\s+/g, ' ') }] : [];
+    });
   };
   return {
-    says: (text: string) => search(text, page),
-    saysInScript: (text: string) => search(text, script),
+    says: (text: string) => search(text, page).map(({ what }) => what),
+    saysInScript: (text: string) => search(text, script).map(({ what }) => what),
+    inPage: (text: string) => search(text, page),
     inStatic: (file: string) => search(read(`${STATIC}/${file}`), file.endsWith('.js') ? script : page),
   };
 }
 
-/** Fails if something private was found in a file, and says what to do. */
-export function assertNone(found: string[], file: string) {
+/** Fails if something private was found in a file, and says where and what to do. */
+export function assertNone(found: Find[], file: string) {
   assert.deepEqual(found, [], `${file} is public and has private things in it:
-  ${found.join('\n  ')}
+  ${found.map(({ what, around }) => `${what}   in   …${around}…`).join('\n  ')}
 If one got there by mistake, it is a leak: take it out of the public pages, or of strings.ts.
-If a title or an address is a common word that the site or Next use for something else, write it in COMMON (src/lib/private-words.ts), in small letters: { word: 'alone' }, or 'never' if it still fails.
+If a title or an address is a common word that the site or Next use for something else, write it in COMMON (src/lib/private-words.ts), in small letters: { word: 'alone' }, or 'never' if it still fails (it also covers a text that is only that word). A word goes there only with the owner's yes: it is no longer looked for, and a later leak of it would not be seen.
 If it is anything else (a whole address, an icon, a text, a key or a table), change its name in the private panel.
 `);
 }
