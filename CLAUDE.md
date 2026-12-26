@@ -69,25 +69,26 @@ the process).
       a function or the title in `metadata` or `generateMetadata`. `&nbsp;` and a unit (`kWh`) are taken
       for one with no fault: they go in the texts of the panel.
   - The menu of a role comes from `/p/menu/` (`src/app/p/menu/route.ts`), which checks the session by
-    itself and answers `{ menu: null }` to anybody else (401 without a session, 403 with a role that
-    has no private panel), never kept by a cache. `menu.ts` asks for it once per page shown, after home
+    itself and says whom it answers for: 200 `{ role, label, menu }`; 403 `{ role, label, menu: null }`
+    to a role that has no private panel; and 401 `{ menu: null }` without a session. `label` is the name
+    of the role in both languages (`labelOf`, in `private-menu.ts`), null for one that the site does not
+    know. No cache keeps it. `menu.ts` asks for it once per page shown, after home
     has said that the visitor has one of `ROLES` (`panels.ts`; today, `owner` alone), and keeps it in
     `localStorage` (`menu`), from where the inline script draws it in the next page, once its shape is
     checked. Without an answer the menu stays as it was, but one given to a role is neither drawn nor
     kept for another.
   - A private page writes its menu itself, after its gate (`src/components/PrivateMenu.tsx`), before the
-    first paint: only the entries that every role let in there sees. That is also how `menu.ts` knows
-    that the page is private.
+    first paint: the whole menu of the role of whoever entered, which it notes (`data-role` of
+    `#entries`). So the menu does not move after it, and `menu.ts` keeps it without asking `/p/menu/`,
+    unless home says another role. It also says the panel the page is of (`data-path`), which is how
+    `menu.ts` knows that the page is private.
+  - **An address belongs to the panel whose path it starts with**, the longest if several do: so
+    `/p/<panel>/more/` opens to the roles of `/p/<panel>/` (`panelAt`, for the proxy and the gate).
   - Limits, for when there is a second role:
     - The names in `ROLES` are public: they go in the inline script of every page and in the script of
       the menu. They say that a role has a private panel, not which one nor how many, and nothing else
       may go in that list (`menu.test.ts`). To avoid it, `menu.ts` would ask `/p/menu/` for any visitor
       with a role, and `paintMenu` go by the menu kept.
-    - A page that two roles share paints only what both see. The rest of the visitor's entries come
-      after `/p/menu/` answers, so the menu moves after the first paint; without an answer, the shorter
-      menu also takes the place of the whole one that was kept.
-    - An address under a panel (`/p/<panel>/more/`) counts as one with no panel (`mayEnter`): the proxy
-      sends to «no access» a role that may enter the panel but not all of them.
     - The panel of the account only names the role of the owner (`renderAccount` in `menu.ts`).
 - **A public page keeps its place after the first paint**, embedded or not. The build writes what the page opens
   with, from `groceries/prices.json` and in both languages (`src/lib/both.ts`,
@@ -118,7 +119,7 @@ the process).
   the roles of the catalogue) to the sign-in or to «no access», from any address under `/p/`, with an
   empty body: the redirect of a page has one, where Next names the scripts and the styles of the page.
   Where there is no panel it lets through only a role that may enter all of them, so that no other
-  learns which addresses exist. It is not the gate: the page checks the session again (`requireRole`)
+  learns which addresses exist. It is not the gate: the page checks the session again (`enterPanel`)
   and never trusts the proxy. The script of a private page can be
   downloaded by whoever has its address, which nothing gives without a session; its texts are not in
   it, as the server sends them with the page. Every other address must keep coming from the build.
@@ -127,7 +128,7 @@ the process).
   row-level policy that lets only the owner read them (migrations and login live in home).
   The server writes each message as a card; the search, the filters and the figures
   (`messages.ts`, `messages-view.ts`) work in the browser on those cards.
-  `requireRole` of `@moilolon/auth` is the gate, with the role of its entry (`owner`). Its texts are
+  `enterPanel` is the gate, with the roles of its entry (`owner` alone). Its texts are
   only in `messages-strings.ts`, plain strings: the page writes the English ones from there and sends
   them all to its script as a property. Its title is only written for the owner.
   - Variables, set in Vercel: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, and in Production
@@ -189,11 +190,15 @@ the process).
 - **Adding a dashboard:** its folder in `src/app/` with its `page.tsx`, its script in `src/lib/`
   started from its `boot.tsx`, its entry in `MENU` (`panels.ts`), its texts in both languages
   (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one has
-  its folder in `src/app/p/`, with `requireRole` first (of the role `roleToEnter` gives) and then
-  `<PrivateMenu>`, its entry in `private-menu.ts` instead of `MENU`, with its `roles` (one that has no
-  private panel yet goes in `ROLES` too), its title in `generateMetadata` once the session is checked,
-  its texts in a `src/lib/*-strings.ts` that only the server imports (`public-scripts.test.ts`
-  finds it by that name, and fails with a text written by hand in the page) and no card. That table
+  its folder in `src/app/p/`, with `const { role } = await enterPanel(PATH)` first (the gate, over
+  `requireRole` of `@moilolon/auth`) and `<PrivateMenu path={PATH} role={role} />` before its content
+  (its menu, and the script that empties the page when it is left), its entry in `private-menu.ts`
+  instead of `MENU`, with its `roles` (one that has no private panel yet goes in `ROLES` too, and its
+  name in `LABELS`), its title in `generateMetadata` through `titleToEnter`, which gives it only to who
+  may enter, its texts in a `src/lib/*-strings.ts` that only the server imports
+  (`public-scripts.test.ts` finds it by that name, and fails with a text written by hand in the page)
+  and no card. A page under the one of a panel (`/p/<panel>/more/`) needs no entry, but the same gate
+  first: that test fails with any page under `/p/` that does not start with it. That table
   is in HTML, for the *Panel* header to span three cells; the third cell of every row marks its
   access: 🌐 for a public panel, 🔒 for a private one, each in a `<span>` that names it (`title`:
   *Public* or *Private*; GitHub strips `aria-label`).

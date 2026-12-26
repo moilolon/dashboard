@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import ts from 'typescript';
 import { PUBLIC_MENU } from './menu-markup.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
-import { PRIVATE_MENU } from './private-menu.ts';
+import { panelOf, PRIVATE_MENU } from './private-menu.ts';
 import { APP, assertNone, COMMON, list, type Panels, PRIVATE_TEXTS, read, searcher, SHOWN, skip, STATIC, TEXT_FILES } from './private-words.ts';
 import { STRINGS } from './strings.ts';
 
@@ -62,11 +62,36 @@ function writtenByHand(code: string) {
   return found.filter((text) => text !== 'UTC');
 }
 
+/** Whether the page that a file exports starts with its gate, awaited: `const { role } = await enterPanel(…)`. */
+function startsWithGate(code: string) {
+  const page = ts.createSourceFile('page.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements
+    .find((node) => ts.isFunctionDeclaration(node) && !!node.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)) as ts.FunctionDeclaration | undefined;
+  return /^const \{ role \} = await enterPanel\(/.test(page?.body?.statements.at(0)?.getText() ?? '');
+}
+
 describe('the private panels', () => {
   const folders = list('src/app/p').filter((file) => file.endsWith('/page.tsx'));
 
-  it('are the pages under /p/, one for each private entry', () => {
-    assert.deepEqual(folders.map((file) => `/p/${file.replace('page.tsx', '')}`).sort(), PRIVATE_MENU.flatMap((group) => group.entries.map((entry) => entry.path)).sort());
+  it('have a page each, and any other page under /p/ is of one of them', () => {
+    const paths = folders.map((file) => `/p/${file.replace('page.tsx', '')}`);
+    assert.deepEqual(PRIVATE_MENU.flatMap((group) => group.entries.map((entry) => entry.path)).filter((path) => !paths.includes(path)), [], 'these entries have no page');
+    paths.forEach((path) => panelOf(path));
+  });
+
+  // The proxy is not the gate, and a page under the one of a panel is in no list
+  it('start every page with its gate', () => {
+    assert.deepEqual(folders.filter((file) => !startsWithGate(read(`src/app/p/${file}`))), [], 'these pages do not start with const { role } = await enterPanel(PATH)');
+  });
+
+  it('would find a page that does not start with its gate, whatever its parameters', () => {
+    const gate = 'const { role } = await enterPanel(PATH);';
+    for (const params of ['', 'props: Props', '{ params }: { params: Promise<{ year: string }> }']) {
+      const page = (body: string) => `async function Other() { ${gate} }\nexport default async function Page(${params}) {\n${body}\n}`;
+      assert.ok(startsWithGate(page(`// First\n${gate}\nreturn role;`)), params);
+      for (const body of ['return null;', `// ${gate}\nreturn null;`, `const read = await readAll();\n${gate}`, gate.replace('await ', ''), `if (open) { ${gate} }`]) {
+        assert.ok(!startsWithGate(page(body)), `${params}: ${body}`);
+      }
+    }
   });
 
   it('take their texts from a file that is looked for in what is built', () => {
