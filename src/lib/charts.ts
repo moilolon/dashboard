@@ -1,5 +1,6 @@
 // The charts, drawn by hand as SVG: no libraries. They know nothing of what they draw: a panel gives
-// them its points, whatever they measure.
+// them its points. Two limits: a date is a day ('2026-01-31'), with no time, and only the small chart
+// takes values below zero, which leave the frame of the others.
 
 import { day, esc, fmt, t } from './format.ts';
 
@@ -33,7 +34,7 @@ export function lineChart(box: HTMLElement, series: Series[], options: LineOptio
 }
 
 // Several step lines on the same axes.
-//   lines: [{ name: 'Mercadona', cls: 's1', series: [{ date, value }] }]
+//   lines: [{ name: 'Kitchen', cls: 's1', series: [{ date, value }] }]
 // options.to stretches every line up to that date.
 export function linesChart(box: HTMLElement, lines: Line[], options: LineOptions = {}) {
   box.innerHTML = '';
@@ -137,8 +138,8 @@ export interface Group {
 }
 
 // Stacked bars: one per group, with a segment per series.
-//   groups: [{ label, values: { Mercadona: 3, Gadis: 1 } }]
-//   series: [{ name: 'Mercadona', cls: 's1' }]
+//   groups: [{ label, values: { Kitchen: 3, Hall: 1 } }]
+//   series: [{ name: 'Kitchen', cls: 's1' }]
 export function barChart(box: HTMLElement, groups: Group[], series: { name: string; cls: string }[], options: ChartOptions = {}) {
   box.innerHTML = '';
   const total = (g: Group) => series.reduce((sum, s) => sum + (g.values[s.name] || 0), 0);
