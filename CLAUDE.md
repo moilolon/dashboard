@@ -17,7 +17,8 @@ the process).
   paint, the menu, and Vercel Web Analytics and Speed Insights.
 - `src/app/globals.css` (themes, light and dark) and `src/lib/` are shared by every page:
   `settings.ts` (the settings and where they come from), `format.ts` (language, texts and
-  formats), `strings.ts` (every public text, by key, in English and Spanish), `menu-markup.ts`,
+  formats), `strings.ts` (every public text, by key, in English and Spanish), `panels.ts`
+  (the public panels and the roles that have private ones), `menu-markup.ts`,
   `menu.ts`, `navigation.ts`, `charts.ts` (hand-written SVG, no libraries: lines of dates
   and values, written as money unless the chart is given another `format`, and bars of counts; it
   imports nothing of the prices),
@@ -38,21 +39,26 @@ the process).
 - **The menu is in the first paint.** The build writes its HTML in every page
   (`src/components/Menu.tsx`, from `menu-markup.ts`), with both languages in it and the stylesheet
   showing one. The inline script after it (`paintMenu`) completes it with what the browser remembers:
-  who is signed in and the owner's entries. `menu.ts` takes it as it is and corrects it. From then on
+  who is signed in and the menu of their role. `menu.ts` takes it as it is and corrects it. From then on
   React must not write it again: that is why `Menu.tsx` keeps its first HTML.
   - **Nothing of a private entry (name, group, path, icon) nor of the texts of its panel reaches a
     visitor without a session**: not in the HTML, the data, the styles, the scripts or the manifests
-    of the build. The private entries are in `private-menu.ts`, which only the server reads: a script
-    of the browser must never import it, nor the texts of a private panel (`messages-strings.ts`).
+    of the build. The catalogue of panels is in two files for that: the public ones in `panels.ts`,
+    and the private ones, each with the `roles` that may enter it, in `private-menu.ts`, which only the
+    server reads (the proxy, `/p/menu/` and the private pages): a script of the browser must never
+    import it, nor the texts of a private panel (`messages-strings.ts`).
     `public-scripts.test.ts` looks for all of it in what is built, and follows every script a public
     page names.
-  - The owner's menu comes from `/p/menu/` (`src/app/p/menu/route.ts`), which checks the session by
-    itself and answers `{ menu: null }` to anybody else (401 without a session, 403 with another
-    role), never kept by a cache. `menu.ts` asks for it once per page shown, after home has said that
-    the visitor is the owner, and keeps it in `localStorage` (`menu`), from where the inline script
-    draws it in the next page, once its shape is checked. Without an answer the menu stays as it was.
-  - A private page writes the owner's menu itself, after its gate (`src/components/PrivateMenu.tsx`),
-    before the first paint. That is also how `menu.ts` knows that the page is private.
+  - The menu of a role comes from `/p/menu/` (`src/app/p/menu/route.ts`), which checks the session by
+    itself and answers `{ menu: null }` to anybody else (401 without a session, 403 with a role that
+    has no private panel), never kept by a cache. `menu.ts` asks for it once per page shown, after home
+    has said that the visitor has one of `ROLES` (`panels.ts`; today, `owner` alone), and keeps it in
+    `localStorage` (`menu`), from where the inline script draws it in the next page, once its shape is
+    checked. Without an answer the menu stays as it was, but one given to a role is neither drawn nor
+    kept for another.
+  - A private page writes its menu itself, after its gate (`src/components/PrivateMenu.tsx`), before the
+    first paint: only the entries that every role let in there sees. That is also how `menu.ts` knows
+    that the page is private.
 - **A public page keeps its place after the first paint**, embedded or not. The build writes what the page opens
   with, from `groceries/prices.json` and in both languages (`src/lib/both.ts`,
   `src/components/Built.tsx`), with the same functions its script draws it with (`summaryParts`,
@@ -78,10 +84,12 @@ the process).
   where the page reads it.
 - **Private panels hang from `/p/`.** Next publishes the matcher of `src/proxy.ts` in a manifest that
   anybody can download, so it says only `/p/:path*`: no panel is named there, and a new one needs no
-  change in it. The proxy renews the session and sends whoever is not the owner to the sign-in or to
-  «no access», from any address under `/p/`, with an empty body: the redirect of a page has one, where
-  Next names the scripts and the styles of the page. It is not the gate: the page checks the session
-  again (`requireRole('owner')`) and never trusts the proxy. The script of a private page can be
+  change in it. The proxy renews the session and sends whoever may not enter (`mayEnter`, from
+  the roles of the catalogue) to the sign-in or to «no access», from any address under `/p/`, with an
+  empty body: the redirect of a page has one, where Next names the scripts and the styles of the page.
+  Where there is no panel it lets through only a role that may enter all of them, so that no other
+  learns which addresses exist. It is not the gate: the page checks the session again (`requireRole`)
+  and never trusts the proxy. The script of a private page can be
   downloaded by whoever has its address, which nothing gives without a session; its texts are not in
   it, as the server sends them with the page. Every other address must keep coming from the build.
 - **`/p/messages`** is the one private page: the contact messages of portfolio's form, read from
@@ -89,7 +97,7 @@ the process).
   row-level policy that lets only the owner read them (migrations and login live in home).
   The server writes each message as a card; the search, the filters and the figures
   (`messages.ts`, `messages-view.ts`) work in the browser on those cards.
-  `requireRole('owner')` of `@moilolon/auth` is the gate. Its texts are only in `messages-strings.ts`,
+  `requireRole` of `@moilolon/auth` is the gate, with the role of its entry (`owner`). Its texts are only in `messages-strings.ts`,
   plain strings: the page writes the English ones from there and sends them all to its script as a
   property. Its title is only written for the owner.
   - Variables, set in Vercel: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, and in Production
@@ -148,10 +156,11 @@ the process).
   interface changes with `capture.js --apply` from the repo root (Chrome needed; `capture.js` is in
   moilolon's workbench repo and runs from its checkout), then redraw the images above.
 - **Adding a dashboard:** its folder in `src/app/` with its `page.tsx`, its script in `src/lib/`
-  started from its `boot.tsx`, its entry in `MENU` (`menu-markup.ts`), its texts in both languages
+  started from its `boot.tsx`, its entry in `MENU` (`panels.ts`), its texts in both languages
   (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one has
-  its folder in `src/app/p/`, with `requireRole` first and then `<PrivateMenu>`, its entry in
-  `private-menu.ts` instead of `MENU`, its title in `generateMetadata` once the session is checked,
+  its folder in `src/app/p/`, with `requireRole` first (of the role `roleToEnter` gives) and then
+  `<PrivateMenu>`, its entry in `private-menu.ts` instead of `MENU`, with its `roles` (one that has no
+  private panel yet goes in `ROLES` too), its title in `generateMetadata` once the session is checked,
   its texts in a `src/lib/*-strings.ts` that only the server imports (`public-scripts.test.ts`
   finds it by that name) and no card. That table is in HTML, for the *Panel* header to span three
   cells; the third cell of every row marks its access: 🌐 for a public panel, 🔒 for a private one,

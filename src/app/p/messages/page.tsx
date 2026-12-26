@@ -6,7 +6,7 @@ import { readMessages, type Message } from '@/lib/messages-data';
 import { MESSAGES_STRINGS } from '@/lib/messages-strings';
 import { replyLinks } from '@/lib/messages-view';
 import { privatePageScript } from '@/lib/navigation';
-import { MESSAGES_PATH } from '@/lib/private-menu';
+import { mayEnter, MESSAGES_PATH, roleToEnter } from '@/lib/private-menu';
 import Boot from './boot';
 import './messages.css';
 
@@ -25,12 +25,12 @@ const labelled = (key: Key) => ({ 'data-i18n-label': key });
 const hinted = (key: Key) => ({ 'data-i18n-placeholder': key });
 
 // The title is in English; the page puts it in the language of the visitor. Next writes it in the
-// answer that sends a visitor to the sign-in too, so only the owner gets it. What a visitor wrote is
+// answer that sends a visitor to the sign-in too, so only who may enter gets it. What a visitor wrote is
 // plain text: phones must not turn it into links either.
 export async function generateMetadata(): Promise<Metadata> {
   const session = await getSession();
   return {
-    title: session?.role === 'owner' ? TEXTS['messages.pageTitle'] : undefined,
+    title: mayEnter(session?.role, MESSAGES_PATH) ? TEXTS['messages.pageTitle'] : undefined,
     robots: { index: false, follow: false },
     formatDetection: { email: false, telephone: false, address: false },
   };
@@ -76,7 +76,7 @@ function Card({ message }: { message: Message }) {
 
 export default async function Messages() {
   // The gate: without a session, the sign-in; with another role, «no access»
-  await requireRole('owner');
+  await requireRole(roleToEnter((await getSession())?.role, MESSAGES_PATH));
   const read = await readMessages();
   const messages = read?.messages;
 

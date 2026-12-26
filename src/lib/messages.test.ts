@@ -10,7 +10,8 @@ import { config, proxy } from '../proxy.ts';
 import { freePort } from './free-port.ts';
 import { startMessages } from './messages.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
-import { MESSAGES_PATH, ownerMenu } from './private-menu.ts';
+import { ROLES } from './panels.ts';
+import { menuOf, MESSAGES_PATH, PRIVATE_MENU } from './private-menu.ts';
 
 // /p/messages on the built site (`next start`, so it needs `npm run build` first) against a
 // Supabase made here: it signs the tokens with its own key and serves the table. Nothing
@@ -18,6 +19,9 @@ import { MESSAGES_PATH, ownerMenu } from './private-menu.ts';
 let BASE: string;
 const built = existsSync('.next/BUILD_ID');
 const skip = built ? false : 'no build in .next: run `npm run build` first';
+
+// Every private panel is behind the proxy and has a gate of its own: the tests of both go through this list
+const PANELS = PRIVATE_MENU.flatMap((group) => group.entries);
 
 const b64 = (data: unknown) => Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)).toString('base64url');
 const newKey = () => crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -97,8 +101,9 @@ describe('the proxy', () => {
     for (const path of ['/', '/groceries/', '/index.html', '/groceries/index.html', '/groceries/prices.json', '/messages/', '/prices/']) {
       assert.equal(covers(path), false, path);
     }
-    assert.equal(covers('/p/messages/'), true);
-    assert.equal(covers('/p/menu/'), true);
+    for (const path of [...PANELS.map((panel) => panel.path), '/p/menu/']) {
+      assert.equal(covers(path), true, path);
+    }
   });
 });
 
@@ -387,18 +392,23 @@ describe('/p/messages, as built', { skip }, () => {
   });
 
   // The redirect of the page has a body, with the addresses of its scripts: the proxy gives none
-  it('says nothing of the panel to whoever it sends away', async () => {
-    for (const visitor of [undefined, await sign(key, { user_role: 'viewer' }), await sign(await newKey(), { user_role: 'owner' })]) {
-      const { status, body, cache, vary, location } = await page(visitor);
-      assert.equal(status, 307);
-      assert.equal(body, location, '`next start` puts in the body the address it sends to');
-      assert.match(cache!, /no-store/);
-      assert.match(vary!, /cookie/i);
+  it('says nothing of a panel to whoever it sends away', async () => {
+    for (const { path, roles } of PANELS) {
+      const others = ['viewer', ...ROLES.filter((role) => !roles.includes(role))];
+      for (const visitor of [undefined, ...await Promise.all(others.map((role) => sign(key, { user_role: role }))), await sign(await newKey(), { user_role: roles[0] })]) {
+        const { status, body, cache, vary, location } = await page(visitor, path);
+        assert.equal(status, 307, path);
+        assert.equal(body, location, '`next start` puts in the body the address it sends to');
+        assert.match(cache!, /no-store/);
+        assert.match(vary!, /cookie/i);
+      }
     }
     assert.ok((await page(await owner())).body.includes('<title>Messages · Dashboards</title>'));
   });
 
-  it('sends whoever is not the owner away from any private address, whether there is a page or not', async () => {
+  // An address with no panel only says so to a role that may enter all of them: any other gets the same
+  // as at a panel that is not theirs
+  it('sends away from an address with no panel as from any private one, but for who may enter them all', async () => {
     const viewer = await sign(key, { user_role: 'viewer' });
     for (const path of ['/p/', '/p/nothing/', '/p/messages/more/']) {
       const nobody = await page(undefined, path);
@@ -406,7 +416,10 @@ describe('/p/messages, as built', { skip }, () => {
       const other = await page(viewer, path);
       assert.equal(other.location, 'https://moilolon.com/no-access');
       assert.deepEqual([nobody.body, other.body], [nobody.location, other.location]);
-      assert.equal((await page(await owner(), path)).status, 404);
+      for (const role of ROLES) {
+        const status = PANELS.every((panel) => panel.roles.includes(role)) ? 404 : 307;
+        assert.equal((await page(await sign(key, { user_role: role }), path)).status, status, `${path} as ${role}`);
+      }
     }
   });
 
@@ -424,7 +437,7 @@ describe('/p/messages, as built', { skip }, () => {
     const entries = { innerHTML: '', dataset: {} as Record<string, string> };
     new Function('document', script)({ getElementById: () => entries });
     assert.match(entries.innerHTML, /Portfolio<\/span><\/div><a class="item current" href="\/p\/messages\/" aria-current="page">/);
-    assert.deepEqual(JSON.parse(entries.dataset.painted), ownerMenu());
+    assert.deepEqual(JSON.parse(entries.dataset.painted), menuOf(['owner']));
   });
 
   // menu.ts compares it with the browser's, to know whether the page is still of whoever is there
@@ -449,7 +462,7 @@ describe('/p/messages, as built', { skip }, () => {
     it('gives the owner their whole menu', async () => {
       const { status, body } = await ask(await owner());
       assert.equal(status, 200);
-      assert.deepEqual(JSON.parse(body), { menu: ownerMenu() });
+      assert.deepEqual(JSON.parse(body), { menu: menuOf(['owner']) });
     });
 
     it('says nothing of it to anybody else', async () => {
@@ -501,12 +514,12 @@ describe('/p/messages, as built', { skip }, () => {
   // The tests above go through the proxy, which sends away whoever is not the owner before the page
   // runs. Here the built page answers by itself, as if the proxy let everybody through: its own gate
   // is what has to stop them (rule 1 of docs/plan.md)
-  describe('the page alone, without the proxy', () => {
+  for (const { path, roles } of PANELS) describe(`${path} alone, without the proxy`, () => {
     let alone: ChildProcess | undefined;
     let address: string;
 
     before(async () => {
-      alone = spawn(process.execPath, ['src/lib/page-alone.ts', MESSAGES_PATH], { env: { ...env, NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      alone = spawn(process.execPath, ['src/lib/page-alone.ts', path], { env: { ...env, NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
       const port = await new Promise<string>((done, fail) => {
         let output = '';
         for (const stream of [alone!.stdout!, alone!.stderr!]) {
@@ -521,7 +534,7 @@ describe('/p/messages, as built', { skip }, () => {
         alone!.on('error', fail);
         alone!.on('close', () => fail(new Error(`the page exited before it answered:\n${output}`)));
       });
-      address = `http://127.0.0.1:${port}${MESSAGES_PATH}`;
+      address = `http://127.0.0.1:${port}${path}`;
     });
 
     after(() => {
@@ -536,7 +549,7 @@ describe('/p/messages, as built', { skip }, () => {
       const answer = await visit(token, expired);
       assert.equal(answer.status, 307);
       assert.equal(answer.location, location);
-      for (const secret of ['ana@example.com', '<main', 'private-menu', 'Portfolio', MESSAGES_STRINGS.en['messages.pageTitle'], MESSAGES_STRINGS.en['messages.search']]) {
+      for (const secret of ['ana@example.com', '<main', 'private-menu', ...PRIVATE_MENU.map((group) => group.title.en), MESSAGES_STRINGS.en['messages.pageTitle'], MESSAGES_STRINGS.en['messages.search']]) {
         assert.ok(!answer.body.includes(secret), secret);
       }
       assert.equal(asked.length, 0, 'the table is not read');
@@ -544,21 +557,28 @@ describe('/p/messages, as built', { skip }, () => {
     // Only the proxy tells the page which address was asked for: without it there is no ?next=
     const LOGIN = 'https://moilolon.com/login';
 
-    it('lets the owner in', async () => {
-      const { status, body } = await visit(await owner());
-      assert.equal(status, 200);
-      assert.ok(body.includes('ana@example.com'));
-      assert.equal(asked.length, 1);
+    it('lets its roles in', async () => {
+      for (const role of roles) {
+        const { status, body } = await visit(await sign(key, { user_role: role }));
+        assert.equal(status, 200, role);
+        assert.ok(body.includes('<main'));
+        if (path === MESSAGES_PATH) {
+          assert.ok(body.includes('ana@example.com'));
+          assert.equal(asked.length, 1);
+        }
+      }
     });
 
     it('sends to the sign-in without a session', () => isSentTo(LOGIN));
 
     it('sends to «no access» with another role or none', async () => {
-      await isSentTo('https://moilolon.com/no-access', await sign(key, { user_role: 'viewer' }));
+      for (const role of ['viewer', ...ROLES.filter((other) => !roles.includes(other))]) {
+        await isSentTo('https://moilolon.com/no-access', await sign(key, { user_role: role }));
+      }
       await isSentTo('https://moilolon.com/no-access', await sign(key, {}));
     });
 
-    it('sends to the sign-in with a forged signature', async () => isSentTo(LOGIN, await sign(await newKey(), { user_role: 'owner' })));
+    it('sends to the sign-in with a forged signature', async () => isSentTo(LOGIN, await sign(await newKey(), { user_role: roles[0] })));
 
     it('sends to the sign-in with an expired token', async () => {
       await isSentTo(LOGIN, await expiredToken(), true);

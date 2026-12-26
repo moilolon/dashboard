@@ -4,7 +4,8 @@
 
 import { esc, page, setup, t } from './format.ts';
 import { LOGIN, LOGOUT, NAV_SCRIPT, sessionMark, UNMARKED } from './home.ts';
-import { entryAt, type Group, html, icon, PUBLIC_MENU, signInHtml } from './menu-markup.ts';
+import { type Group, html, icon, PUBLIC_MENU, signInHtml } from './menu-markup.ts';
+import { entryAt, ROLES } from './panels.ts';
 import { forgetOthers, readOwnerMenu, readSession, rememberedUser, rememberUser, type User } from './session.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
@@ -182,8 +183,11 @@ function loadAgain(done: string[], served: string | null, read: string | null) {
 
 const sameUser = (a: User | null, b: User | null) => a?.name === b?.name && a?.avatar === b?.avatar && a?.role === b?.role;
 
-/** Starts the menu of the page at `path`, and returns what tells it that another page is shown. */
-export function startMenu(path: string) {
+/**
+ * Starts the menu of the page at `path`, and returns what tells it that another page is shown. `roles`
+ * are the ones with a menu of their own.
+ */
+export function startMenu(path: string, roles: readonly string[] = ROLES) {
   setup();
   let entry = shownAt(path);
   // A private page may have been on its way while the session changed: it starts from the mark the
@@ -252,17 +256,26 @@ export function startMenu(path: string) {
   forgetOthers(mark);
   let user = mark === null ? null : rememberedUser();
 
-  // On a private page the server has already let only the owner in
-  const isOwner = () => !!entry?.private || user?.role === 'owner';
+  // A menu with private entries is only of the roles the server gave it to: when home says another one,
+  // it is neither drawn nor kept. The one in the page already is of whoever was last signed in or, on a
+  // private page, of every role let in there (PrivateMenu.tsx)
   const entries = document.getElementById('entries')!;
-  // The owner's menu as the server gave it, with a private page or the last time it was asked: it is
-  // already in the page
-  const painted = entries.dataset.painted;
-  let ownerMenu: Group[] | null = painted === undefined ? null : JSON.parse(painted);
-  let drawn = JSON.stringify(ownerMenu ?? PUBLIC_MENU);
+  const paintedUser = document.getElementById('account')!.dataset.painted;
+  const painted: Group[] | null = JSON.parse(entries.dataset.painted ?? 'null');
+  let ofPage = entry?.private ? painted : null;
+  const rolesOfPage: readonly string[] = entries.dataset.roles ? JSON.parse(entries.dataset.roles) : roles;
+  let ofRole = { role: painted && !entry?.private && paintedUser ? (JSON.parse(paintedUser) as User).role : null, groups: painted };
+  const menuOf = (role: string | null | undefined) => {
+    if (!role) {
+      return null;
+    }
+    return role === ofRole.role ? ofRole.groups : rolesOfPage.includes(role) ? ofPage : null;
+  };
+  let drawn = JSON.stringify(painted ?? PUBLIC_MENU);
   const renderEntries = () => {
     const current = entry?.path ?? '';
-    const groups = (isOwner() && ownerMenu) || PUBLIC_MENU;
+    // On a private page the server has already let the visitor in, whatever home says
+    const groups = menuOf(user?.role) ?? (entry?.private ? ofPage : null) ?? PUBLIC_MENU;
     if (drawn === JSON.stringify(groups)) {
       entries.querySelectorAll('a').forEach((a) => {
         const isCurrent = a.getAttribute('href') === current;
@@ -287,7 +300,6 @@ export function startMenu(path: string) {
   renderEntries();
 
   let account = new AbortController();
-  const paintedUser = document.getElementById('account')!.dataset.painted;
   renderAccount(user, () => entry, account.signal, user ? paintedUser === JSON.stringify(user) : paintedUser === undefined);
 
   // Signing out forgets before the form posts, and an answer still on its way is left aside
@@ -308,8 +320,9 @@ export function startMenu(path: string) {
     renderEntries();
   };
 
-  // Home is asked once per page shown and then, for the owner, the server of this site for their
-  // menu. Only what answers the last page counts, and without an answer the menu stays as it was drawn
+  // Home is asked once per page shown and then, for a role with a menu of its own, the server of this
+  // site for it. Only what answers the last page counts, and without an answer the menu stays as it was
+  // drawn
   let asked = 0;
   const ask = async (): Promise<void> => {
     const turn = ++asked;
@@ -336,11 +349,14 @@ export function startMenu(path: string) {
       return ask();
     }
     mark = now;
-    const owner = answer?.role === 'owner';
-    const remember = () => rememberUser(answer, mark, owner && ownerMenu ? JSON.stringify(ownerMenu) : null);
+    const role = answer?.role && roles.includes(answer.role) ? answer.role : null;
+    const remember = () => {
+      const own = menuOf(role);
+      rememberUser(answer, mark, own && JSON.stringify(own));
+    };
     remember();
     draw(answer);
-    if (!owner) {
+    if (!role) {
       return;
     }
     const menu = await readOwnerMenu();
@@ -351,7 +367,10 @@ export function startMenu(path: string) {
     if (sessionMark(document.cookie) !== mark) {
       return ask();
     }
-    ownerMenu = groups;
+    ofRole = { role, groups };
+    if (!groups) {
+      ofPage = null;
+    }
     remember();
     renderEntries();
   };

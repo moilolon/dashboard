@@ -9,7 +9,7 @@ export interface User {
   role: string | null;
 }
 
-// Where the last answer of home is kept, and the menu that goes with it when it is the owner's. In
+// Where the last answer of home is kept, and the menu that goes with it when its role has one. In
 // localStorage, so that a new tab and the next visit have it too. The mark of the session they belong
 // to goes beside them: they are only read in that session, and forgotten when a page is next opened
 // in another one or in none.
@@ -47,7 +47,7 @@ export function forgetOthers(mark: string | null) {
   }
 }
 
-/** Keeps who the visitor is, the mark of their session and, for the owner, their menu; or forgets it all with null. */
+/** Keeps who the visitor is, the mark of their session and the menu of their role, if it has one; or forgets it all with null. */
 export function rememberUser(user: User | null, mark: string | null = null, menu: string | null = null) {
   try {
     for (const [key, value] of [[rememberedKeys.account, user && JSON.stringify(user)], [rememberedKeys.menu, menu], [rememberedKeys.session, user && mark]] as const) {
@@ -83,8 +83,8 @@ export async function readSession(cookie: string, ask: typeof fetch = fetch): Pr
 }
 
 /**
- * The owner's menu, private entries included, from the server of this site, which checks the session
- * by itself: null when it says the visitor is not the owner, or undefined when it could not say.
+ * The menu of the visitor's role, private entries included, from the server of this site, which checks
+ * the session by itself: null when it says the role has none, or undefined when it could not say.
  */
 export async function readOwnerMenu(ask: typeof fetch = fetch): Promise<unknown> {
   try {
