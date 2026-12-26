@@ -2,14 +2,16 @@
 import { type NextRequest, NextResponse } from 'next/server.js';
 import { createRouteClient, safeNext, updateSession } from '@moilolon/auth';
 import { LOGIN, NO_ACCESS_PATH } from './lib/home.ts';
+import { mayEnter } from './lib/private-menu.ts';
 
 // Runs on what hangs from /p, where every private page is: Next writes the matcher in a file that
 // anybody can download, so it names none of them. It renews the session before the page runs, and
-// tells it which address was asked for, for the ?next= of the sign-in. It also sends away whoever is
-// not the owner, with no body: the redirect of the page itself comes with one that Next writes,
-// where the scripts and the styles of the page are named. The page checks the session again by itself
-// (requireRole) and never trusts this. The public pages and prices.json stay out of the matcher: they
-// come from the build, with no function. It lives in src/ beside app/: Next ignores it at the root.
+// tells it which address was asked for, for the ?next= of the sign-in. It also sends away whoever may
+// not enter there, as the catalogue of private panels says, with no body: the redirect of the page
+// itself comes with one that Next writes, where the scripts and the styles of the page are named. The
+// page checks the session again by itself (requireRole) and never trusts this. The public pages and
+// prices.json stay out of the matcher: they come from the build, with no function. It lives in src/
+// beside app/: Next ignores it at the root.
 export async function proxy(request: NextRequest) {
   const response = await updateSession(request);
   // The menu is asked for by a script, and says by itself who may have it
@@ -17,7 +19,7 @@ export async function proxy(request: NextRequest) {
     return response;
   }
   const role = await verifiedRole(request, response);
-  if (role === 'owner') {
+  if (mayEnter(role, request.nextUrl.pathname)) {
     return response;
   }
   const login = new URL(process.env.AUTH_LOGIN_URL?.trim() || LOGIN);
@@ -39,7 +41,7 @@ const FORWARDED = 'x-middleware-request-';
 
 /** The role in a token whose signature was verified (null without one), or undefined without a session. */
 async function verifiedRole(request: NextRequest, response: NextResponse): Promise<string | null | undefined> {
-  const headers = new Headers([...response.headers].filter(([name]) => name.startsWith(FORWARDED)).map(([name, value]) => [name.slice(FORWARDED.length), value]));
+  const headers = new Headers([...response.headers].filter(([name]) => name.startsWith(FORWARDED)).map(([name, value]): [string, string] => [name.slice(FORWARDED.length), value]));
   if (headers.has('x-moilolon-auth-unreachable')) {
     return undefined;
   }

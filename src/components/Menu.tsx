@@ -3,9 +3,10 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { page } from '@/lib/format';
-import { entryAt, menuMarkup, PUBLIC_PATHS } from '@/lib/menu-markup';
+import { menuMarkup } from '@/lib/menu-markup';
 import { startMenu } from '@/lib/menu';
 import { followLinks } from '@/lib/navigation';
+import { entryAt, PUBLIC_PATHS } from '@/lib/panels';
 
 // The menu, in the layout: the build writes it in each page with its entry marked, and it stays
 // while the visitor goes from a panel to another. From there on its HTML is of the scripts of

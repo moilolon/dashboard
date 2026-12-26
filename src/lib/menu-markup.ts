@@ -4,11 +4,12 @@
 //
 // Every text is written in both languages and the stylesheet shows the one of <html data-lang>.
 //
-// Every visitor downloads this file, so nothing of a private entry is here: those are in
-// private-menu.ts, on the server, which gives them to the owner (/p/menu/). Their menu is then kept
-// in the browser (session.ts), and the script draws it from there.
+// Which panels there are is in panels.ts. Every visitor downloads this file, so nothing of a private
+// entry is here: those are in private-menu.ts, on the server, which gives each role its own (/p/menu/).
+// That menu is then kept in the browser (session.ts), and the script draws it from there.
 
 import { LOGIN, readCookie, SESSION_COOKIE, UNMARKED } from './home.ts';
+import { entryAt, MENU, ROLES } from './panels.ts';
 import { rememberedKeys, toUser, type User } from './session.ts';
 import type { Lang } from './settings.ts';
 import { STRINGS } from './strings.ts';
@@ -24,32 +25,9 @@ const ICONS: Record<string, string> = {
 };
 export const icon = (name: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
-export interface Entry {
-  title: string;
-  path: string;
-  icon: string;
-}
-
-// A new public dashboard is an entry here, its folder and its card on the summary. A private one
-// goes in private-menu.ts.
-const MENU: { group: string; entries: Entry[] }[] = [
-  { group: 'menu.general', entries: [{ title: 'menu.summary', path: '/', icon: 'home' }] },
-  { group: 'menu.shopping', entries: [{ title: 'menu.groceries', path: '/groceries/', icon: 'basket' }] },
-];
-const ENTRIES = MENU.flatMap((g) => g.entries);
-
-/** The addresses that come from the build: the ones a browser may bring before they are asked for. */
-export const PUBLIC_PATHS = ENTRIES.map((e) => e.path);
-
-/** The public entry an address belongs to: with or without its last slash or its old index.html. */
-export function entryAt(path: string) {
-  const folder = path.replace(/index\.html$/, '').replace(/\/?$/, '/');
-  return ENTRIES.find((e) => e.path === folder);
-}
-
 export type Words = Record<Lang, string>;
 
-// A group with all it needs to be drawn, as the server gives the owner's and the browser keeps them
+// A group with all it needs to be drawn, as the server gives them to a role and the browser keeps them
 export interface Group {
   title: Words;
   entries: { path: string; icon: string; title: Words }[];
@@ -109,11 +87,11 @@ export function htmlParts() {
 export const html = htmlParts();
 
 // Completes the menu the build wrote, before the first paint: the sign-in that comes back here or,
-// with the session cookie, who was last signed in and the owner's entries, if they were kept in this
-// same session. What it draws is noted in data-painted, for menu.ts to take it as it is; what is of
-// another session, menu.ts forgets. With a session but nothing remembered of it, <html> says so
+// with the session cookie, who was last signed in and the menu of their role, if they were kept in
+// this same session. What it draws is noted in data-painted, for menu.ts to take it as it is; what is
+// of another session, menu.ts forgets. With a session but nothing remembered of it, <html> says so
 // (data-visitor), and the bar at the top keeps the room of what home may answer.
-export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typeof readCookie, cookie: string, keys: typeof rememberedKeys, unmarked: string, label: Words, userIcon: string) {
+export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typeof readCookie, cookie: string, keys: typeof rememberedKeys, unmarked: string, label: Words, userIcon: string, roles: readonly string[]) {
   const root = document.documentElement;
   const slot = document.getElementById('account')!;
   if (root.dataset.embed === 'true') {
@@ -132,19 +110,20 @@ export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typ
   }
   slot.innerHTML = parts.account(user, label[root.lang as Lang], userIcon);
   slot.dataset.painted = JSON.stringify(user);
-  const groups = user.role === 'owner' && parts.toGroups(kept(keys.menu));
+  const hasMenu = user.role !== null && roles.includes(user.role);
+  const groups = hasMenu && parts.toGroups(kept(keys.menu));
   if (groups) {
     const entries = document.getElementById('entries')!;
     const current = entries.querySelector('a.current');
     entries.innerHTML = parts.entries(groups, current ? current.getAttribute('href')! : '');
     entries.dataset.painted = JSON.stringify(groups);
-  } else if (user.role === 'owner') {
+  } else if (hasMenu) {
     root.dataset.visitor = 'unknown';
   }
 }
 
 /** The script that goes right after the menu, in every page. */
-export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htmlParts.toString()})(),${toUser.toString()},${readCookie.toString()},${JSON.stringify(SESSION_COOKIE)},${JSON.stringify(rememberedKeys)},${JSON.stringify(UNMARKED)},${JSON.stringify(words('account.of'))},${JSON.stringify(icon('user'))});}catch(e){}})();`;
+export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htmlParts.toString()})(),${toUser.toString()},${readCookie.toString()},${JSON.stringify(SESSION_COOKIE)},${JSON.stringify(rememberedKeys)},${JSON.stringify(UNMARKED)},${JSON.stringify(words('account.of'))},${JSON.stringify(icon('user'))},${JSON.stringify(ROLES)});}catch(e){}})();`;
 
 export const signInHtml = (address: string) => `<a class="item" id="account-entry" href="${html.esc(address)}">${icon('user')}${html.text(words('account.in'))}</a>`;
 

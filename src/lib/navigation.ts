@@ -2,7 +2,7 @@
 // The links are plain ones (the menu's and the ones the pages draw): without this script, embedded,
 // or to and from a private page, the browser follows them.
 
-import { entryAt } from './menu-markup.ts';
+import { entryAt } from './panels.ts';
 
 type Click = Pick<MouseEvent, 'defaultPrevented' | 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'target'>;
 

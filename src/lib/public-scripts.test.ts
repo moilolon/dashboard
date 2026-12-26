@@ -160,7 +160,9 @@ const SHOWN = NAMED.filter((text) => seen.has(text));
 function forbidden() {
   const found = new Map<string, RegExp>();
   for (const { title, entries } of PRIVATE_MENU) {
-    for (const word of [title, ...entries.map((entry) => entry.title)].flatMap((words) => Object.values(words))) {
+    // A private entry may go in a public group, whose name says nothing of it
+    const shared = PUBLIC_MENU.some((group) => group.title.en === title.en && group.title.es === title.es);
+    for (const word of [...(shared ? [] : [title]), ...entries.map((entry) => entry.title)].flatMap((words) => Object.values(words))) {
       // Never let through, whatever the public pages say
       found.set(`title: ${word}`, new RegExp(`\\b${escaped(word)}\\b`, 'i'));
     }

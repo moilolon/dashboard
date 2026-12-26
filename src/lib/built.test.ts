@@ -3,9 +3,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { setLanguage } from './format.ts';
 import { builtGroceries } from './groceries.ts';
-import { icon } from './menu-markup.ts';
+import { icon, PUBLIC_MENU } from './menu-markup.ts';
+import { ROLES } from './panels.ts';
 import { preparePrices } from './prices.ts';
-import { ownerMenu } from './private-menu.ts';
+import { menuOf, PRIVATE_MENU } from './private-menu.ts';
 import { summaryParts } from './summary.ts';
 
 // The script of the <head> comes from the source of compiled functions (settings.ts). This runs
@@ -36,6 +37,16 @@ describe('the script of the head, as built', { skip: built ? false : 'no build i
   }
 });
 
+const PRIVATE = PRIVATE_MENU.flatMap((group) => group.entries);
+// A private entry may go in a public group, whose name says nothing of it
+const PRIVATE_GROUPS = PRIVATE_MENU.filter(({ title }) => !PUBLIC_MENU.some((group) => group.title.en === title.en && group.title.es === title.es));
+// What says something of a private entry, whatever its case: the names of its group and its own in both
+// languages, the last part of its address and the shapes of its icon
+const PRIVATE_WORDS = [
+  ...[...PRIVATE_GROUPS, ...PRIVATE].flatMap(({ title }) => [title.en, title.es]),
+  ...PRIVATE.flatMap(({ path, icon }) => [path.split('/').at(-2)!, ...[...icon.matchAll(/<[^>]+>/g)].map(([shape]) => shape.match(/ d="([^"]+)"/)?.[1] ?? shape)]),
+].map((word) => word.toLowerCase());
+
 // What a public page sends to anybody: its HTML, what the router brings of it and its stylesheets
 describe('the menu of the public pages, as built', { skip: built ? false : 'no build in .next: run `npm run build` first' }, () => {
   for (const [page, path] of [[PAGES[0], '/'], [PAGES[1], '/groceries/']]) {
@@ -56,10 +67,15 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       const html = read();
       const styles = [...html.matchAll(/href="\/_next\/([^"]+\.css)"/g)].map((m) => readFileSync(`.next/${m[1]}`, 'utf8'));
       assert.ok(styles.length > 0);
-      // Its name in both languages, its path, its group and its icon
+      assert.ok(['messages', 'mensajes', 'portfolio', 'm4 7 8 6 8-6'].every((word) => PRIVATE_WORDS.includes(word)), 'the words come from the catalogue');
       for (const text of [html, readFileSync(page.replace(/html$/, 'rsc'), 'utf8'), ...styles]) {
-        assert.doesNotMatch(text, /messages|mensajes|portfolio|m4 7 8 6 8-6/i);
+        assert.deepEqual(PRIVATE_WORDS.filter((word) => text.toLowerCase().includes(word)), []);
       }
+    });
+
+    it(`gives its script in ${path} the names of the roles, and nothing more of them`, () => {
+      const script = read().match(/<script id="menu-paint">([\s\S]*?)<\/script>/)![1];
+      assert.ok(script.endsWith(`</svg>",${JSON.stringify(ROLES)});}catch(e){}})();`), script.slice(-200));
     });
 
     it(`is completed by its script in ${path} with what the browser remembers`, () => {
@@ -67,7 +83,7 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       const link = { href: 'https://moilolon.com/login' };
       const slot = { innerHTML: '', dataset: {} as Record<string, string>, querySelector: () => link };
       const entries = { innerHTML: '', dataset: {}, querySelector: () => ({ getAttribute: () => path }) };
-      const kept: Record<string, string> = { account: '{"name":"Ana <b>","avatar":"https://example.com/a.png","role":"owner"}', menu: JSON.stringify(ownerMenu()) };
+      const kept: Record<string, string> = { account: '{"name":"Ana <b>","avatar":"https://example.com/a.png","role":"owner"}', menu: JSON.stringify(menuOf(['owner'])) };
       const root = { dataset: { embed: 'false' } as Record<string, string>, lang: 'es' };
       const run = (cookie: string) => {
         const document = { cookie, documentElement: root, getElementById: (id: string) => (id === 'account' ? slot : entries) };
@@ -93,7 +109,9 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       run('moilolon-session=1');
       assert.equal(root.dataset.visitor, undefined);
       assert.match(slot.innerHTML, /aria-label="Cuenta de Ana &lt;b&gt;".*<img src="https:\/\/example\.com\/a\.png" alt="">/);
-      assert.match(entries.innerHTML, /href="\/p\/messages\/"/);
+      for (const { path } of PRIVATE.filter((entry) => entry.roles.includes('owner'))) {
+        assert.ok(entries.innerHTML.includes(`href="${path}"`), path);
+      }
       assert.match(entries.innerHTML, new RegExp(`class="item current" href="${path}"`));
       // Kept in one session, it is drawn in that one alone
       for (const [mark, drawn] of [['b2', false], ['a1', true]] as const) {

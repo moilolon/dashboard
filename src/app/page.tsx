@@ -6,7 +6,7 @@ import { icon } from '@/lib/menu-markup';
 import { summaryParts } from '@/lib/summary';
 import Boot from './boot';
 
-// A new dashboard is a card here, its entry in the menu of src/lib/menu-markup.ts and its folder.
+// A new dashboard is a card here, its entry in the catalogue of src/lib/panels.ts and its folder.
 // The build writes the figures of the day; src/lib/summary.ts draws them again in the browser.
 export default async function Summary() {
   const prices = await builtPrices();
