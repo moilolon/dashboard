@@ -7,7 +7,6 @@ import { icon } from './menu-markup.ts';
 import { ROLES } from './panels.ts';
 import { preparePrices } from './prices.ts';
 import { menuOf, PRIVATE_MENU } from './private-menu.ts';
-import { searcher } from './private-words.ts';
 import { summaryParts } from './summary.ts';
 
 // The script of the <head> comes from the source of compiled functions (settings.ts). This runs
@@ -39,7 +38,9 @@ describe('the script of the head, as built', { skip: built ? false : 'no build i
 });
 
 const PRIVATE = PRIVATE_MENU.flatMap((group) => group.entries);
-const { says } = searcher();
+// By hand and with a plain search, apart from public-scripts.test.ts, which looks for every panel: a
+// mistake in one is seen in the other
+const MESSAGES_WORDS = ['messages', 'mensajes', 'portfolio', 'm4 7 8 6 8-6'];
 
 // What a public page sends to anybody: its HTML, what the router brings of it and its stylesheets
 describe('the menu of the public pages, as built', { skip: built ? false : 'no build in .next: run `npm run build` first' }, () => {
@@ -57,12 +58,12 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
       assert.match(html, /<link rel="expect" href="#menu-paint" blocking="render"\/>/);
     });
 
-    it(`says nothing of a private entry in ${path}`, () => {
+    it(`says nothing of the messages in ${path}`, () => {
       const html = read();
       const styles = [...html.matchAll(/href="\/_next\/([^"]+\.css)"/g)].map((m) => readFileSync(`.next/${m[1]}`, 'utf8'));
       assert.ok(styles.length > 0);
       for (const text of [html, readFileSync(page.replace(/html$/, 'rsc'), 'utf8'), ...styles]) {
-        assert.deepEqual(says(text), []);
+        assert.deepEqual(MESSAGES_WORDS.filter((word) => text.toLowerCase().includes(word)), [], 'a public page has these words of the messages: take them out of it');
       }
     });
 
