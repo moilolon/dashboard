@@ -69,7 +69,6 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
     it(`gives its script in ${path} nothing of the roles`, () => {
       const script = read().match(/<script id="menu-paint">([\s\S]*?)<\/script>/)![1];
       assert.ok(script.endsWith('</svg>");}catch(e){}})();'), script.slice(-200));
-      assert.doesNotMatch(read(), /owner|propietari/i, 'nor the page');
     });
 
     it(`is completed by its script in ${path} with what the browser remembers`, () => {

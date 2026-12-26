@@ -9,7 +9,8 @@ import { STRINGS } from './strings.ts';
 
 // Nothing of a private entry may reach a visitor without a session: this reads what the build made
 // for everybody, and looks in it for what private-menu.ts (the roles too) and the texts of the private
-// panels say, and for the tables they read. private-words.ts says which words those are and how each is looked for.
+// panels say, and for the tables they read. private-words.ts says which words those are and how each is
+// looked for.
 const { says, inPage, inStatic } = searcher();
 
 /** The files the build made for everybody: the public pages, with all that Next keeps of each one. */
@@ -200,7 +201,7 @@ describe('what is built for everybody', { skip }, () => {
   // In no file at all: not even in the script of a private page, which whoever has its address can download
   it('says the name and the label of no role, in any file', () => {
     const roles = Object.entries(ROLES).flatMap(([role, label]) => [role, ...Object.values(label)]);
-    const { inPage, inStatic } = searcher({ menu: [], texts: [], tables: [], roles: ROLES, common: {} });
+    const { inPage, inStatic } = searcher({ menu: [], texts: [], tables: [], roles: ROLES, common: COMMON });
     assert.ok(['owner', 'Owner', 'Propietario'].every((text) => roles.includes(text) && inPage(`"${text}"`).length > 0));
     for (const file of pages()) {
       assertNone(inPage(read(`${APP}/${file}`)), file);
