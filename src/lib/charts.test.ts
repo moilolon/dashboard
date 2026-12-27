@@ -110,6 +110,8 @@ describe('a line chart', () => {
       ['on both sides of zero', [-5, 10, 0], ['-8.0 °C', '2.5 °C', '13.0 °C']],
       ['all below', [-10, -20, -15], ['-22.0 °C', '-15.0 °C', '-8.0 °C']],
       ['all the same', [-10, -10], ['-10.0 °C', '-10.0 °C', '-10.0 °C']],
+      ['all below and close to zero, where the axis ends', [-10, -1], ['-11.8 °C', '-5.9 °C', '0.0 °C']],
+      ['up to zero', [-10, 0], ['-12.0 °C', '-6.0 °C', '0.0 °C']],
     ] as const) {
       const { box, axis } = newBox();
       lineChart(box, values.map((value, i) => ({ date: `2026-01-0${i + 1}`, value })), { format: degrees });
@@ -121,10 +123,29 @@ describe('a line chart', () => {
     }
   });
 
-  it('puts the lower values of the axis at the bottom, also for a single one below zero', () => {
+  it('leaves room around a single value, with the lower ones at the bottom', () => {
+    for (const [value, labels] of [
+      [10, ['9.96', '10.00', '10.04']],
+      [0, ['0.00', '0.10', '0.20']],
+      [-10, ['-10.04', '-10.00', '-9.96']],
+    ] as const) {
+      const { box, axis } = newBox();
+      lineChart(box, series(['2026-01-01', value]), { format: (v) => v.toFixed(2) });
+      assert.deepEqual(axis(), labels);
+    }
+  });
+
+  it('writes no sign on a value that is written as zero', () => {
+    // The middle of the axis is -0.005
+    const middle = series(['2026-01-01', -16.77], ['2026-01-02', 16.76]);
     const { box, axis } = newBox();
-    lineChart(box, series(['2026-01-01', -10]), { format: (value) => value.toFixed(2) });
-    assert.deepEqual(axis(), ['-10.04', '-10.00', '-9.96']);
+    lineChart(box, middle);
+    assert.deepEqual(axis(), ['-€23.48', '€0.00', '€23.47']);
+    lineChart(box, middle, { format: degrees });
+    assert.deepEqual(axis(), ['-23.5 °C', '0.0 °C', '23.5 °C']);
+    const small = newBox();
+    lineChart(small.box, series(['2026-01-01', -3], ['2026-01-02', -0.004]));
+    assert.equal(small.pointed(), '€0.00 · since 2 Jan 26');
   });
 
   it('starts its axis at zero, and no lower, when no value is below', () => {
