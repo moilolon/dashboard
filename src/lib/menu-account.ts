@@ -13,7 +13,8 @@ const loginUrl = () => `${LOGIN}?next=${encodeURIComponent(location.href)}`;
  * The account entry: a link to the sign-in, or who is signed in and the way out. `label` is how their
  * role is called, which only the server says: without one there is no line for it. `next` is where
  * signing out goes. `drawn` ends the listeners of the panel when the entry is drawn again. With
- * `painted`, the entry is already in the page as it has to be, and stays.
+ * `painted`, the entry is already in the page as it has to be, and stays. Returns what opens the panel
+ * or closes it, or nothing for the link, which has none.
  */
 export function renderAccount(user: User | null, label: Words | null, next: () => string, drawn: AbortSignal, painted = false) {
   const slot = document.getElementById('account')!;
@@ -38,7 +39,7 @@ export function renderAccount(user: User | null, label: Words | null, next: () =
     if (focused) {
       link.focus();
     }
-    return;
+    return undefined;
   }
 
   if (!painted) {
@@ -69,4 +70,5 @@ export function renderAccount(user: User | null, label: Words | null, next: () =
   if (focused) {
     (inPanel && wasOpen ? panel.querySelector('button')! : button).focus();
   }
+  return open;
 }

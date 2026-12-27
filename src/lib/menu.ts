@@ -228,12 +228,13 @@ export function startMenu(path: string) {
   renderEntries();
 
   let account: AbortController | undefined;
+  let openAccount: ReturnType<typeof renderAccount>;
   let label: Words | null = null;
   const drawAccount = (isPainted: boolean) => {
     account?.abort();
     account = new AbortController();
     label = menuOf(user?.role)?.label ?? null;
-    renderAccount(user, label, () => logoutNext(entry, location.href), account.signal, isPainted);
+    openAccount = renderAccount(user, label, () => logoutNext(entry, location.href), account.signal, isPainted);
   };
   drawAccount(user ? paintedUser === JSON.stringify(user) : paintedUser === undefined);
 
@@ -343,8 +344,7 @@ export function startMenu(path: string) {
     entry = shown;
     // A page starts with the panels closed
     openSettings(false);
-    document.getElementById('account-panel')!.hidden = true;
-    document.getElementById('account-entry')!.setAttribute('aria-expanded', 'false');
+    openAccount?.(false);
     renderEntries();
     ask();
   };
