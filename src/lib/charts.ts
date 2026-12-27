@@ -1,6 +1,6 @@
 // The charts, drawn by hand as SVG: no libraries. They know nothing of what they draw: a panel gives
-// them its points. Two limits: a date is a day ('2026-01-31'), with no time, and only the small chart
-// takes values below zero, which leave the frame of the others.
+// them its points. Two limits: a date is a day ('2026-01-31'), with no time, and the bars take no
+// value below zero.
 
 import { day, esc, fmt, t } from './format.ts';
 
@@ -56,8 +56,9 @@ export function linesChart(box: HTMLElement, lines: Line[], options: LineOptions
   const t1 = Math.max(...times, t0 + 86400000);
   let min = Math.min(...points.map((s) => s.value));
   let max = Math.max(...points.map((s) => s.value));
-  const slack = (max - min || max * 0.02 || 1) * 0.2;
-  min = Math.max(0, min - slack);
+  const slack = (max - min || Math.abs(max) * 0.02 || 1) * 0.2;
+  // The axis only goes below zero when some value does
+  min = min < 0 ? min - slack : Math.max(0, min - slack);
   max += slack;
   const x = (time: number) => m.left + ((time - t0) / (t1 - t0)) * (width - m.left - m.right);
   const y = (v: number) => m.top + (1 - (v - min) / (max - min)) * (height - m.top - m.bottom);
