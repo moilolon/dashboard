@@ -57,10 +57,16 @@ describe('the shape of the prices', () => {
   });
 
   it('has the store and the code of the article in the key', () => {
-    for (const key of ['mercadona', 'mercadona:', 'mercadona:a b']) {
+    for (const key of ['mercadona', 'mercadona:', 'mercadona:a b', 'mercadona:1/2', 'mercadona:1%2', 'mercadona:1?2', 'mercadona:1#2', 'mercadona:ñ', 'mercadona:1\n']) {
       assert.deepEqual(errorsOf({}, key), [`${key}: the key is not <store>:<article code>`]);
     }
     assert.ok(errorsOf({}, 'Mercadona:1').includes('Mercadona:1: the key is not <store>:<article code>'));
+  });
+
+  it('has one colon in the key, as the site takes all that follows the first for the code', () => {
+    for (const key of ['mercadona:1:2', 'mercadona:1:', 'mercadona::1']) {
+      assert.deepEqual(errorsOf({}, key), [`${key}: the key is not <store>:<article code>`]);
+    }
   });
 
   it('has a name', () => {
