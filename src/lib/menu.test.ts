@@ -1989,6 +1989,38 @@ describe('going to another page', () => {
     (globalThis.location as { href: string }).href = 'https://dashboard.moilolon.com/groceries/';
     drawn.accountEntry.click();
     assert.equal((drawn.accountNext as Element & { value?: string }).value, 'https://dashboard.moilolon.com/groceries/');
+    drawn.show('/groceries/index.html');
+    assert.equal(drawn.accountPanel.hidden, false);
+  });
+
+  it('closes the panel of the account as it was last drawn', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    const before = drawn.accountEntry;
+    drawn.accountEntry.click();
+    drawn.home.user = { ...OWNER, name: 'Eva' };
+    drawn.comeBack();
+    await answered();
+    assert.notEqual(drawn.accountEntry, before);
+    assert.deepEqual([drawn.accountPanel.hidden, drawn.accountEntry.attributes['aria-expanded']], [false, 'true']);
+    drawn.show('/groceries/');
+    assert.deepEqual([drawn.accountPanel.hidden, drawn.accountEntry.attributes['aria-expanded']], [true, 'false']);
+  });
+
+  it('never says of the sign-in link that it opens something', async () => {
+    const nobody = await draw();
+    const signedOut = await draw({ cookie: SIGNED, user: OWNER });
+    signedOut.accountEntry.click();
+    signedOut.home.user = null;
+    signedOut.comeBack();
+    await answered();
+    for (const drawn of [nobody, signedOut]) {
+      for (const path of ['/groceries/', '/']) {
+        drawn.show(path);
+        assert.match(drawn.account.innerHTML, /^<a class="item" id="account-entry"/);
+        assert.equal(drawn.accountEntry.getAttribute('aria-expanded'), null);
+        assert.equal(drawn.accountPanel.hidden, true);
+      }
+    }
   });
 });
 

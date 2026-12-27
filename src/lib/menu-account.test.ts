@@ -128,6 +128,16 @@ describe('the account entry by itself', () => {
     assert.equal(ids['account-panel'].hidden, false, 'one click opens it, and is not undone by the one before');
   });
 
+  it('says how to open and close its panel, and has nothing to open for nobody', () => {
+    const [entry, panel] = [ids['account-entry'], ids['account-panel']];
+    const open = draw()!;
+    open(true);
+    assert.deepEqual([panel.hidden, entry.attributes['aria-expanded'], ids['account-next'].value], [false, 'true', NEXT]);
+    open(false);
+    assert.deepEqual([panel.hidden, entry.attributes['aria-expanded']], [true, 'false']);
+    assert.equal(draw({ user: null }), undefined);
+  });
+
   it('keeps its panel open and the keyboard where it was', () => {
     const [entry, panel] = [ids['account-entry'], ids['account-panel']];
     const { button } = panel.inside;
