@@ -133,12 +133,14 @@ describe('the account entry by itself', () => {
     const { button } = panel.inside;
     const elsewhere = new Part();
     // What had the keyboard, whether the panel was open, who is there now and what has it then
-    for (const [from, wasOpen, user, to] of [[entry, true, USER, entry], [button, true, USER, button], [button, false, USER, entry], [button, true, null, entry], [elsewhere, true, USER, elsewhere]] as const) {
+    for (const [from, wasOpen, user, to] of [[entry, true, USER, entry], [button, true, USER, button], [button, false, USER, entry], [button, true, null, entry], [elsewhere, true, USER, elsewhere], [elsewhere, false, null, elsewhere]] as const) {
       from.focus();
       panel.hidden = !wasOpen;
+      entry.attributes = {};
       draw({ user });
       assert.equal(page.activeElement, to);
       assert.equal(panel.hidden, !(wasOpen && user));
+      assert.equal(entry.attributes['aria-expanded'], wasOpen && user ? 'true' : undefined);
     }
   });
 

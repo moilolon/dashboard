@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { startSettings } from './menu-settings.ts';
-import { SETTINGS } from './settings.ts';
+import { SETTINGS, SWATCHES } from './settings.ts';
 
 // Only what the panel of the settings touches, without the rest of the menu. How a button opens its
 // panel is in menu-popup.test.ts
@@ -68,7 +68,22 @@ describe('the panel of the settings by itself', () => {
     open(true);
     const options = [...panel.innerHTML.matchAll(/data-key="(\w+)" data-value="(\w+)"/g)].map(([, key, value]) => [key, value]);
     assert.deepEqual(options, Object.entries(SETTINGS).flatMap(([key, values]) => values.map((value) => [key, value])));
-    assert.equal(panel.innerHTML.split('class="swatch"').length - 1, SETTINGS.theme.length, 'only the themes have their colours');
+  });
+
+  it('names each setting and its options, the languages each in its own', () => {
+    open(true);
+    const names = [...panel.innerHTML.matchAll(/<div class="label">([^<]*)</g)].map(([, name]) => name);
+    assert.deepEqual(names, ['Language', 'Theme', 'Mode', 'Menu', 'Width']);
+    const options = [...panel.innerHTML.matchAll(/([^<>]+)<\/button>/g)].map(([, option]) => option);
+    assert.deepEqual(options, ['English', 'Español', 'Cool', 'Warm', 'Auto', 'Light', 'Dark', 'Top', 'Side', 'Narrow', 'Full']);
+  });
+
+  it('gives each theme its own colours, and nothing else', () => {
+    open(true);
+    const colours = [...panel.innerHTML.matchAll(/data-value="(\w+)"[^>]*><span class="swatch">(.*?)<\/span>/g)]
+      .map(([, theme, dots]) => [theme, [...dots.matchAll(/background:(#\w+)/g)].map(([, colour]) => colour)]);
+    assert.deepEqual(colours, SETTINGS.theme.map((theme) => [theme, SWATCHES[theme]]));
+    assert.equal(panel.innerHTML.split('class="swatch"').length - 1, SETTINGS.theme.length);
   });
 
   it('keeps and applies what is chosen, and marks it', () => {
