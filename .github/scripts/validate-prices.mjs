@@ -7,6 +7,8 @@ import { STORES } from '../../src/lib/prices.ts';
 
 const FILE = 'groceries/prices.json';
 const UNITS = ['ud', 'kg'];
+// The store in lower case and the code of its article, with one colon between them.
+const KEY = /^[a-z]+:[A-Za-z0-9._-]+$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The stores the site knows.
@@ -30,8 +32,8 @@ export function validate(data) {
       err('not an object');
       continue;
     }
-    const [prefix, code] = id.split(':');
-    if (!code || !/^[a-z]+$/.test(prefix) || !/^[A-Za-z0-9._-]+$/.test(code)) err('the key is not <store>:<article code>');
+    const [prefix] = id.split(':');
+    if (!KEY.test(id)) err('the key is not <store>:<article code>');
     if (!known.includes(p.store)) err(`store ${JSON.stringify(p.store)} is not in STORES (${known.join(', ')})`);
     else if (prefix !== p.store.toLowerCase()) err(`the key's store "${prefix}" is not ${p.store}`);
     if (!isText(p.name)) err('name is missing');
