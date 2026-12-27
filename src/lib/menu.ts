@@ -1,13 +1,15 @@
-// The life of the menu: its two panels, the account entry and what home says of the visitor. Its
+// The life of the menu: its entries, what home says of the visitor and when each part is drawn. Its
 // HTML comes with the page (menu-markup.ts), and it stays while the visitor goes from a panel to
-// another: startMenu() runs once per load and show() on every page after that.
+// another: startMenu() runs once per load and show() on every page after that. The account entry is in
+// menu-account.ts, and the panel of the settings in menu-settings.ts.
 
-import { esc, page, setup, t } from './format.ts';
-import { LOGIN, LOGOUT, NAV_SCRIPT, sessionMark, UNMARKED } from './home.ts';
-import { html, icon, PUBLIC_MENU, type RoleMenu, signInHtml, type Words } from './menu-markup.ts';
+import { page, setup, t } from './format.ts';
+import { NAV_SCRIPT, sessionMark, UNMARKED } from './home.ts';
+import { renderAccount } from './menu-account.ts';
+import { html, icon, PUBLIC_MENU, type RoleMenu, type Words } from './menu-markup.ts';
+import { startSettings } from './menu-settings.ts';
 import { entryAt } from './panels.ts';
 import { forgetOthers, readRoleMenu, readSession, rememberedMenu, rememberedUser, rememberUser, type User } from './session.ts';
-import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
 // The entry of the page shown. Only a private page knows that it is one, and says which panel it is of
 // (PrivateMenu.tsx): its address may be one under the path of the panel.
@@ -25,8 +27,6 @@ function shownAt(path: string): Shown | undefined {
 export function logoutNext(entry: Shown | undefined, address: string) {
   return entry?.private ? new URL('/', address).href : address;
 }
-
-const loginUrl = () => `${LOGIN}?next=${encodeURIComponent(location.href)}`;
 
 // The width under which the stylesheet puts the bottom of the menu before the pages
 const PHONE = '(max-width: 430px)';
@@ -46,93 +46,6 @@ function followWidth(menu: HTMLElement) {
   };
   phone.addEventListener('change', arrange);
   arrange();
-}
-
-// A button of the bottom of the menu and the panel it opens: a click outside closes it, and so
-// only one is open at a time. Escape closes it too and goes back to the button.
-function popup(button: HTMLElement, panel: HTMLElement, opening: () => void, signal?: AbortSignal) {
-  const open = (show: boolean) => {
-    panel.hidden = !show;
-    button.setAttribute('aria-expanded', String(show));
-    if (show) {
-      opening();
-    }
-  };
-  button.addEventListener('click', () => open(panel.hidden), { signal });
-  document.addEventListener('click', (event) => {
-    // The path was set at the click, before the panel drew its buttons again
-    const path = event.composedPath();
-    if (!path.includes(panel) && !path.includes(button)) {
-      open(false);
-    }
-  }, { signal });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !panel.hidden) {
-      open(false);
-      button.focus();
-    }
-  }, { signal });
-  return open;
-}
-
-// The account entry: a link to the sign-in, or who is signed in and the way out. `label` is how their
-// role is called, which only the server says: without one there is no line for it. `drawn` ends
-// the listeners of the panel when the entry is drawn again. With `painted`, the entry is already
-// in the page as it has to be, and stays.
-function renderAccount(user: User | null, label: Words | null, entry: () => Shown | undefined, drawn: AbortSignal, painted = false) {
-  const slot = document.getElementById('account')!;
-  const panel = document.getElementById('account-panel')!;
-  // Whoever had the keyboard on the entry, or in its panel, keeps it on what replaces it
-  const active = document.activeElement;
-  const inPanel = !!active && panel.contains(active);
-  const focused = inPanel || (!!active && active === document.getElementById('account-entry'));
-  // An open panel stays open while there is somebody to show in it
-  const wasOpen = !panel.hidden;
-  panel.hidden = true;
-  if (!user) {
-    panel.innerHTML = '';
-    if (!painted) {
-      slot.innerHTML = signInHtml(loginUrl());
-    }
-    const link = document.getElementById('account-entry') as HTMLAnchorElement;
-    // The address of the page may have changed since the link was drawn
-    ['pointerdown', 'focus', 'click'].forEach((type) => link.addEventListener(type, () => {
-      link.href = loginUrl();
-    }));
-    if (focused) {
-      link.focus();
-    }
-    return;
-  }
-
-  if (!painted) {
-    slot.innerHTML = html.account(user, t('account.of'), icon('user'));
-  }
-  const button = document.getElementById('account-entry')!;
-  const role = label ? `<div class="role">${esc(label[page.lang])}</div>` : '';
-  panel.innerHTML = `<div class="profile"><span class="picture">${html.avatar(user.avatar, icon('user'))}</span><div class="about"><div class="name" title="${esc(user.name)}">${esc(user.name)}</div>${role}</div></div>`
-    + `<form method="post" action="${LOGOUT}"><input type="hidden" name="next" id="account-next"><button type="submit">${icon('out')}${t('account.out')}</button></form>`;
-  // A picture that does not load gives way to the icon, in the entry and in its panel
-  for (const image of [button.querySelector('img'), panel.querySelector('img')]) {
-    const giveWay = () => {
-      image!.outerHTML = icon('user');
-    };
-    if (image?.complete && !image.naturalWidth) {
-      // It failed before this script came
-      giveWay();
-    } else {
-      image?.addEventListener('error', giveWay);
-    }
-  }
-  const open = popup(button, panel, () => {
-    (document.getElementById('account-next') as HTMLInputElement).value = logoutNext(entry(), location.href);
-  }, drawn);
-  if (wasOpen) {
-    open(true);
-  }
-  if (focused) {
-    (inPanel && wasOpen ? panel.querySelector('button')! : button).focus();
-  }
 }
 
 // A private page is of the session its server let in, whose mark came written in it. In another one
@@ -320,7 +233,7 @@ export function startMenu(path: string) {
     account?.abort();
     account = new AbortController();
     label = menuOf(user?.role)?.label ?? null;
-    renderAccount(user, label, () => entry, account.signal, isPainted);
+    renderAccount(user, label, () => logoutNext(entry, location.href), account.signal, isPainted);
   };
   drawAccount(user ? paintedUser === JSON.stringify(user) : paintedUser === undefined);
 
@@ -420,25 +333,7 @@ export function startMenu(path: string) {
   });
   whenChanged(ask);
 
-  const panel = document.getElementById('settings')!;
-  const button = document.getElementById('settings-button')!;
-  const renderSettings = () => {
-    const settings = readSettings().settings;
-    panel.innerHTML = Object.entries(SETTINGS).map(([key, options]) => `<div class="label">${t(`settings.${key}`)}</div><div class="button-group">${options.map((value) => {
-      const swatch = key === 'theme' ? `<span class="swatch">${SWATCHES[value].map((c) => `<i style="background:${c}"></i>`).join('')}</span>` : '';
-      const text = key === 'lang' ? LANGUAGE_NAMES[value as keyof typeof LANGUAGE_NAMES] : t(`settings.${value}`);
-      return `<button data-key="${key}" data-value="${value}" class="${settings[key as keyof Settings] === value ? 'current' : ''}">${swatch}${text}</button>`;
-    }).join('')}</div>`).join('');
-  };
-  const openSettings = popup(button, panel, renderSettings);
-  panel.addEventListener('click', (event) => {
-    const b = (event.target as Element).closest<HTMLElement>('button[data-key]');
-    if (!b) {
-      return;
-    }
-    saveSetting(b.dataset.key as keyof Settings, b.dataset.value!);
-    renderSettings();
-  });
+  const openSettings = startSettings();
 
   return (next: string) => {
     const shown = shownAt(next);

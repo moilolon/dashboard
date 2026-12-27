@@ -236,7 +236,11 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   entries.querySelectorAll = () => links;
   entries.querySelector = ((selector: string) => links.find((a) => (selector === 'a.current' ? a.className.includes('current') : selector === `a[href="${a.getAttribute('href')}"]`)) ?? null) as () => null;
   // The way out, inside the panel of the account
-  const signOut = new Element(accountPanel);
+  let signOut = new Element(accountPanel);
+  rewritten(accountPanel, () => {
+    signOut.parent = undefined;
+    signOut = new Element(accountPanel);
+  });
   accountPanel.querySelector = ((selector: string) => (selector === 'img' ? accountPanel.img : selector === 'button' ? signOut : null)) as () => null;
   account.querySelector = () => accountEntry;
   const saved: Record<string, string> = kept === null ? {} : { account: kept, ...(keptMenu === null ? {} : { menu: keptMenu }), ...(keptMark === null ? {} : { session: keptMark }) };
@@ -337,7 +341,9 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
     accountPanel,
     accountNext,
     saved,
-    signOut,
+    get signOut() {
+      return signOut;
+    },
     first,
     painted: beforeStart,
     show,
@@ -1001,6 +1007,80 @@ describe('the account entry', () => {
     new Element(page).click();
     assert.equal(accountPanel.hidden, true);
     assert.equal(accountEntry.attributes['aria-expanded'], 'false');
+  });
+
+  it('takes the sign-in back to the address of the moment it is used', async () => {
+    const drawn = await draw({ path: '/groceries/' });
+    const link = drawn.accountEntry as Element & { href?: string };
+    for (const type of ['pointerdown', 'focus', 'click']) {
+      const address = `https://dashboard.moilolon.com/groceries/?by=${type}`;
+      (globalThis.location as { href: string }).href = address;
+      link.dispatch(type);
+      assert.equal(link.href, `https://moilolon.com/login?next=${encodeURIComponent(address)}`);
+    }
+  });
+
+  it('has in its panel who it is and then the way out, and nothing without a visitor', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: { ...OWNER, avatar: null } });
+    assert.equal(drawn.accountPanel.innerHTML, `<div class="profile"><span class="picture">${icon('user')}</span><div class="about"><div class="name" title="Ana &lt;b&gt;">Ana &lt;b&gt;</div><div class="role">Owner</div></div></div>`
+    + `<form method="post" action="https://moilolon.com/logout"><input type="hidden" name="next" id="account-next"><button type="submit">${icon('out')}Sign out</button></form>`);
+    assert.equal(drawn.accountPanel.hidden, true);
+    assert.equal((await draw()).accountPanel.innerHTML, '');
+  });
+
+  it('closes and empties its panel when home says that there is nobody, with the keyboard on the sign-in', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    drawn.accountEntry.click();
+    drawn.signOut.focus();
+    drawn.home.user = null;
+    drawn.comeBack();
+    await answered();
+    assert.deepEqual([drawn.accountPanel.hidden, drawn.accountPanel.innerHTML], [true, '']);
+    assert.match(drawn.account.innerHTML, /^<a class="item" id="account-entry"/);
+    assert.equal(drawn.focused(), drawn.accountEntry);
+  });
+
+  it('stays open, with the keyboard where it was, when home says another name', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    drawn.accountEntry.click();
+    for (const [name, onEntry] of [['Eva', true], ['Bea', false]] as const) {
+      const before = drawn.accountEntry;
+      (onEntry ? before : drawn.signOut).focus();
+      drawn.home.user = { ...OWNER, name };
+      drawn.comeBack();
+      await answered();
+      assert.notEqual(drawn.accountEntry, before);
+      assert.match(drawn.accountPanel.innerHTML, new RegExp(`title="${name}"`));
+      assert.deepEqual([drawn.accountPanel.hidden, drawn.accountEntry.attributes['aria-expanded']], [false, 'true'], name);
+      assert.equal(drawn.focused(), onEntry ? drawn.accountEntry : drawn.signOut);
+    }
+  });
+
+  it('gives way to the user icon for a picture that failed before the script came', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    Object.assign(drawn.accountPanel.img!, { complete: true, naturalWidth: 0 });
+    drawn.home.user = { ...OWNER, name: 'Eva' };
+    drawn.comeBack();
+    await answered();
+    assert.equal(drawn.accountPanel.img!.outerHTML, icon('user'));
+    assert.equal(drawn.accountEntry.img!.outerHTML, '', 'the one of the entry has not failed');
+  });
+
+  it('leaves no listener behind when it is drawn again', async () => {
+    const drawn = await draw({ cookie: SIGNED, user: OWNER });
+    const count = () => ['click', 'keydown'].map((type) => drawn.page.listeners.filter((l) => l.type === type).length);
+    // One of the settings and one of the account
+    assert.deepEqual(count(), [2, 2]);
+    for (const name of ['Eva', 'Bea']) {
+      drawn.home.user = { ...OWNER, name };
+      drawn.comeBack();
+      await answered();
+      assert.deepEqual(count(), [2, 2], name);
+    }
+    drawn.home.user = null;
+    drawn.comeBack();
+    await answered();
+    assert.deepEqual(count(), [1, 1], 'only the settings have a panel then');
   });
 });
 
@@ -1961,5 +2041,79 @@ describe('the settings of the menu', () => {
     button.click();
     panel.click();
     assert.deepEqual(inPage, [button, panel]);
+  });
+
+  // What the panel shows: each label with its options, and a star on the chosen one
+  const drawnIn = (html: string) => html.split('<div class="label">').slice(1).map((group) => [
+    group.slice(0, group.indexOf('<')),
+    ...[...group.matchAll(/<button data-key="(\w+)" data-value="(\w+)" class="(current)?">(?:<span class="swatch">.*?<\/span>)?([^<]*)<\/button>/g)].map(([, key, value, chosen, text]) => `${key}=${value} ${text}${chosen ? ' *' : ''}`),
+  ]);
+
+  it('are drawn each time they open, with every option and the chosen ones marked', async () => {
+    const drawn = await draw();
+    assert.equal(drawn.settingsPanel.innerHTML, '', 'not before');
+    drawn.settingsButton.click();
+    assert.deepEqual(drawnIn(drawn.settingsPanel.innerHTML), [
+      ['Language', 'lang=en English *', 'lang=es Español'],
+      ['Theme', 'theme=cool Cool *', 'theme=warm Warm'],
+      ['Mode', 'mode=auto Auto *', 'mode=light Light', 'mode=dark Dark'],
+      ['Menu', 'menu=top Top', 'menu=side Side *'],
+      ['Width', 'width=narrow Narrow', 'width=full Full *'],
+    ]);
+    assert.match(drawn.settingsPanel.innerHTML, /<div class="button-group"><button data-key="theme" data-value="cool" class="current"><span class="swatch"><i style="background:#f5f6f8"><\/i>(<i style="background:#\w{6}"><\/i>){4}<\/span>Cool<\/button>/);
+    drawn.settingsButton.click();
+    // Another tab may have changed them since
+    drawn.saved.settings = '{"theme":"warm","menu":"top"}';
+    drawn.settingsButton.click();
+    assert.deepEqual(drawnIn(drawn.settingsPanel.innerHTML).flat().filter((text) => text.endsWith('*')), ['lang=en English *', 'theme=warm Warm *', 'mode=auto Auto *', 'menu=top Top *', 'width=full Full *']);
+  });
+
+  it('are in Spanish in a page in Spanish', async () => {
+    setLanguage('es');
+    try {
+      const drawn = await draw();
+      drawn.settingsButton.click();
+      assert.deepEqual(drawnIn(drawn.settingsPanel.innerHTML).map(([label]) => label), ['Idioma', 'Tema', 'Modo', 'Menú', 'Ancho']);
+      assert.match(drawn.settingsPanel.innerHTML, /class="current">Español</);
+    } finally {
+      setLanguage('en');
+    }
+  });
+
+  it('are kept as they are chosen: the language loads the page again, and the others do not', async () => {
+    const drawn = await draw();
+    drawn.settingsButton.click();
+    const choose = (key: string, value: string) => {
+      const option = new Element(drawn.settingsPanel);
+      option.dataset = { key, value };
+      option.click();
+    };
+    drawn.settingsPanel.click();
+    assert.equal(drawn.saved.settings, undefined, 'a click beside the options keeps nothing');
+    choose('theme', 'warm');
+    choose('width', 'narrow');
+    assert.deepEqual([JSON.parse(drawn.saved.settings), drawn.reloaded], [{ theme: 'warm', width: 'narrow' }, []]);
+    choose('lang', 'es');
+    assert.deepEqual([JSON.parse(drawn.saved.settings), drawn.reloaded], [{ theme: 'warm', width: 'narrow', lang: 'es' }, ['loaded']]);
+  });
+
+  it('close when another page is shown, and stay open when it is the same one', async () => {
+    const drawn = await draw();
+    drawn.settingsButton.click();
+    drawn.show('/');
+    assert.equal(drawn.settingsPanel.hidden, false);
+    drawn.show('/groceries/');
+    assert.deepEqual([drawn.settingsPanel.hidden, drawn.settingsButton.attributes['aria-expanded']], [true, 'false']);
+  });
+
+  it('do not open in an embedded page, which has no menu', async () => {
+    settings.embed = true;
+    try {
+      const drawn = await draw();
+      drawn.settingsButton.click();
+      assert.deepEqual([drawn.settingsPanel.hidden, drawn.settingsPanel.innerHTML, drawn.page.listeners.map((l) => l.type)], [true, '', []]);
+    } finally {
+      settings.embed = false;
+    }
   });
 });
