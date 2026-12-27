@@ -43,7 +43,9 @@ export function linesChart(box: HTMLElement, lines: Line[], options: LineOptions
     box.innerHTML = `<p class="empty">${t('chart.noData')}</p>`;
     return;
   }
-  const format = options.format ?? ((value: number) => fmt.money.format(value));
+  const written = options.format ?? ((value: number) => fmt.money.format(value));
+  // A value below zero that is written as zero goes without its sign: €0.00 and not -€0.00
+  const format = (value: number) => written(value < 0 && written(-value) === written(0) ? 0 : value);
   const single = lines.length === 1;
   const width = Math.max(box.clientWidth, 280);
   const height = options.height || 210;
@@ -57,9 +59,9 @@ export function linesChart(box: HTMLElement, lines: Line[], options: LineOptions
   let min = Math.min(...points.map((s) => s.value));
   let max = Math.max(...points.map((s) => s.value));
   const slack = (max - min || Math.abs(max) * 0.02 || 1) * 0.2;
-  // The axis only goes below zero when some value does
+  // The axis only goes below zero when some value does, and then above it only when another does
   min = min < 0 ? min - slack : Math.max(0, min - slack);
-  max += slack;
+  max = min < 0 && max <= 0 ? Math.min(0, max + slack) : max + slack;
   const x = (time: number) => m.left + ((time - t0) / (t1 - t0)) * (width - m.left - m.right);
   const y = (v: number) => m.top + (1 - (v - min) / (max - min)) * (height - m.top - m.bottom);
 
