@@ -1989,6 +1989,8 @@ describe('going to another page', () => {
     (globalThis.location as { href: string }).href = 'https://dashboard.moilolon.com/groceries/';
     drawn.accountEntry.click();
     assert.equal((drawn.accountNext as Element & { value?: string }).value, 'https://dashboard.moilolon.com/groceries/');
+    drawn.show('/groceries/index.html');
+    assert.equal(drawn.accountPanel.hidden, false);
   });
 
   it('closes the panel of the account as it was last drawn', async () => {
