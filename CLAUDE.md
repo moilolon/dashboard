@@ -20,8 +20,8 @@ the process).
   formats), `strings.ts` (every public text, by key, in English and Spanish), `panels.ts`
   (the public panels), `menu-markup.ts`,
   `menu.ts` (the life of the menu: its entries, and what is asked of home and of the server), with its
-  parts in `menu-account.ts` (the account entry, and how a button opens its panel) and
-  `menu-settings.ts` (the panel of the settings), `navigation.ts`,
+  parts in `menu-account.ts` (the account entry), `menu-settings.ts` (the panel of the settings) and
+  `menu-popup.ts` (how a button opens its panel, for both), `navigation.ts`,
   `charts.ts` (hand-written SVG, no libraries: lines of dates and values, written as money unless
   the chart is given another `format`, and bars of counts; it imports nothing of the prices),
   `panel.ts` (what every panel draws and does the same way: the cards of the figures, the button of

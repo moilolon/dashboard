@@ -2,7 +2,7 @@
 // is in settings.ts.
 
 import { t } from './format.ts';
-import { popup } from './menu-account.ts';
+import { popup } from './menu-popup.ts';
 import { LANGUAGE_NAMES, readSettings, saveSetting, SETTINGS, SWATCHES, type Settings } from './settings.ts';
 
 /** Starts the panel of the settings, and returns what opens it or closes it. */

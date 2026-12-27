@@ -4,7 +4,7 @@ import { startSettings } from './menu-settings.ts';
 import { SETTINGS } from './settings.ts';
 
 // Only what the panel of the settings touches, without the rest of the menu. How a button opens its
-// panel is in menu-account.test.ts
+// panel is in menu-popup.test.ts
 class Part extends EventTarget {
   hidden = true;
   innerHTML = '';

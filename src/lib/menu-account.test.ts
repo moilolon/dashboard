@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { setLanguage } from './format.ts';
-import { popup, renderAccount } from './menu-account.ts';
+import { renderAccount } from './menu-account.ts';
 import { icon } from './menu-markup.ts';
 import type { User } from './session.ts';
 
-// Only what these two functions touch, without the rest of the menu (menu.test.ts starts it whole)
+// Only what the account entry touches, without the rest of the menu (menu.test.ts starts it whole). How a
+// button opens its panel is in menu-popup.test.ts
 class Part extends EventTarget {
   hidden = false;
   innerHTML = '';
@@ -35,12 +36,11 @@ class Part extends EventTarget {
 
 let page: Part & { activeElement?: Part; getElementById?: (id: string) => Part };
 let ids: Record<string, Part>;
-const as = (part: Part) => part as unknown as HTMLElement;
 
 /** Something that happens in a part and goes up to the page. */
-function happen(type: string, part: Part, more: { key?: string } = {}) {
-  const path = part === page ? [page] : [part, page];
-  path.forEach((target) => target.dispatchEvent(Object.assign(new Event(type), { composedPath: () => path }, more)));
+function happen(type: string, part: Part) {
+  const path = [part, page];
+  path.forEach((target) => target.dispatchEvent(Object.assign(new Event(type), { composedPath: () => path })));
 }
 
 beforeEach(() => {
@@ -53,67 +53,6 @@ beforeEach(() => {
   for (const [name, value] of Object.entries({ document: page, location: { href: 'https://dashboard.example.com/?a=1' } })) {
     Object.defineProperty(globalThis, name, { value, configurable: true });
   }
-});
-
-describe('a button and its panel', () => {
-  let button: Part;
-  let panel: Part;
-  let openings: number;
-  const state = () => [!panel.hidden, button.attributes['aria-expanded'], openings];
-  const start = (signal?: AbortSignal) => popup(as(button), as(panel), () => openings++, signal);
-
-  beforeEach(() => {
-    [button, panel, openings] = [new Part(), new Part(), 0];
-    panel.hidden = true;
-  });
-
-  it('open and close with the button, and say each time that it opens', () => {
-    start();
-    for (const expected of [[true, 'true', 1], [false, 'false', 1], [true, 'true', 2]]) {
-      happen('click', button);
-      assert.deepEqual(state(), expected);
-    }
-  });
-
-  it('close with a click outside and not with one inside', () => {
-    start();
-    happen('click', button);
-    happen('click', panel);
-    assert.deepEqual(state(), [true, 'true', 1]);
-    happen('click', new Part());
-    assert.deepEqual(state(), [false, 'false', 1]);
-  });
-
-  it('close with Escape, which goes back to the button only if they were open', () => {
-    start();
-    happen('keydown', page, { key: 'Escape' });
-    assert.equal(page.activeElement, undefined);
-    happen('click', button);
-    happen('keydown', page, { key: 'Tab' });
-    assert.equal(panel.hidden, false);
-    happen('keydown', page, { key: 'Escape' });
-    assert.deepEqual(state(), [false, 'false', 1]);
-    assert.equal(page.activeElement, button);
-  });
-
-  it('are opened and closed by whoever started them', () => {
-    const open = start();
-    open(true);
-    assert.deepEqual(state(), [true, 'true', 1]);
-    open(false);
-    assert.deepEqual(state(), [false, 'false', 1]);
-  });
-
-  it('hear nothing more once their signal ends', () => {
-    const drawn = new AbortController();
-    const open = start(drawn.signal);
-    open(true);
-    drawn.abort();
-    happen('click', button);
-    happen('click', new Part());
-    happen('keydown', page, { key: 'Escape' });
-    assert.deepEqual(state(), [true, 'true', 1]);
-  });
 });
 
 describe('the account entry by itself', () => {
