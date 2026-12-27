@@ -25,8 +25,8 @@ export function renderAccount(user: User | null, label: Words | null, next: () =
   const focused = inPanel || (!!active && active === document.getElementById('account-entry'));
   // An open panel stays open while there is somebody to show in it
   const wasOpen = !panel.hidden;
-  panel.hidden = true;
   if (!user) {
+    panel.hidden = true;
     panel.innerHTML = '';
     if (!painted) {
       slot.innerHTML = signInHtml(loginUrl());
