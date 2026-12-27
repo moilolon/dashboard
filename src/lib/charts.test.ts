@@ -105,6 +105,39 @@ describe('a line chart', () => {
     assert.equal(pointed(), '2 Jan 26 · Kitchen 22.0 °C · Hall 21.0 °C');
   });
 
+  it('keeps every point below zero inside the frame, with the axis from the lowest to the highest', () => {
+    for (const [name, values, labels] of [
+      ['on both sides of zero', [-5, 10, 0], ['-8.0 °C', '2.5 °C', '13.0 °C']],
+      ['all below', [-10, -20, -15], ['-22.0 °C', '-15.0 °C', '-8.0 °C']],
+      ['all the same', [-10, -10], ['-10.0 °C', '-10.0 °C', '-10.0 °C']],
+    ] as const) {
+      const { box, axis } = newBox();
+      lineChart(box, values.map((value, i) => ({ date: `2026-01-0${i + 1}`, value })), { format: degrees });
+      assert.deepEqual(axis(), labels, name);
+      const heights = [...box.innerHTML.match(/ d="([^"]*)"/)![1].matchAll(/[,V]([^HV]+)/g)].map((m) => Number(m[1]));
+      assert.equal(heights.length, values.length, name);
+      // The frame goes from 10, at the top, to 188
+      assert.ok(heights.every((y) => y >= 10 && y <= 188), `${name}: ${heights}`);
+    }
+  });
+
+  it('puts the lower values of the axis at the bottom, also for a single one below zero', () => {
+    const { box, axis } = newBox();
+    lineChart(box, series(['2026-01-01', -10]), { format: (value) => value.toFixed(2) });
+    assert.deepEqual(axis(), ['-10.04', '-10.00', '-9.96']);
+  });
+
+  it('starts its axis at zero, and no lower, when no value is below', () => {
+    const { box } = newBox();
+    lineChart(box, series(['2026-01-01', 0], ['2026-01-03', 10], ['2026-01-05', 5]), { format: degrees });
+    assert.equal(box.innerHTML, `<svg viewBox="0 0 600 210" role="img" aria-label="Trend">
+    <g class="axis"><line class="grid-y" x1="54" x2="588" y1="188" y2="188"/><text x="46" y="191" text-anchor="end">0.0 °C</text><line class="grid-y" x1="54" x2="588" y1="99" y2="99"/><text x="46" y="102" text-anchor="end">6.0 °C</text><line class="grid-y" x1="54" x2="588" y1="10" y2="10"/><text x="46" y="13" text-anchor="end">12.0 °C</text><text x="54" y="205">1 Jan 26</text><text x="588" y="205" text-anchor="end">5 Jan 26</text></g>
+    <path class="line " d="M54,188H321V39.66666666666666H588V113.83333333333331H588"/><circle class="mark " r="4" cx="321" cy="39.66666666666666"/>
+    <line class="cursor" y1="10" y2="188" visibility="hidden"/>
+    <rect x="54" y="10" width="534" height="178" fill="transparent"/>
+  </svg><div class="tip" hidden></div>`);
+  });
+
   it('writes money when it is not told, in the language of the page', () => {
     for (const [lang, values, tip] of [
       ['en', ['€19.60', '€21.00', '€22.40'], '€22.00 · since 2 Jan 26'],
