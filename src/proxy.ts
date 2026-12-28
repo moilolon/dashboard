@@ -35,8 +35,8 @@ export async function proxy(request: NextRequest) {
   return away;
 }
 
-// The headers with which the page would run, as updateSession left them in its response: the renewed
-// cookie, and whether Supabase was out of reach
+// The headers with which the page would run, as updateSession left them in its response: the cookies
+// after the renewal, and whether Supabase was out of reach
 const FORWARDED = 'x-middleware-request-';
 
 /** The role in a token whose signature was verified (null without one), or undefined without a session. */

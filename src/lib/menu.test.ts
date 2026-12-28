@@ -5,7 +5,7 @@ import { logoutNext, startMenu } from './menu.ts';
 import { readCookie, SESSION_COOKIE, sessionMark, UNMARKED } from './home.ts';
 import { type Group, html, icon, menuMarkup, paintMenu, PUBLIC_MENU, type Words } from './menu-markup.ts';
 import { entryAt } from './panels.ts';
-import { enterPanel, labelOf, mayEnter, menuOf, panelOf, PRIVATE_MENU, type PrivateGroup, privateMenuScript, roleToEnter, ROLES, titleToEnter } from './private-menu.ts';
+import { enterPanel, labelOf, mayEnter, menuOf, panelOf, PRIVATE_MENU, type PrivateGroup, privateMenuScript, ROLES, titleToEnter } from './private-menu.ts';
 import { rememberedKeys, toUser, type User } from './session.ts';
 
 // What the server says of a role, as its answer has it and as a browser keeps it: now, unless `at` is
@@ -322,7 +322,8 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
     // The mark that came with the request, which the browser may no longer have when the page arrives
     const mark = served ?? sessionMark(cookie);
     ids['private-menu'].dataset = { path: panelOf(path, catalogue).path, ...(mark === null ? {} : { mark }) };
-    new Function('document', privateMenuScript(path, servedTo ?? roleToEnter(user?.role, path, catalogue), catalogue, roles))(globalThis.document);
+    const { roles: allowed } = panelOf(path, catalogue);
+    new Function('document', privateMenuScript(path, servedTo ?? allowed.find((role) => role === user?.role) ?? allowed[0], catalogue, roles))(globalThis.document);
   }
   const beforeStart = { account: account.innerHTML, groups: entries.innerHTML, entry: accountEntry, links, address: (accountEntry as Element & { href?: string }).href };
   const show = startMenu(path);
@@ -745,36 +746,55 @@ describe('the private panels of two roles', () => {
     assert.ok(!mayEnter('owner', '/p/', []), 'nor to anybody without panels');
   });
 
-  it('have a gate that asks for the role of the visitor when it may enter, and for another otherwise', () => {
-    assert.equal(roleToEnter('family', '/p/shared/', catalogue), 'family');
-    assert.equal(roleToEnter('owner', '/p/shared/', catalogue), 'owner');
-    for (const role of ['owner', 'viewer', '', null, undefined]) {
-      assert.equal(roleToEnter(role, '/p/chores/', catalogue), 'family');
+  // The package reads the session of a request and sends away whoever has none of the roles asked for:
+  // one, or a list, compared whole. Here it is given by hand; through the real one go messages.test.ts,
+  // with the panels of the site, and private-menu.test.ts, with one of several roles
+  const packageFor = (role: string | null | undefined) => {
+    const session = role === undefined ? null : { userId: 'a', email: undefined, role, claims: {} };
+    const asked: (string | readonly string[])[] = [];
+    return {
+      asked,
+      getSession: async () => session,
+      requireRole: async (wanted: string | readonly string[]) => {
+        asked.push(wanted);
+        if (!session) {
+          throw new Error('sign in');
+        }
+        if (session.role === null || ![wanted].flat().includes(session.role)) {
+          throw new Error('no access');
+        }
+        return session;
+      },
+    };
+  };
+
+  it('have a gate that asks once, for the whole list of roles of the panel, whoever comes', async () => {
+    for (const [path, list] of [['/p/ledger/', ['owner']], ['/p/shared/', ['owner', 'family']], ['/p/chores/2026/', ['family']]] as const) {
+      for (const role of ['owner', 'family', 'viewer', null, undefined]) {
+        const auth = packageFor(role);
+        await enterPanel(path, catalogue, auth).catch(() => {});
+        assert.deepEqual(auth.asked, [list], `${path} as ${role}`);
+      }
     }
-    assert.throws(() => roleToEnter('owner', '/p/unknown/', catalogue), /not in the catalogue/);
+    // The types ask for one role at least. A list with none is for nobody
+    const closed = [group({ ...entry('closed', ['owner']), roles: [] as unknown as [string] })];
+    for (const role of ['owner', 'undefined', '', null]) {
+      const auth = packageFor(role);
+      await assert.rejects(enterPanel('/p/closed/', closed, auth), /no access/, `${role}`);
+      assert.deepEqual(auth.asked, [[]]);
+    }
   });
 
-  // The package reads the session of a request and sends away whoever has not the role asked for. Here
-  // it is given by hand; messages.test.ts goes through the real one
   it('let in at their gate only their roles, whom it names, and give the title to nobody else', async () => {
     const visit = async (role: string | null | undefined, path: string) => {
-      const session = role === undefined ? null : { userId: 'a', email: undefined, role, claims: {} };
-      const auth = {
-        getSession: async () => session,
-        requireRole: async (asked: string) => {
-          if (session?.role !== asked) {
-            throw new Error(session ? 'no access' : 'sign in');
-          }
-          return session;
-        },
-      };
+      const auth = packageFor(role);
       const gate = await enterPanel(path, catalogue, auth).then((entered) => entered.role, (error: Error) => error.message);
       return [gate, await titleToEnter(path, 'The title', catalogue, auth).catch((error: Error) => error.message)];
     };
     for (const [path, , role] of PAGES) {
       assert.deepEqual(await visit(role, path), [role, 'The title'], `${path} as ${role}`);
     }
-    for (const [path, role] of [['/p/ledger/', 'family'], ['/p/ledger/2026/', 'family'], ['/p/chores/', 'owner'], ['/p/chores/2026/', 'owner'], ['/p/shared/', 'viewer'], ['/p/shared/', null]] as const) {
+    for (const [path, role] of [['/p/ledger/', 'family'], ['/p/ledger/2026/', 'family'], ['/p/chores/', 'owner'], ['/p/chores/2026/', 'owner'], ['/p/shared/', 'viewer'], ['/p/shared/', 'own'], ['/p/shared/', null]] as const) {
       assert.deepEqual(await visit(role, path), ['no access', undefined], `${path} as ${role}`);
     }
     assert.deepEqual(await visit(undefined, '/p/shared/'), ['sign in', undefined]);
@@ -1264,7 +1284,7 @@ describe('what was kept in another session', () => {
   });
 
   it('is told from the same session, drawn at once and left as it is, as after a renewed token', async () => {
-    // A renewal changes the httpOnly cookie alone: the mark is the same
+    // A renewal changes only cookies that are httpOnly: the mark is the same
     const drawn = await draw({ cookie: session('a1'), user: OWNER, kept, keptMark: 'a1' });
     assert.match(drawn.painted.account, /class="who">Ana/);
     assert.match(drawn.painted.groups, /messages/);

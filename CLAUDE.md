@@ -149,7 +149,8 @@ the process).
   the address and the cookie are in `src/lib/home.ts`); the private entries are asked for after its
   answer, when they are not kept. The last answer (name, avatar and role) stays in `localStorage`,
   and the menu is drawn from it until home answers. It is forgotten without the cookie, on *Sign
-  out* and when home says there is nobody; when home does not answer, it stays.
+  out* and when home says there is nobody; when home does not answer, or says that it cannot know
+  (a 503, as for a renewal the hook refuses), it stays.
   - What is kept (name and menu) belongs to one session: its mark, the value of `moilolon-session`,
     goes beside it (`session` in `localStorage`), and with another mark nothing kept is drawn and it
     is forgotten: before the first paint, at a change of panel, and when the page is brought back, its
