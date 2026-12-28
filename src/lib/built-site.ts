@@ -4,9 +4,10 @@
 import { spawn } from 'node:child_process';
 import { freePort } from './free-port.ts';
 
-// Only one that hangs takes this long: one that exits says so at once. With two runs of the tests on a
-// busy machine, a good one was seen to need over 20
-const LIMIT_SECONDS = 60;
+// Only one that hangs takes this long: one that exits says so at once. A good one takes 3 s, and over 20
+// with two runs of the tests on a busy machine. Windows may also hold up the processes that start while
+// others write many files (an install, a build): a good one was seen to need over 60
+const LIMIT_SECONDS = 180;
 // The server closes a connection that nothing uses for 5 s, and a test held up by a busy machine may ask
 // through it just then, which fails. This is longer than any test: the server is killed before
 const KEEP_ALIVE_MS = 600_000;
