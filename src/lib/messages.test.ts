@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { authMatcher } from '@moilolon/auth';
 import { NextRequest } from 'next/server.js';
 import { config, proxy } from '../proxy.ts';
-import { freePort } from './free-port.ts';
+import { startBuiltSite } from './built-site.ts';
 import { startMessages } from './messages.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
 import { labelOf, mayEnter, menuOf, MESSAGES_PATH, PRIVATE_MENU, privateMenuScript, ROLES } from './private-menu.ts';
@@ -191,49 +191,11 @@ describe('/p/messages, as built', { skip }, () => {
         answer(401, { code: 'bad_jwt', message: 'invalid JWT' });
       }
     });
+    // As in built-site.ts: it never closes a connection that the site may be about to use
+    supabase.keepAliveTimeout = 0;
     await new Promise<void>((done) => supabase.listen(0, '127.0.0.1', done));
 
-    const port = await freePort();
-    BASE = `http://localhost:${port}`;
-    env = {
-      ...process.env,
-      SUPABASE_URL: `http://127.0.0.1:${(supabase.address() as AddressInfo).port}`,
-      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
-      AUTH_ALLOWED_HOSTS: `localhost:${port}`,
-      AUTH_COOKIE_DOMAIN: '',
-      AUTH_LOGIN_URL: '',
-    };
-    let failure: string | undefined;
-    server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(port)], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    // The end of what it writes, to say why it exited. Reading it also keeps the pipes from filling
-    let output = '';
-    for (const stream of [server.stdout!, server.stderr!]) {
-      stream.on('data', (chunk) => {
-        output = (output + chunk).slice(-4000);
-      });
-    }
-    server.on('error', (error) => {
-      failure = `next start could not be spawned: ${error.message}`;
-    });
-    // 'close' and not 'exit': by then all its output has been read
-    server.on('close', (code, signal) => {
-      failure ??= `next start exited before it answered (code ${code}${signal ? `, signal ${signal}` : ''}):\n${output}`;
-    });
-    const deadline = Date.now() + 20000;
-    while (Date.now() < deadline) {
-      if (failure) {
-        throw new Error(failure);
-      }
-      try {
-        if ((await fetch(BASE + '/', { signal: AbortSignal.timeout(1000) })).ok) {
-          return;
-        }
-      } catch {
-        // Not listening yet
-      }
-      await new Promise((done) => setTimeout(done, 200));
-    }
-    throw new Error(failure ?? 'next start did not answer within 20 seconds');
+    ({ base: BASE, env, server } = await startBuiltSite(`http://127.0.0.1:${(supabase.address() as AddressInfo).port}`));
   });
 
   after(() => {
