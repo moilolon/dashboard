@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { before, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import { page as settings, setLanguage } from './format.ts';
 import { logoutNext, startMenu } from './menu.ts';
 import { readCookie, SESSION_COOKIE, sessionMark, UNMARKED } from './home.ts';
@@ -366,6 +366,9 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
 const OWNER: User = { name: 'Ana <b>', avatar: 'https://example.com/a.png', role: 'owner' };
 const SIGNED = 'moilolon-session=1';
 const answered = () => new Promise((done) => setTimeout(done, 10));
+// A menu goes on after its test with the answers that were on their way, and what it reads and asks then
+// is the page of the next test: they arrive before that one starts
+afterEach(answered);
 const shown = (drawn: { entries: Element }) => drawn.entries.innerHTML;
 const current = (drawn: { links: () => Element[] }) => drawn.links().filter((a) => a.className.includes('current')).map((a) => a.getAttribute('href'));
 
@@ -1971,6 +1974,33 @@ describe('going to another page', () => {
     assert.equal(drawn.asked.length, 2, 'the same page is not another one');
   });
 
+  // The answers may come in another order than the pages were shown
+  it('takes only what home answers the last page, whenever the one before it is answered', async () => {
+    for (const order of ['before', 'after']) {
+      let open = () => {};
+      const held = new Promise<void>((done) => (open = done));
+      const drawn = await draw({ cookie: 'moilolon-session=a1', user: OWNER, held });
+      const [viewer, drawnFirst] = [{ name: 'Eve', avatar: null, role: 'viewer' }, drawn.account.innerHTML];
+      let openLast = () => {};
+      Object.assign(drawn.home, { user: viewer, held: new Promise<void>((done) => (openLast = done)) });
+      drawn.show('/groceries/');
+      if (order === 'before') {
+        open();
+        await answered();
+        assert.equal(drawn.account.innerHTML, drawnFirst, 'home has not answered the last page');
+        assert.deepEqual(drawn.saved, {});
+      }
+      openLast();
+      await answered();
+      open();
+      await answered();
+      assert.equal(drawn.asked.length, 2, order);
+      assert.match(drawn.account.innerHTML, /class="who">Eve</, order);
+      assert.doesNotMatch(shown(drawn), /messages/, order);
+      assert.deepEqual(undated(drawn.saved), { account: JSON.stringify(viewer), session: 'a1', menu: NONE }, order);
+    }
+  });
+
   it('takes out what home no longer gives', async () => {
     const drawn = await draw({ cookie: SIGNED, user: OWNER });
     drawn.home.user = null;
@@ -2051,9 +2081,10 @@ describe('the settings of the menu', () => {
   let elsewhere: Element;
   let saved: Record<string, string>;
   // What reaches the page, as the menu of the switcher of nav.js needs to close itself
-  const inPage: Element[] = [];
+  let inPage: Element[];
 
-  before(async () => {
+  beforeEach(async () => {
+    inPage = [];
     ({ page, settingsPanel: panel, settingsButton: button, saved } = await draw());
     elsewhere = new Element(page);
     page.addEventListener('click', (event) => inPage.push(event.target));
@@ -2085,11 +2116,9 @@ describe('the settings of the menu', () => {
     assert.equal(JSON.parse(saved.settings).mode, 'dark');
     assert.match(panel.innerHTML, /data-value="dark" class="current"/);
     assert.equal(panel.hidden, false);
-    button.click();
   });
 
   it('let their clicks reach the page, so the site switcher closes', () => {
-    inPage.length = 0;
     button.click();
     panel.click();
     assert.deepEqual(inPage, [button, panel]);

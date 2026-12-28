@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -7,7 +6,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { authMatcher } from '@moilolon/auth';
 import { NextRequest } from 'next/server.js';
 import { config, proxy } from '../proxy.ts';
-import { freePort } from './free-port.ts';
+import { startBuiltSite, startPageAlone } from './built-site.ts';
 import { startMessages } from './messages.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
 import { labelOf, mayEnter, menuOf, MESSAGES_PATH, PRIVATE_MENU, privateMenuScript, ROLES } from './private-menu.ts';
@@ -132,7 +131,7 @@ describe('the proxy', () => {
 
 describe('/p/messages, as built', { skip }, () => {
   let supabase: Server;
-  let server: ChildProcess | undefined;
+  let end: (() => Promise<void>) | undefined;
   let env: NodeJS.ProcessEnv;
   let key: CryptoKeyPair;
   let rows: unknown[] | null;
@@ -145,7 +144,7 @@ describe('/p/messages, as built', { skip }, () => {
   let refusal: { status: number; body: unknown };
   let renewals: number;
   // Every request but those of the session, whatever it asks for
-  let asked: { url: string; body: string; apikey: unknown; authorization: unknown; prefer: unknown }[];
+  let asked: { url: string; body: string; apikey: unknown; authorization: unknown; prefer: unknown }[] = [];
   // Whether one asks for a table or a function, also from inside another (`?select=id,contact_messages(*)`)
   const asksFor = (table: string) => asked.some(({ url, body }) => new RegExp(`\\b${table}\\b`).test(decodeURIComponent(url) + body));
 
@@ -191,53 +190,15 @@ describe('/p/messages, as built', { skip }, () => {
         answer(401, { code: 'bad_jwt', message: 'invalid JWT' });
       }
     });
+    // As in built-site.ts: it never closes a connection that the site may be about to use
+    supabase.keepAliveTimeout = 0;
     await new Promise<void>((done) => supabase.listen(0, '127.0.0.1', done));
 
-    const port = await freePort();
-    BASE = `http://localhost:${port}`;
-    env = {
-      ...process.env,
-      SUPABASE_URL: `http://127.0.0.1:${(supabase.address() as AddressInfo).port}`,
-      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
-      AUTH_ALLOWED_HOSTS: `localhost:${port}`,
-      AUTH_COOKIE_DOMAIN: '',
-      AUTH_LOGIN_URL: '',
-    };
-    let failure: string | undefined;
-    server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--port', String(port)], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    // The end of what it writes, to say why it exited. Reading it also keeps the pipes from filling
-    let output = '';
-    for (const stream of [server.stdout!, server.stderr!]) {
-      stream.on('data', (chunk) => {
-        output = (output + chunk).slice(-4000);
-      });
-    }
-    server.on('error', (error) => {
-      failure = `next start could not be spawned: ${error.message}`;
-    });
-    // 'close' and not 'exit': by then all its output has been read
-    server.on('close', (code, signal) => {
-      failure ??= `next start exited before it answered (code ${code}${signal ? `, signal ${signal}` : ''}):\n${output}`;
-    });
-    const deadline = Date.now() + 20000;
-    while (Date.now() < deadline) {
-      if (failure) {
-        throw new Error(failure);
-      }
-      try {
-        if ((await fetch(BASE + '/', { signal: AbortSignal.timeout(1000) })).ok) {
-          return;
-        }
-      } catch {
-        // Not listening yet
-      }
-      await new Promise((done) => setTimeout(done, 200));
-    }
-    throw new Error(failure ?? 'next start did not answer within 20 seconds');
+    ({ base: BASE, env, end } = await startBuiltSite(`http://127.0.0.1:${(supabase.address() as AddressInfo).port}`));
   });
 
-  after(() => {
-    server?.kill();
+  after(async () => {
+    await end?.();
     // The read left hanging keeps its connection open
     supabase?.closeAllConnections();
     supabase?.close();
@@ -592,31 +553,14 @@ describe('/p/messages, as built', { skip }, () => {
   // runs. Here the built page answers by itself, as if the proxy let everybody through: its own gate
   // is what has to stop them (rule 1 of docs/plan.md)
   for (const { path, roles } of PANELS) describe(`${path} alone, without the proxy`, () => {
-    let alone: ChildProcess | undefined;
     let address: string;
+    let endAlone: (() => Promise<void>) | undefined;
 
     before(async () => {
-      alone = spawn(process.execPath, ['src/lib/page-alone.ts', path], { env: { ...env, NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-      const port = await new Promise<string>((done, fail) => {
-        let output = '';
-        for (const stream of [alone!.stdout!, alone!.stderr!]) {
-          stream.on('data', (chunk) => {
-            output = (output + chunk).slice(-4000);
-            const written = output.match(/^port (\d+)$/m);
-            if (written) {
-              done(written[1]);
-            }
-          });
-        }
-        alone!.on('error', fail);
-        alone!.on('close', () => fail(new Error(`the page exited before it answered:\n${output}`)));
-      });
-      address = `http://127.0.0.1:${port}${path}`;
+      ({ address, end: endAlone } = await startPageAlone(path, env));
     });
 
-    after(() => {
-      alone?.kill();
-    });
+    after(() => endAlone?.());
 
     const visit = async (token?: string, expired = false) => {
       const response = await fetch(address, { redirect: 'manual', headers: token ? { cookie: cookie(token, expired) } : {} });
