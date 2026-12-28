@@ -747,7 +747,8 @@ describe('the private panels of two roles', () => {
   });
 
   // The package reads the session of a request and sends away whoever has none of the roles asked for:
-  // one, or a list, compared whole. Here it is given by hand; messages.test.ts goes through the real one
+  // one, or a list, compared whole. Here it is given by hand; through the real one go messages.test.ts,
+  // with the panels of the site, and private-menu.test.ts, with one of several roles
   const packageFor = (role: string | null | undefined) => {
     const session = role === undefined ? null : { userId: 'a', email: undefined, role, claims: {} };
     const asked: (string | readonly string[])[] = [];
