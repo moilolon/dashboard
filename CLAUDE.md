@@ -76,9 +76,9 @@ the process).
       for one with no fault: they go in the texts of the panel.
   - The menu of a role comes from `/p/menu/` (`src/app/p/menu/route.ts`), which checks the session by
     itself and says whom it answers for: 200 `{ role, label, menu }`; 403 `{ role, label, menu: null }`
-    to a role that has no private panel; and 401 `{ menu: null }` without a session. `label` is the name
-    of the role in both languages (`labelOf`, in `private-menu.ts`), null for one that the site does not
-    know. No cache keeps it.
+    to a role that has no private panel; and 401 `{ menu: null }` without a session, or when it could not
+    be known. `label` is the name of the role in both languages (`labelOf`, in `private-menu.ts`), null
+    for one that the site does not know. No cache keeps it.
   - `menu.ts` asks for it once and keeps the answer in `localStorage` (`menu`: `{ role, label, at, groups }`,
     of the session whose mark is beside it), from where the inline script draws it in the next page, once its
     shape is checked. It asks when home has said that the visitor has a role and nothing is kept of that role
@@ -126,8 +126,10 @@ the process).
   empty body: the redirect of a page has one, where Next names the scripts and the styles of the page.
   Where there is no panel it lets through only a role that may enter all of them, so that no other
   learns which addresses exist. It is not the gate: the page checks the session again (`enterPanel`)
-  and never trusts the proxy. The script of a private page can be
-  downloaded by whoever has its address, which nothing gives without a session; its texts are not in
+  and lets nobody in on the word of the proxy. It takes from it the cookies as the renewal left them,
+  whose token it verifies, the address asked for, and that Supabase did not answer or refused the
+  renewal, which can keep a visitor out of that request but let nobody in. The script of a private page
+  can be downloaded by whoever has its address, which nothing gives without a session; its texts are not in
   it, as the server sends them with the page. Every other address must keep coming from the build.
 - **`/p/messages`** is the one private page: the contact messages of portfolio's form, read from
   Supabase on the server (`src/lib/messages-data.ts`) with the visitor's own session, under the
