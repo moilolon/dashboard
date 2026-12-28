@@ -9,9 +9,9 @@ import { mayEnter } from './lib/private-menu.ts';
 // tells it which address was asked for, for the ?next= of the sign-in. It also sends away whoever may
 // not enter there, as the catalogue of private panels says, with no body: the redirect of the page
 // itself comes with one that Next writes, where the scripts and the styles of the page are named. The
-// page checks the session again by itself (enterPanel) and never trusts this. The public pages and
-// prices.json stay out of the matcher: they come from the build, with no function. It lives in src/
-// beside app/: Next ignores it at the root.
+// page checks the session again by itself (enterPanel) and lets nobody in on the word of this. The
+// public pages and prices.json stay out of the matcher: they come from the build, with no function. It
+// lives in src/ beside app/: Next ignores it at the root.
 export async function proxy(request: NextRequest) {
   const response = await updateSession(request);
   // The menu is asked for by a script, and says by itself who may have it
@@ -36,7 +36,8 @@ export async function proxy(request: NextRequest) {
 }
 
 // The headers with which the page would run, as updateSession left them in its response: the cookies
-// after the renewal, and whether Supabase was out of reach or refused it. None of them goes in the redirect
+// after the renewal, and whether Supabase was out of reach or refused it. The redirect takes none of
+// them: the cookies go in it as Set-Cookie
 const FORWARDED = 'x-middleware-request-';
 
 /** The role in a token whose signature was verified (null without one), or undefined without a session. */
