@@ -85,12 +85,6 @@ export function mayEnter(role: string | null | undefined, address: string, catal
   return !!role && asked.length > 0 && asked.every((e) => e.roles.includes(role));
 }
 
-/** The role that the gate of the panel at `path` asks for, given the visitor's: theirs when it may enter, or one that may. */
-export function roleToEnter(role: string | null | undefined, path: string, catalogue: Catalogue = PRIVATE_MENU) {
-  const { roles } = panelOf(path, catalogue);
-  return role && roles.includes(role) ? role : roles[0];
-}
-
 // Who is there and who may go on, as the package says. The tests give others
 const auth = { getSession, requireRole };
 
@@ -98,10 +92,10 @@ const auth = { getSession, requireRole };
  * The gate of the private page at `path`, the first thing it does: without a session, the sign-in;
  * with a role that may not enter, «no access». It gives the role of whoever entered.
  */
-export async function enterPanel(path: string, catalogue: Catalogue = PRIVATE_MENU, { getSession, requireRole }: Pick<typeof auth, 'getSession' | 'requireRole'> = auth): Promise<{ role: string }> {
-  const role = roleToEnter((await getSession())?.role, path, catalogue);
-  await requireRole(role);
-  return { role };
+export async function enterPanel(path: string, catalogue: Catalogue = PRIVATE_MENU, { requireRole }: Pick<typeof auth, 'requireRole'> = auth): Promise<{ role: string }> {
+  const { role } = await requireRole(panelOf(path, catalogue).roles);
+  // Never null: the package lets in only a role of the list
+  return { role: role! };
 }
 
 /**
