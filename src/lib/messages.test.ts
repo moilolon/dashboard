@@ -141,6 +141,9 @@ describe('/p/messages, as built', { skip }, () => {
   // 'hang' never answers the read, 'drop' cuts its connection and 'null' answers with no list
   let fault: 'hang' | 'drop' | 'null' | undefined;
   let refresh: (() => Promise<Record<string, unknown>>) | undefined;
+  // What Supabase refuses a renewal with, and how many it was asked for
+  let refusal: { status: number; body: unknown };
+  let renewals: number;
   // Every request but those of the session, whatever it asks for
   let asked: { url: string; body: string; apikey: unknown; authorization: unknown; prefer: unknown }[];
   // Whether one asks for a table or a function, also from inside another (`?select=id,contact_messages(*)`)
@@ -178,10 +181,11 @@ describe('/p/messages, as built', { skip }, () => {
           answer(rows ? 200 : 500, rows ?? { code: 'XX000', message: 'a raw error of the database' }, rows ? { 'content-range': `${range}/${total ?? rows.length}` } : {});
         }
       } else if (request.url === '/auth/v1/token?grant_type=refresh_token') {
+        renewals++;
         if (refresh) {
           answer(200, await refresh());
         } else {
-          answer(400, { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' });
+          answer(refusal.status, refusal.body);
         }
       } else {
         answer(401, { code: 'bad_jwt', message: 'invalid JWT' });
@@ -244,6 +248,8 @@ describe('/p/messages, as built', { skip }, () => {
     total = undefined;
     fault = undefined;
     refresh = undefined;
+    refusal = { status: 400, body: { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' } };
+    renewals = 0;
     asked = [];
   });
 
@@ -549,6 +555,37 @@ describe('/p/messages, as built', { skip }, () => {
     assert.equal(location, login());
     assert.ok(!body.includes('ana@example.com'));
     assert.equal(asked.length, 0);
+  });
+
+  // The proxy tells the page and /p/menu/ of it in a header of the request, for them not to ask again. That
+  // header has a hash of the session: the browser gets it in no answer, nor in the redirect of the proxy
+  it('asks once for a renewal that is refused, and says nothing of it to the browser', async () => {
+    const refusals = [
+      { status: 500, body: { code: 'unexpected_failure', message: 'an error of Supabase' } },
+      { status: 403, body: { code: 'hook_refused', message: 'an error of a hook' } },
+    ];
+    for (const { status, body } of refusals) {
+      refusal = { status, body };
+      for (const [path, left, expected] of [
+        ...PANELS.flatMap((panel) => [[panel.path, 60, 200], [panel.path, -60, 307]] as const),
+        ['/p/menu/', 60, 200],
+        ['/p/menu/', -60, 401],
+      ] as const) {
+        const what = `${path}, ${status}, ${left} s left`;
+        const exp = Math.floor(Date.now() / 1000) + left;
+        const [role] = PANELS.find((panel) => panel.path === path)?.roles ?? ROLE_NAMES;
+        // The package only tells of a session that has an id
+        const token = await sign(key, { user_role: role, exp, session_id: '22222222-2222-4222-8222-222222222222' });
+        renewals = 0;
+        const response = await fetch(BASE + path, { redirect: 'manual', headers: { cookie: `sb-127-auth-token=base64-${b64({ ...session(token), expires_at: exp })}` } });
+        const text = await response.text();
+        assert.equal(response.status, expected, what);
+        assert.equal(renewals, 1, what);
+        // The session is not over: its cookie stays
+        assert.deepEqual(response.headers.getSetCookie(), [], what);
+        assert.doesNotMatch(`${JSON.stringify([...response.headers])}${text}`, /x-moilolon-auth|x-middleware-request/, what);
+      }
+    }
   });
 
   // The tests above go through the proxy, which sends away whoever is not the owner before the page
