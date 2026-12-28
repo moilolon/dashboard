@@ -10,7 +10,9 @@ const serve = (answer: string, listening = '') => `
   const server = require('node:http').createServer((request, response) => { ${answer} });
   server.listen(0, '127.0.0.1', () => { console.log('http://127.0.0.1:' + server.address().port + '/'); ${listening} });
 `;
-const start = (script: string) => startServer('the server', ['-e', script], process.env, (output) => output.match(/^http\S+(?=\n)/m)?.[0]);
+// Of the last one started
+let address: string | undefined;
+const start = (script: string) => startServer('the server', ['-e', script], process.env, (output) => (address = output.match(/^http\S+(?=\n)/m)?.[0]));
 
 describe('a server started for the tests', () => {
   it('fails at its first answer with an error, with its status and what it wrote', async () => {
@@ -46,10 +48,12 @@ describe('a server started for the tests', () => {
     }
   });
 
-  // As one with its loop blocked, which cannot handle a signal that asks it to end
+  // As one with its loop blocked, which cannot handle a signal that asks it to end. Only Linux can tell
+  // SIGTERM from SIGKILL here: on Windows every signal ends the process at once
   it('is gone once it is ended, even if it is stuck', { timeout: 60_000 }, async () => {
     const { end } = await start(serve('response.end(); setTimeout(() => { for (;;); }, 50);', 'process.on(\'SIGTERM\', () => {});'));
     await new Promise((done) => setTimeout(done, 300));
     await end();
+    await assert.rejects(fetch(address!, { signal: AbortSignal.timeout(5000) }), ({ cause }: Error) => (cause as NodeJS.ErrnoException | undefined)?.code === 'ECONNREFUSED');
   });
 });

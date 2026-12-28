@@ -2,6 +2,7 @@
 // alone (page-alone.ts), waits until it answers, and ends it.
 
 import { spawn } from 'node:child_process';
+import { setDefaultAutoSelectFamily } from 'node:net';
 import { freePort } from './free-port.ts';
 
 // Only one that hangs takes this long: one that exits, or that answers with an error, says so at once. A
@@ -91,9 +92,16 @@ export async function startServer(name: string, args: string[], env: NodeJS.Proc
   throw new Error(`${failure}:\n${output}`);
 }
 
-/** The built site with a Supabase at `supabase`: its address, the variables it has, and what ends it. */
-export async function startBuiltSite(supabase: string) {
-  const port = await freePort();
+/**
+ * The built site with a Supabase at `supabase`, in `port` or in a free one: its address, the variables it
+ * has, and what ends it.
+ */
+export async function startBuiltSite(supabase: string, port?: number) {
+  // localhost may be two addresses, and next start listens only in the first. Node would give it 500 ms and
+  // go on to the other, where nothing listens, so a test held up while it connects would fail. This is for
+  // every connection of the process that runs the tests
+  setDefaultAutoSelectFamily(false);
+  port ??= await freePort();
   const base = `http://localhost:${port}`;
   const env: NodeJS.ProcessEnv = {
     ...process.env,

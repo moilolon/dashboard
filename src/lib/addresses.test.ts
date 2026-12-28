@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { startBuiltSite } from './built-site.ts';
 
@@ -21,6 +24,24 @@ describe('the old addresses', { skip: existsSync('.next/BUILD_ID') ? false : 'no
   });
 
   after(() => end?.());
+
+  it('are not asked of another program that has the port of the site', async () => {
+    let asked = 0;
+    const other = createServer((request, response) => {
+      asked++;
+      response.end();
+    }).listen(0, 'localhost');
+    await once(other, 'listening');
+    const { port } = other.address() as AddressInfo;
+    try {
+      // One that does start is ended, or it would outlive the test
+      await assert.rejects(startBuiltSite('http://127.0.0.1:9', port).then((site) => site.end()), /EADDRINUSE/);
+      assert.equal(asked, 0);
+    } finally {
+      other.closeAllConnections();
+      other.close();
+    }
+  });
 
   for (const [old, current] of [['/index.html', '/'], ['/groceries/index.html', '/groceries/']]) {
     it(`${old} answers 200 with the page of ${current}, without redirecting`, async () => {

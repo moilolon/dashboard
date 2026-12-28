@@ -1980,14 +1980,14 @@ describe('going to another page', () => {
       let open = () => {};
       const held = new Promise<void>((done) => (open = done));
       const drawn = await draw({ cookie: 'moilolon-session=a1', user: OWNER, held });
-      const [viewer, before] = [{ name: 'Eve', avatar: null, role: 'viewer' }, drawn.account.innerHTML];
+      const [viewer, drawnFirst] = [{ name: 'Eve', avatar: null, role: 'viewer' }, drawn.account.innerHTML];
       let openLast = () => {};
       Object.assign(drawn.home, { user: viewer, held: new Promise<void>((done) => (openLast = done)) });
       drawn.show('/groceries/');
       if (order === 'before') {
         open();
         await answered();
-        assert.equal(drawn.account.innerHTML, before, 'home has not answered the last page');
+        assert.equal(drawn.account.innerHTML, drawnFirst, 'home has not answered the last page');
         assert.deepEqual(drawn.saved, {});
       }
       openLast();
