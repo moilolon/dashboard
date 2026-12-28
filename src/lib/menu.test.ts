@@ -1974,6 +1974,33 @@ describe('going to another page', () => {
     assert.equal(drawn.asked.length, 2, 'the same page is not another one');
   });
 
+  // The answers may come in another order than the pages were shown
+  it('takes only what home answers the last page, whenever the one before it is answered', async () => {
+    for (const order of ['before', 'after']) {
+      let open = () => {};
+      const held = new Promise<void>((done) => (open = done));
+      const drawn = await draw({ cookie: 'moilolon-session=a1', user: OWNER, held });
+      const [viewer, before] = [{ name: 'Eve', avatar: null, role: 'viewer' }, drawn.account.innerHTML];
+      let openLast = () => {};
+      Object.assign(drawn.home, { user: viewer, held: new Promise<void>((done) => (openLast = done)) });
+      drawn.show('/groceries/');
+      if (order === 'before') {
+        open();
+        await answered();
+        assert.equal(drawn.account.innerHTML, before, 'home has not answered the last page');
+        assert.deepEqual(drawn.saved, {});
+      }
+      openLast();
+      await answered();
+      open();
+      await answered();
+      assert.equal(drawn.asked.length, 2, order);
+      assert.match(drawn.account.innerHTML, /class="who">Eve</, order);
+      assert.doesNotMatch(shown(drawn), /messages/, order);
+      assert.deepEqual(undated(drawn.saved), { account: JSON.stringify(viewer), session: 'a1', menu: NONE }, order);
+    }
+  });
+
   it('takes out what home no longer gives', async () => {
     const drawn = await draw({ cookie: SIGNED, user: OWNER });
     drawn.home.user = null;

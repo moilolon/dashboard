@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import type { ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { startBuiltSite } from './built-site.ts';
@@ -8,7 +7,7 @@ import { startBuiltSite } from './built-site.ts';
 // the same page as / and /groceries/ (a rewrite, with its query string), and prices.json is served.
 // It asks the built site (built-site.ts), so it needs `npm run build` first.
 let BASE: string;
-let server: ChildProcess | undefined;
+let end: (() => Promise<void>) | undefined;
 
 const get = async (path: string) => {
   const response = await fetch(BASE + path, { redirect: 'manual' });
@@ -18,12 +17,10 @@ const get = async (path: string) => {
 describe('the old addresses', { skip: existsSync('.next/BUILD_ID') ? false : 'no build in .next: run `npm run build` first' }, () => {
   before(async () => {
     // The private page needs a Supabase to answer, though without a session it never reaches it
-    ({ base: BASE, server } = await startBuiltSite('http://127.0.0.1:9'));
+    ({ base: BASE, end } = await startBuiltSite('http://127.0.0.1:9'));
   });
 
-  after(() => {
-    server?.kill();
-  });
+  after(() => end?.());
 
   for (const [old, current] of [['/index.html', '/'], ['/groceries/index.html', '/groceries/']]) {
     it(`${old} answers 200 with the page of ${current}, without redirecting`, async () => {
