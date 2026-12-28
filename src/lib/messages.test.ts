@@ -573,7 +573,7 @@ describe('/p/messages, as built', { skip }, () => {
       ] as const) {
         const what = `${path}, ${status}, ${left} s left`;
         const exp = Math.floor(Date.now() / 1000) + left;
-        const [role] = PANELS.find((panel) => panel.path === path)?.roles ?? ROLE_NAMES;
+        const [role] = PANELS.find((panel) => panel.path === path)?.roles ?? PANELS[0].roles;
         // The package only tells of a session that has an id
         const token = await sign(key, { user_role: role, exp, session_id: '22222222-2222-4222-8222-222222222222' });
         renewals = 0;
