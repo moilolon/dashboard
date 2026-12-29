@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { SETTING_COOKIES } from './home.ts';
 import { PUBLIC_MENU, type Words } from './menu-markup.ts';
 import { PRIVATE_MENU, ROLES } from './private-menu.ts';
@@ -34,6 +35,39 @@ export const skip = existsSync('.next/BUILD_ID') ? false : 'no build in .next: r
 export const list = (folder: string) => readdirSync(folder, { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/'));
 export const read = (file: string) => readFileSync(file, 'utf8');
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The files the build made for everybody: the public pages, with all that Next keeps of each one. */
+export const pages = () => list(APP).filter((file) => /\.(html|rsc|body)$/.test(file));
+
+/** The scripts and the styles that some texts name, those that the scripts name, and so on. */
+function named(texts: string[]) {
+  const seen = new Set<string>();
+  const follow = (text: string) => {
+    for (const [, name] of text.matchAll(/static\/([\w./~-]+\.(?:js|css|map))\b/g)) {
+      if (!seen.has(name)) {
+        seen.add(name);
+        follow(read(`${STATIC}/${name}`));
+      }
+    }
+  };
+  texts.forEach(follow);
+  return [...seen];
+}
+
+/** The same, of the files of some pages. */
+export const assets = (from: string[]) => named(from.map((file) => read(`${APP}/${file}`)));
+
+/**
+ * The scripts and the styles that only the private page at `path` brings, and no public one: as Next notes
+ * them for its server, in a script that nobody is served.
+ */
+export function privateAssets(path: string) {
+  const noted: { __RSC_MANIFEST?: Record<string, { entryJSFiles: object; entryCSSFiles: object }> } = {};
+  runInNewContext(read(`${APP}${path}page_client-reference-manifest.js`), noted);
+  const { entryJSFiles, entryCSSFiles } = noted.__RSC_MANIFEST![`${path}page`];
+  const everybody = assets(pages());
+  return named([JSON.stringify([entryJSFiles, entryCSSFiles])]).filter((file) => !everybody.includes(file));
+}
 
 // The texts of the private panels: every <panel>-strings.ts. public-scripts.test.ts checks that each
 // private page takes its texts from one of them
