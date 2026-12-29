@@ -133,8 +133,8 @@ the process).
   renewal, which can keep a visitor out of that request but let nobody in. The script and
   the styles of a private page can be downloaded by whoever has their address, which nothing that the
   site serves gives without a session. They have none of its texts, which the server sends with the page,
-  nor the name of a role, but they do have the name of the entry, in the keys of those texts and in a
-  class. Every other address must keep coming from the build.
+  nor the group, path or icon of the entry, nor the name of a role, but they do have the name of the
+  entry, in the keys of those texts and in a class. Every other address must keep coming from the build.
 - **`/p/messages`** is the one private page: the contact messages of portfolio's form, read from
   Supabase on the server (`src/lib/messages-data.ts`) with the visitor's own session, under the
   row-level policy that lets only the owner read them (migrations and login live in home).
