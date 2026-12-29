@@ -202,19 +202,20 @@ the process).
 - **Adding a dashboard:** its folder in `src/app/` with its `page.tsx`, its script in `src/lib/`
   started from its `boot.tsx`, its entry in `MENU` (`panels.ts`), with its icon in `ICONS`
   (`menu-markup.ts`), its texts in both languages (`strings.ts`), its card in `src/app/page.tsx` and
-  its row in the README table. A private one has
-  its folder in `src/app/p/`, with `const { role } = await enterPanel(PATH)` first (the gate, over
-  `requireRole` of `@moilolon/auth`) and `<PrivateMenu path={PATH} role={role} />` before its content
-  (its menu, and the script that empties the page when it is left), its entry in `private-menu.ts`
-  instead of `MENU`, with its `roles` (a new one goes in `ROLES` first, in the same file, with its
-  label), its title in `generateMetadata` through `titleToEnter`, which gives it only to who
-  may enter, its texts in a `src/lib/*-strings.ts` that only the server imports
-  (`public-scripts.test.ts` finds it by that name, and fails with a text written by hand in the page)
-  and no card. A page under the one of a panel (`/p/<panel>/more/`) needs no entry, but the same gate
-  first: that test fails with any page under `/p/` that does not start with it. That table
-  is in HTML, for the *Panel* header to span three cells; the third cell of every row marks its
-  access: 🌐 for a public panel, 🔒 for a private one, each in a `<span>` that names it (`title`:
-  *Public* or *Private*; GitHub strips `aria-label`).
+  its row in the README table. A private one has its folder in `src/app/p/`, with
+  `const { role } = await enterPanel(PATH)` first (the gate, over `requireRole` of `@moilolon/auth`)
+  and `<PrivateMenu path={PATH} role={role} />` before its content (its menu, and the script that
+  empties the page when it is left), its entry in `private-menu.ts` instead of `MENU`, with the
+  shapes of its icon written in it (never in `ICONS`, which every visitor downloads) and its `roles`
+  (a new one goes in `ROLES` first, in the same file, with its label), its title in
+  `generateMetadata` through `titleToEnter`, which gives it only to who may enter, its texts in a
+  `src/lib/*-strings.ts` that only the server imports (`public-scripts.test.ts` finds it by that
+  name, and fails with a text written by hand in the page) and no card. A page under the one of a
+  panel (`/p/<panel>/more/`) needs no entry, but the same gate first: that test fails with any page
+  under `/p/` that does not start with it. That table is in HTML, for the *Panel* header to span
+  three cells; the third cell of every row marks its access: 🌐 for a public panel, 🔒 for a private
+  one, each in a `<span>` that names it (`title`: *Public* or *Private*; GitHub strips
+  `aria-label`).
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
   `light`, `dark`) and `width` (`narrow`, `full`) fix that frame's settings without saving them.
   Embedded, the links to the stores open in the whole window (`storeLinkTarget` in `prices.ts`):
