@@ -44,8 +44,9 @@ the process).
   who is signed in and the menu of their role. `menu.ts` takes it as it is and corrects it. From then on
   React must not write it again: that is why `Menu.tsx` keeps its first HTML.
   - **Nothing of a private entry (name, group, path, icon), nor of the texts of its panel, nor the name or
-    the label of a role, reaches a visitor without a session**: not in the HTML, the data, the styles, the
-    scripts or the manifests of the build. The catalogue of panels is in two files for that: the public
+    the label of a role, reaches a visitor without a session**: not in the HTML, the data or the manifests
+    of the build, nor in the scripts and the styles that a public page names (for those of a private page,
+    see *Private panels hang from `/p/`*, below). The catalogue of panels is in two files for that: the public
     ones in `panels.ts`, and the private ones, each with the `roles` that may enter it, in
     `private-menu.ts`, with `ROLES` (every role that the site knows and its label, the only place where
     they are written), which only the server reads (the proxy, `/p/menu/` and the private pages): a script
