@@ -4,7 +4,7 @@ import ts from 'typescript';
 import { PUBLIC_MENU } from './menu-markup.ts';
 import { MESSAGES_STRINGS } from './messages-strings.ts';
 import { panelOf, PRIVATE_MENU, ROLES } from './private-menu.ts';
-import { APP, assertNone, COMMON, list, type Panels, PRIVATE_TEXTS, read, searcher, SHOWN, skip, STATIC, TEXT_FILES } from './private-words.ts';
+import { APP, assertNone, assets, COMMON, list, pages, type Panels, PRIVATE_TEXTS, read, searcher, SHOWN, skip, STATIC, TEXT_FILES } from './private-words.ts';
 import { STRINGS } from './strings.ts';
 
 // Nothing of a private entry may reach a visitor without a session: this reads what the build made
@@ -12,24 +12,6 @@ import { STRINGS } from './strings.ts';
 // panels say, and for the tables they read. private-words.ts says which words those are and how each is
 // looked for.
 const { says, inPage, inStatic } = searcher();
-
-/** The files the build made for everybody: the public pages, with all that Next keeps of each one. */
-const pages = () => list(APP).filter((file) => /\.(html|rsc|body)$/.test(file));
-
-/** The scripts and the styles that those files name, those that the scripts name, and so on. */
-function assets(from: string[]) {
-  const seen = new Set<string>();
-  const follow = (text: string) => {
-    for (const [, name] of text.matchAll(/static\/([\w./~-]+\.(?:js|css|map))\b/g)) {
-      if (!seen.has(name)) {
-        seen.add(name);
-        follow(read(`${STATIC}/${name}`));
-      }
-    }
-  };
-  from.forEach((file) => follow(read(`${APP}/${file}`)));
-  return [...seen];
-}
 
 /** The words of COMMON that hide nothing today: no public file has them. One left behind would hide a later leak. */
 function unused(common: typeof COMMON, menu: Panels['menu'] = PRIVATE_MENU, roles: Panels['roles'] = ROLES) {
