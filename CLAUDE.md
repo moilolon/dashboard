@@ -44,8 +44,9 @@ the process).
   who is signed in and the menu of their role. `menu.ts` takes it as it is and corrects it. From then on
   React must not write it again: that is why `Menu.tsx` keeps its first HTML.
   - **Nothing of a private entry (name, group, path, icon), nor of the texts of its panel, nor the name or
-    the label of a role, reaches a visitor without a session**: not in the HTML, the data, the styles, the
-    scripts or the manifests of the build. The catalogue of panels is in two files for that: the public
+    the label of a role, reaches a visitor without a session**: not in the HTML, the data or the manifests
+    of the build, nor in the scripts and the styles that a public page names (for those of a private page,
+    see *Private panels hang from `/p/`*, below). The catalogue of panels is in two files for that: the public
     ones in `panels.ts`, and the private ones, each with the `roles` that may enter it, in
     `private-menu.ts`, with `ROLES` (every role that the site knows and its label, the only place where
     they are written), which only the server reads (the proxy, `/p/menu/` and the private pages): a script
@@ -130,9 +131,10 @@ the process).
   and lets nobody in on the word of the proxy. It takes from it the cookies as the renewal left them,
   whose token it verifies, the address asked for, and that Supabase did not answer or refused the
   renewal, which can keep a visitor out of that request but let nobody in. The script and
-  the styles of a private page can be downloaded by whoever has their address, which nothing gives without
-  a session; its texts are not in them, as the server sends them with the page. Every other address must
-  keep coming from the build.
+  the styles of a private page can be downloaded by whoever has their address, which nothing that the
+  site serves gives without a session. They have none of its texts, which the server sends with the page,
+  nor the group, path or icon of the entry, nor the name of a role, but they do have the name of the
+  entry, in the keys of those texts and in a class. Every other address must keep coming from the build.
 - **`/p/messages`** is the one private page: the contact messages of portfolio's form, read from
   Supabase on the server (`src/lib/messages-data.ts`) with the visitor's own session, under the
   row-level policy that lets only the owner read them (migrations and login live in home).

@@ -14,7 +14,10 @@ it. What is built is what `main` holds; this file is the plan for the rest.
    alone, renews the session and also turns away whoever has none of those roles, with an empty body,
    so that nothing of the page is named. The page checks the session again and lets nobody in on the
    word of the proxy: `CLAUDE.md`, *Structure*, says what it does take from it.
-   Nothing of a private page is in what the build makes for everybody, nor the name of any role.
+   No public page, nor any file that one names, has the name, group, path or icon of a private entry,
+   a text that only its page says, or the name of a role; a word of those may be there with another
+   use (`ownerDocument`). What is served of a private page itself, and what it holds: `CLAUDE.md`,
+   *Structure*, *Private panels hang from `/p/`*.
 2. The repo is public and holds only what the stores already show (`CLAUDE.md`, *The data*).
 3. No phase touches `groceries/prices.json`: who writes it is in `.claude/rules/git-workflow.md`,
    *This repo*, and what a change to its shape takes in `CLAUDE.md`, *Checks*.
