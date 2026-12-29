@@ -35,8 +35,9 @@ type(scope): description
 
 ## Versions
 
-- The version lives in `package.json` (and, where they exist, in `package-lock.json` and
-  `orca-plugin.json`). It is never changed by hand: the `moilolon-release` app writes it.
+- The version lives in `package.json` (and, where they exist, in `package-lock.json`,
+  `orca-plugin.json` and `src/manifest.base.json`). It is never changed by hand: the
+  `moilolon-release` app writes it.
 - The pull request's title decides the version: `feature` bumps the minor, `bugfix` and `hotfix`
   the patch, and a `!` after the type (`feature!: …`) the major. Any other type, and Dependabot's
   pull requests, release nothing. A repo's first version is `0.1.0`.
@@ -45,8 +46,9 @@ type(scope): description
   `chore: bump the version to X.Y.Z` to the branch: `git pull` before working on it again.
 - When it is merged, `.github/workflows/release.yml` tags the squash commit as `vX.Y.Z` and
   publishes the release, with its notes grouped by label (`.github/release.yml`).
-- Those two workflows, their script (`.github/scripts/release.mjs`) and the common block of
-  `.github/labeler.yml` come from workbench's templates: they are changed there, not here.
+- Those two workflows, their script (`.github/scripts/release.mjs`), `.github/release.yml`, the
+  labeler workflow and the common block of `.github/labeler.yml` come from workbench's templates:
+  they are changed there, not here.
 
 ## This repo
 
