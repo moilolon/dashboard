@@ -77,7 +77,7 @@ n8n writes it from the NAS at home, and each dashboard reads it when it loads.
 | `src/app/` | The pages (the summary, groceries and the private messages), their layout and the styles with the themes (light and dark) |
 | `src/lib/` | What the pages share: settings, menu, formats, charts and every text in English and Spanish, with its tests |
 | `groceries/prices.json` | The price history that n8n writes; the build serves it at `/groceries/prices.json` |
-| `.github/` | The workflows (checks, labels, versions and releases) and their scripts, one of which validates `prices.json`, Dependabot, the issue forms, how to contribute and the code owners |
+| `.github/` | The workflows (checks, labels, versions and releases) and their scripts (one validates `prices.json`), Dependabot, the issue forms, how to contribute and the code owners |
 | `assets/` | `draw-images.ps1`, which draws the cover, the icon and the social preview; `screenshots.json` and `screenshots/`, the captures of the real interface |
 | `public/` | `robots.txt`, which asks search engines not to index the site, and `favicon.svg`, the site icon |
 
@@ -114,7 +114,8 @@ flowchart LR
   SVG: no charting libraries to update.
 - **The private panel.** `/p/messages` asks for the session of moilolon.com
   ([`@moilolon/auth`](https://github.com/moilolon/auth)): without one it goes to the sign-in,
-  and the database lets only the owner's session read. The other pages never run a function.
+  and the database lets only the owner's session read. The other pages come from the build;
+  only the menu of whoever is signed in asks the server, for the entries of their role.
 - **Settings** (language, theme, light or dark, menu, width) are saved in each visitor's
   browser. Language and mode are shared with the other moilolon.com sites through two
   cookies of the domain.

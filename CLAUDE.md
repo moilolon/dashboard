@@ -129,9 +129,10 @@ the process).
   learns which addresses exist. It is not the gate: the page checks the session again (`enterPanel`)
   and lets nobody in on the word of the proxy. It takes from it the cookies as the renewal left them,
   whose token it verifies, the address asked for, and that Supabase did not answer or refused the
-  renewal, which can keep a visitor out of that request but let nobody in. The script of a private page
-  can be downloaded by whoever has its address, which nothing gives without a session; its texts are not in
-  it, as the server sends them with the page. Every other address must keep coming from the build.
+  renewal, which can keep a visitor out of that request but let nobody in. The script and
+  the styles of a private page can be downloaded by whoever has their address, which nothing gives without
+  a session; its texts are not in them, as the server sends them with the page. Every other address must
+  keep coming from the build.
 - **`/p/messages`** is the one private page: the contact messages of portfolio's form, read from
   Supabase on the server (`src/lib/messages-data.ts`) with the visitor's own session, under the
   row-level policy that lets only the owner read them (migrations and login live in home).
@@ -199,8 +200,9 @@ the process).
   interface changes with `capture.js --apply` from the repo root (Chrome needed; `capture.js` is in
   moilolon's workbench repo and runs from its checkout), then redraw the images above.
 - **Adding a dashboard:** its folder in `src/app/` with its `page.tsx`, its script in `src/lib/`
-  started from its `boot.tsx`, its entry in `MENU` (`panels.ts`), its texts in both languages
-  (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one has
+  started from its `boot.tsx`, its entry in `MENU` (`panels.ts`), with its icon in `ICONS`
+  (`menu-markup.ts`), its texts in both languages (`strings.ts`), its card in `src/app/page.tsx` and
+  its row in the README table. A private one has
   its folder in `src/app/p/`, with `const { role } = await enterPanel(PATH)` first (the gate, over
   `requireRole` of `@moilolon/auth`) and `<PrivateMenu path={PATH} role={role} />` before its content
   (its menu, and the script that empties the page when it is left), its entry in `private-menu.ts`
@@ -249,7 +251,7 @@ holds until the next point.
 `.github/workflows/checks.yml` (job `checks`) runs on every pull request and every push to
 `main`: `groceries/prices.json` has the shape above (`.github/scripts/validate-prices.mjs`: the
 key, a store in `STORES` (imported from `src/lib/prices.ts`), the unit, `ref`, and dated prices in
-order and not after `updated`), and then lint, tests and build. n8n's commits skip review, so on
+order and not after `updated`), and then lint, build and tests. n8n's commits skip review, so on
 `main` a failure also comes to Moisés on Telegram from the `notify` job (secret
 `TELEGRAM_BOT_TOKEN` and variable `TELEGRAM_CHAT_MOISES` of the `telegram` environment, as in
 asustor-flashstor-6). A change to the data's shape changes the validator in the same PR.
