@@ -122,8 +122,9 @@ the process).
 - **Private panels hang from `/p/`.** Next publishes the matcher of `src/proxy.ts` in a manifest that
   anybody can download, so it says only `/p/:path*`: no panel is named there, and a new one needs no
   change in it. The proxy renews the session and sends whoever may not enter (`mayEnter`, from
-  the roles of the catalogue) to the sign-in or to «no access», from any address under `/p/`, with an
-  empty body: the redirect of a page has one, where Next names the scripts and the styles of the page.
+  the roles of the catalogue) to the sign-in or to «no access», from any address under `/p/` (but
+  `/p/menu/`, which says by itself who may have it), with an empty body: the redirect of a page has
+  one, where Next names the scripts and the styles of the page.
   Where there is no panel it lets through only a role that may enter all of them, so that no other
   learns which addresses exist. It is not the gate: the page checks the session again (`enterPanel`)
   and lets nobody in on the word of the proxy. It takes from it the cookies as the renewal left them,
@@ -175,9 +176,9 @@ the process).
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and
   the menu, what the public files say, and the old addresses and `/p/messages`, which start
-  `next start`): they are skipped without a build, so run `npm run build` first, as the `checks`
-  job does. `messages.test.ts` also runs the built page alone, without the proxy, so that its own
-  gate is tested.
+  `next start`): what they ask of it is skipped without a build, so run `npm run build` first, as
+  the `checks` job does. `messages.test.ts` also runs the built page alone, without the proxy, so
+  that its own gate is tested.
 - **`/index.html` and `/groceries/index.html` are kept:** while the site was a folder of HTML files
   they answered with the page, and something outside links to them. `next.config.ts` rewrites them
   to `/` and `/groceries/` (a rewrite, not a redirect, so the query string goes along and Vercel
@@ -235,7 +236,7 @@ holds until the next point.
   validator and the tests read: its name (one word with no accents, as the keys have it in lower
   case), its colour (one of `s1` to `s4` of `src/app/globals.css`) and its link. It also needs its
   name in `README.md`, which names the stores.
-- Each commit of n8n is a build on Vercel (about a minute, one at a time on Hobby), so the prices
+- Each commit of n8n is a build on Vercel (under a minute, one at a time on Hobby), so the prices
   take a little longer to show.
 - **Public repo:** only what the stores already show (name, code, photo, prices) plus the
   catalogue name, unit and category. Anything else stays in the private repo.

@@ -77,7 +77,7 @@ n8n writes it from the NAS at home, and each dashboard reads it when it loads.
 | `src/app/` | The pages (the summary, groceries and the private messages), their layout and the styles with the themes (light and dark) |
 | `src/lib/` | What the pages share: settings, menu, formats, charts and every text in English and Spanish, with its tests |
 | `groceries/prices.json` | The price history that n8n writes; the build serves it at `/groceries/prices.json` |
-| `.github/` | The checks workflow, the script that validates `prices.json`, the labeler, Dependabot and the code owners |
+| `.github/` | The workflows (checks, labels, versions and releases) and their scripts, one of which validates `prices.json`, Dependabot, the issue forms, how to contribute and the code owners |
 | `assets/` | `draw-images.ps1`, which draws the cover, the icon and the social preview; `screenshots.json` and `screenshots/`, the captures of the real interface |
 | `public/` | `robots.txt`, which asks search engines not to index the site, and `favicon.svg`, the site icon |
 
@@ -107,8 +107,9 @@ flowchart LR
     JSON --> WEB
 ```
 
-- **Publishing.** Vercel builds `main` and serves the result. Every commit is live in a
-  minute or so, including the ones n8n makes after each reading of the prices (`Prices: N changes`).
+- **Publishing.** Vercel builds `main` and serves the result. Every commit is live in under
+  a minute as a rule, including the ones n8n makes after each reading of the prices
+  (`Prices: N changes`).
 - **One dashboard per page**, with its script and its data file. The charts are hand-written
   SVG: no charting libraries to update.
 - **The private panel.** `/p/messages` asks for the session of moilolon.com

@@ -1,10 +1,10 @@
 name: Run the checks
 
 # n8n writes groceries/prices.json straight to main, and Vercel builds main as it is: this is the
-# only look the data gets before it reaches the site. A pull request (Dependabot's too) must also
-# pass lint, tests and build. On a pull request a failure shows in the PR; on main (n8n's commits)
-# the notify job also sends it to Telegram, with the bot token and the chat in the "telegram"
-# environment (as in asustor-flashstor-6). Nothing is undone.
+# only look the data gets, and the site does not wait for it. A pull request (Dependabot's too) must
+# also pass lint, tests and build. On a pull request a failure shows in the PR; on main (n8n's
+# commits) the notify job also sends it to Telegram, with the bot token and the chat in the
+# "telegram" environment (as in asustor-flashstor-6). Nothing is undone.
 on:
   pull_request:
   push:
@@ -54,7 +54,7 @@ jobs:
           SUPABASE_URL: https://ci-placeholder.supabase.co
           SUPABASE_PUBLISHABLE_KEY: ci-placeholder
 
-      # After the build: one test runs the script of the <head> as it came out of it
+      # After the build: the tests that look at what it made are skipped without one
       - run: npm test
 
   # Only off pull requests, so a PR never touches the environment.

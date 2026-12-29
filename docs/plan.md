@@ -12,7 +12,8 @@ it. What is built is what `main` holds; this file is the plan for the rest.
    `/p/messages`) hangs from `/p/` and is served per request, and its gate is `enterPanel` in the
    page itself, with the roles its entry has in `src/lib/private-menu.ts`. `src/proxy.ts`, on `/p/`
    alone, renews the session and also turns away whoever has none of those roles, with an empty body,
-   so that nothing of the page is named. The page checks the session again and never trusts the proxy.
+   so that nothing of the page is named. The page checks the session again and lets nobody in on the
+   word of the proxy: `CLAUDE.md`, *Structure*, says what it does take from it.
    Nothing of a private page is in what the build makes for everybody, nor the name of any role.
 2. The repo is public and holds only what the stores already show (`CLAUDE.md`, *The data*).
 3. No phase touches `groceries/prices.json`: who writes it is in `.claude/rules/git-workflow.md`,
@@ -28,7 +29,7 @@ A phase that finds one of these facts wrong, or a new one, corrects this list in
 - Vercel builds `main` (framework Next.js, fixed in `vercel.json`) and deploys a preview of every
   pull request. Hobby runs one build at a time (`CLAUDE.md`, *The data*, says what that means for
   n8n's commits).
-- n8n commits the prices straight to `main` as the `moilolon-datos` app, several times a day and
+- n8n commits the prices straight to `main` as the `moilolon-datos` app, once or twice most days and
   outside any review: a branch falls behind `main`'s data quickly, and since no phase touches that
   file nothing conflicts.
 - Whatever writes the data lives outside this repo (an n8n workflow): a phase cannot change it.
