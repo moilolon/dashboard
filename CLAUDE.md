@@ -122,15 +122,17 @@ the process).
 - **Private panels hang from `/p/`.** Next publishes the matcher of `src/proxy.ts` in a manifest that
   anybody can download, so it says only `/p/:path*`: no panel is named there, and a new one needs no
   change in it. The proxy renews the session and sends whoever may not enter (`mayEnter`, from
-  the roles of the catalogue) to the sign-in or to «no access», from any address under `/p/`, with an
-  empty body: the redirect of a page has one, where Next names the scripts and the styles of the page.
+  the roles of the catalogue) to the sign-in or to «no access», from any address under `/p/` (but
+  `/p/menu/`, which says by itself who may have it), with an empty body: the redirect of a page has
+  one, where Next names the scripts and the styles of the page.
   Where there is no panel it lets through only a role that may enter all of them, so that no other
   learns which addresses exist. It is not the gate: the page checks the session again (`enterPanel`)
   and lets nobody in on the word of the proxy. It takes from it the cookies as the renewal left them,
   whose token it verifies, the address asked for, and that Supabase did not answer or refused the
-  renewal, which can keep a visitor out of that request but let nobody in. The script of a private page
-  can be downloaded by whoever has its address, which nothing gives without a session; its texts are not in
-  it, as the server sends them with the page. Every other address must keep coming from the build.
+  renewal, which can keep a visitor out of that request but let nobody in. The script and
+  the styles of a private page can be downloaded by whoever has their address, which nothing gives without
+  a session; its texts are not in them, as the server sends them with the page. Every other address must
+  keep coming from the build.
 - **`/p/messages`** is the one private page: the contact messages of portfolio's form, read from
   Supabase on the server (`src/lib/messages-data.ts`) with the visitor's own session, under the
   row-level policy that lets only the owner read them (migrations and login live in home).
@@ -175,9 +177,9 @@ the process).
 - Tests are `src/**/*.test.ts`, run with `npm test` (`node --test`); `npm run lint` is ESLint with
   Stylistic, the same as portfolio's. Four test files check the built site (the inline scripts and
   the menu, what the public files say, and the old addresses and `/p/messages`, which start
-  `next start`): they are skipped without a build, so run `npm run build` first, as the `checks`
-  job does. `messages.test.ts` also runs the built page alone, without the proxy, so that its own
-  gate is tested.
+  `next start`): what they ask of it is skipped without a build, so run `npm run build` first, as
+  the `checks` job does. `messages.test.ts` also runs the built page alone, without the proxy, so
+  that its own gate is tested.
 - **`/index.html` and `/groceries/index.html` are kept:** while the site was a folder of HTML files
   they answered with the page, and something outside links to them. `next.config.ts` rewrites them
   to `/` and `/groceries/` (a rewrite, not a redirect, so the query string goes along and Vercel
@@ -198,20 +200,22 @@ the process).
   interface changes with `capture.js --apply` from the repo root (Chrome needed; `capture.js` is in
   moilolon's workbench repo and runs from its checkout), then redraw the images above.
 - **Adding a dashboard:** its folder in `src/app/` with its `page.tsx`, its script in `src/lib/`
-  started from its `boot.tsx`, its entry in `MENU` (`panels.ts`), its texts in both languages
-  (`strings.ts`), its card in `src/app/page.tsx` and its row in the README table. A private one has
-  its folder in `src/app/p/`, with `const { role } = await enterPanel(PATH)` first (the gate, over
-  `requireRole` of `@moilolon/auth`) and `<PrivateMenu path={PATH} role={role} />` before its content
-  (its menu, and the script that empties the page when it is left), its entry in `private-menu.ts`
-  instead of `MENU`, with its `roles` (a new one goes in `ROLES` first, in the same file, with its
-  label), its title in `generateMetadata` through `titleToEnter`, which gives it only to who
-  may enter, its texts in a `src/lib/*-strings.ts` that only the server imports
-  (`public-scripts.test.ts` finds it by that name, and fails with a text written by hand in the page)
-  and no card. A page under the one of a panel (`/p/<panel>/more/`) needs no entry, but the same gate
-  first: that test fails with any page under `/p/` that does not start with it. That table
-  is in HTML, for the *Panel* header to span three cells; the third cell of every row marks its
-  access: 🌐 for a public panel, 🔒 for a private one, each in a `<span>` that names it (`title`:
-  *Public* or *Private*; GitHub strips `aria-label`).
+  started from its `boot.tsx`, its entry in `MENU` (`panels.ts`), with its icon in `ICONS`
+  (`menu-markup.ts`), its texts in both languages (`strings.ts`), its card in `src/app/page.tsx` and
+  its row in the README table. A private one has its folder in `src/app/p/`, with
+  `const { role } = await enterPanel(PATH)` first (the gate, over `requireRole` of `@moilolon/auth`)
+  and `<PrivateMenu path={PATH} role={role} />` before its content (its menu, and the script that
+  empties the page when it is left), its entry in `private-menu.ts` instead of `MENU`, with the
+  shapes of its icon written in it (never in `ICONS`, which every visitor downloads) and its `roles`
+  (a new one goes in `ROLES` first, in the same file, with its label), its title in
+  `generateMetadata` through `titleToEnter`, which gives it only to who may enter, its texts in a
+  `src/lib/*-strings.ts` that only the server imports (`public-scripts.test.ts` finds it by that
+  name, and fails with a text written by hand in the page) and no card. A page under the one of a
+  panel (`/p/<panel>/more/`) needs no entry, but the same gate first: that test fails with any page
+  under `/p/` that does not start with it. That table is in HTML, for the *Panel* header to span
+  three cells; the third cell of every row marks its access: 🌐 for a public panel, 🔒 for a private
+  one, each in a `<span>` that names it (`title`: *Public* or *Private*; GitHub strips
+  `aria-label`).
 - `?embed=1` hides the menu; `lang` (`en`, `es`), `theme` (`cool`, `warm`), `mode` (`auto`,
   `light`, `dark`) and `width` (`narrow`, `full`) fix that frame's settings without saving them.
   Embedded, the links to the stores open in the whole window (`storeLinkTarget` in `prices.ts`):
@@ -235,7 +239,7 @@ holds until the next point.
   validator and the tests read: its name (one word with no accents, as the keys have it in lower
   case), its colour (one of `s1` to `s4` of `src/app/globals.css`) and its link. It also needs its
   name in `README.md`, which names the stores.
-- Each commit of n8n is a build on Vercel (about a minute, one at a time on Hobby), so the prices
+- Each commit of n8n is a build on Vercel (under a minute, one at a time on Hobby), so the prices
   take a little longer to show.
 - **Public repo:** only what the stores already show (name, code, photo, prices) plus the
   catalogue name, unit and category. Anything else stays in the private repo.
@@ -248,7 +252,7 @@ holds until the next point.
 `.github/workflows/checks.yml` (job `checks`) runs on every pull request and every push to
 `main`: `groceries/prices.json` has the shape above (`.github/scripts/validate-prices.mjs`: the
 key, a store in `STORES` (imported from `src/lib/prices.ts`), the unit, `ref`, and dated prices in
-order and not after `updated`), and then lint, tests and build. n8n's commits skip review, so on
+order and not after `updated`), and then lint, build and tests. n8n's commits skip review, so on
 `main` a failure also comes to Moisés on Telegram from the `notify` job (secret
 `TELEGRAM_BOT_TOKEN` and variable `TELEGRAM_CHAT_MOISES` of the `telegram` environment, as in
 asustor-flashstor-6). A change to the data's shape changes the validator in the same PR.
