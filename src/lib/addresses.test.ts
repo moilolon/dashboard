@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { readdirSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { startBuiltSite } from './built-site.ts';
 import { MESSAGES_PATH, PRIVATE_MENU } from './private-menu.ts';
-import { assertNone, list, privateAssets, read, saysText, searcher, skip, STATIC } from './private-words.ts';
+import { assertNone, list, privateAssets, read, searcher, skip, STATIC } from './private-words.ts';
 
 // The addresses of the old static site keep answering: /index.html and /groceries/index.html give
 // the same page as / and /groceries/ (a rewrite, with its query string), and prices.json is served.
@@ -82,21 +82,20 @@ describe('the old addresses', { skip }, () => {
 
   const PANELS = PRIVATE_MENU.flatMap((group) => group.entries);
 
-  // CLAUDE.md says so (*Private panels hang from `/p/`*): when this fails, what it says has to change too
-  for (const { path, title } of PANELS) {
+  // CLAUDE.md says so (*Private panels hang from `/p/`*): if this changes on purpose, so does what it says
+  for (const { path } of PANELS) {
     it(`the script and the styles of ${path} are served without a session, and hold nothing of it but the name of its entry`, async () => {
-      const { inStatic } = searcher();
+      const { inPage } = searcher();
       const files = privateAssets(path);
       assert.ok(files.some((file) => file.endsWith('.js')), 'the page has a script of its own');
-      // The name is in the keys of the texts and in a class, but it is no text there
+      // The name is in the keys of the texts and in a class: without them, nothing has it
       const name = path.split('/').at(-2)!;
-      const itsName = (what: string) => what.startsWith('key: ') || ['title', 'address'].some((kind) => what.toLowerCase() === `${kind}: ${name}`);
+      const named = new RegExp(`\\b${name}(?:\\.\\w+)+|\\.${name}\\b`, 'g');
       for (const file of files) {
         const { status, body } = await get(`/_next/static/${file}`);
         assert.equal(status, 200, file);
         assert.equal(body, read(`${STATIC}/${file}`), file);
-        assertNone(inStatic(file).filter(({ what }) => !itsName(what)), file);
-        assert.deepEqual(Object.values(title).filter((text) => saysText(body, text)), [], `${file} has the title of the entry as a text`);
+        assertNone(inPage(body.replace(named, '')), file);
       }
     });
   }
@@ -109,14 +108,15 @@ describe('the old addresses', { skip }, () => {
 
   // Those that Next serves, whatever is in public/, and those that a site may have and this one has not.
   // The ones that Next keeps for its server name every page: they are asked for where they could be served
+  // An address with no extension is sent to the same one with a slash (trailingSlash)
   it('no list that anybody can ask for names a private entry, nor a file of its page', async () => {
     const { inPage } = searcher();
     const served = [
       ...list(STATIC).filter((file) => /manifest/i.test(file)).map((file) => `/_next/static/${file}`),
-      ...list('public').filter((file) => /\.\w+$/.test(file)).map((file) => `/${file}`),
+      ...list('public').filter((file) => statSync(`public/${file}`).isFile()).map((file) => `/${file}${/\.[^/]*$/.test(file) ? '' : '/'}`),
     ];
     assert.ok(served.some((address) => address.endsWith('/_buildManifest.js')) && served.includes('/robots.txt'));
-    const kept = readdirSync('.next').filter((file) => file.endsWith('.json'));
+    const kept = ['.next', '.next/server'].flatMap((folder) => readdirSync(folder)).filter((file) => /manifest.*\.js(on)?$|\.json$/.test(file));
     assert.ok(kept.includes('routes-manifest.json') && read('.next/routes-manifest.json').includes(MESSAGES_PATH.slice(0, -1)));
     const others = ['/sitemap.xml', '/manifest.webmanifest', '/manifest.json', '/site.webmanifest', ...kept.flatMap((file) => ['/', '/_next/', '/_next/static/'].map((folder) => folder + file))];
     const files = PANELS.flatMap(({ path }) => privateAssets(path)).map((file) => file.split('/').at(-1)!);
