@@ -22,7 +22,7 @@ const DEADLINE = 4000;
 /**
  * The newest first, how many there are in all (`null` when the database does not say) and whether
  * older ones were left out, or `null` when they could not be read in time: a failure is not an empty
- * list.
+ * list. An empty list may also be a session that has ended: the policy gives no rows then, and no error.
  */
 export async function readMessages(): Promise<{ messages: Message[]; total: number | null; more: boolean } | null> {
   try {

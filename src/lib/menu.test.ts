@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { page as settings, setLanguage } from './format.ts';
 import { logoutNext, startMenu } from './menu.ts';
 import { readCookie, SESSION_COOKIE, sessionMark, UNMARKED } from './home.ts';
-import { type Group, html, icon, menuMarkup, paintMenu, PUBLIC_MENU, type Words } from './menu-markup.ts';
+import { type Group, html, icon, menuMarkup, paintMenu, PUBLIC_MENU, unknownHtml, type Words } from './menu-markup.ts';
 import { entryAt } from './panels.ts';
 import { enterPanel, labelOf, mayEnter, menuOf, panelOf, PRIVATE_MENU, type PrivateGroup, privateMenuScript, ROLES, titleToEnter } from './private-menu.ts';
-import { rememberedKeys, toUser, type User } from './session.ts';
+import { rememberedKeys, toUser, UNKNOWN, type User } from './session.ts';
 
 // What the server says of a role, as its answer has it and as a browser keeps it: now, unless `at` is
 // given
@@ -38,6 +38,8 @@ interface Home {
   held?: Promise<void>;
   /** What happens between the answer's cookie and the script that reads it. */
   arrived?: () => void;
+  /** What it does when it cannot say who is there. */
+  broken?: () => Response;
 }
 const setMarker = (mark: string | null) => {
   (globalThis.document as { cookie: string }).cookie = `moilolon-lang=en${mark === null ? '' : `; moilolon-session=${mark}`}`;
@@ -45,10 +47,11 @@ const setMarker = (mark: string | null) => {
 
 // Just enough of a page for startMenu: a click goes from its target up to the document, as far
 // as nobody stops it.
-type Click = { target: Element; key?: string; composedPath: () => Element[]; stopPropagation: () => void };
+type Click = { target: Element; key?: string; composedPath: () => Element[]; stopPropagation: () => void; preventDefault: () => void };
 
 class Element {
   hidden = false;
+  textContent = '';
   children: Element[] = [];
   dataset: Record<string, string> = {};
   private html = '';
@@ -167,7 +170,7 @@ class Element {
     const stop = () => {
       stopped = true;
     };
-    const event = { target: this as Element, key, composedPath: () => path, stopPropagation: stop };
+    const event = { target: this as Element, key, composedPath: () => path, stopPropagation: stop, preventDefault: () => {} };
     for (const element of path) {
       element.listeners.filter((l) => l.type === type).forEach(({ listener }) => listener(event));
       if (stopped) {
@@ -184,10 +187,13 @@ const newTab = () => ({ kept: {} as Record<string, string>, type: 'navigate', st
 // A page with the elements the menu's markup makes, as the build writes it for the given address:
 // the script beside it completes it and then the menu starts. Home answers `user` (it can change
 // with `home.user`); `asked` holds the requests made to it. The server of the site answers the owner's
-// menu as its session says, which is home's unless `server` is given; `askedServer` counts those. The
+// menu as its session says, which is home's unless `server` is given; `askedServer` counts those. A
+// sign-out takes the marker away with an answer that the page may not read, unless `logout` is given. The
 // private panels and the roles are the ones of the site unless `catalogue` and `roles` are given. A
 // private page is the one of `user`, or of `servedTo` when the server let in another role.
-async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = ownerKept() as string | null, keptMark = null as string | null, fails = false, server = undefined as ((signal?: AbortSignal | null) => Response | Promise<Response>) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, homeMark = undefined as string | undefined, tab = newTab(), served = undefined as string | undefined, servedTo = undefined as string | undefined, catalogue = PRIVATE_MENU as PrivateGroup<string>[], roles = ROLES as Record<string, Words>, early = (() => {}) as (parts: { home: Home; entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
+async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = ownerKept() as string | null, keptMark = null as string | null, fails = false, server = undefined as ((signal?: AbortSignal | null) => Response | Promise<Response>) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, unchecked = undefined as string | undefined, broken = (fails ? () => {
+  throw new TypeError('fetch failed');
+} : undefined) as Home['broken'], logout = undefined as (() => Response | Promise<Response>) | undefined, homeMark = undefined as string | undefined, tab = newTab(), served = undefined as string | undefined, servedTo = undefined as string | undefined, catalogue = PRIVATE_MENU as PrivateGroup<string>[], roles = ROLES as Record<string, Words>, early = (() => {}) as (parts: { home: Home; entry: () => Element; entries: Element; accountPanel: Element; signOut: () => Element }) => void } = {}) {
   const page = new Element();
   const menu = new Element(page);
   const inMenu = () => new Element(menu);
@@ -238,14 +244,20 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   // The way out, inside the panel of the account
   let signOut = new Element(accountPanel);
   rewritten(accountPanel, () => {
+    ids['account-failed'] = new Element();
     signOut.parent = undefined;
     signOut = new Element(accountPanel);
   });
   accountPanel.querySelector = ((selector: string) => (selector === 'img' ? accountPanel.img : selector === 'button' ? signOut : null)) as () => null;
   account.querySelector = () => accountEntry;
   const saved: Record<string, string> = kept === null ? {} : { account: kept, ...(keptMenu === null ? {} : { menu: keptMenu }), ...(keptMark === null ? {} : { session: keptMark }) };
+  if (unchecked) {
+    saved.unchecked = unchecked;
+  }
   const asked: string[] = [];
   let askedServer = 0;
+  let signOuts = 0;
+  const went: string[] = [];
   const reloaded: string[] = [];
   tab.reloaded = reloaded;
   const ofTab = () => {
@@ -257,7 +269,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   const ofWindow: Record<string, ((event: { persisted: boolean }) => void)[]> = {};
   // The session has its mark, even if this browser still holds the 1 of before
   const came = sessionMark(cookie);
-  const home: Home = { user, mark: homeMark ?? (came === null || came === UNMARKED ? 'a1' : came), justIssued, held };
+  const home: Home = { user, mark: homeMark ?? (came === null || came === UNMARKED ? 'a1' : came), justIssued, held, broken };
   const root = { dataset: { embed: String(settings.embed) }, lang: settings.lang };
   const globals = {
     localStorage: { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value), removeItem: (key: string) => delete saved[key] },
@@ -278,7 +290,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
       body: { replaceChildren: () => reloaded.push('emptied') },
     }),
     navigator: { language: settings.lang },
-    location: { search: '', hostname: 'localhost', href: address, reload: () => reloaded.push('loaded') },
+    location: { search: '', hostname: 'localhost', href: address, reload: () => reloaded.push('loaded'), assign: (address: string) => went.push(address) },
     fetch: async (url: string, init?: RequestInit) => {
       if (url === '/p/menu/') {
         askedServer++;
@@ -288,12 +300,22 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
         const role = home.user?.role;
         return role ? says(role, menuOf([role], catalogue), labelOf(role, roles)) : new Response('{"menu":null}', { status: 401 });
       }
+      if (url === 'https://moilolon.com/logout') {
+        signOuts++;
+        assert.deepEqual([init?.method, init?.credentials, init?.redirect], ['POST', 'include', 'manual']);
+        if (logout) {
+          return logout();
+        }
+        home.user = null;
+        setMarker(null);
+        throw new TypeError('Failed to fetch');
+      }
       asked.push(url);
       const read = { ...home };
       const marker = sessionMark(document.cookie);
       await read.held;
-      if (fails) {
-        throw new TypeError('fetch failed');
+      if (read.broken) {
+        return read.broken();
       }
       if (!read.user) {
         setMarker(null);
@@ -312,7 +334,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
   account.innerHTML = written.match(/id="account">(.*?)<\/span><div/)![1];
   (accountEntry as Element & { href?: string }).href = 'https://moilolon.com/login';
   try {
-    paintMenu(html, toUser, readCookie, SESSION_COOKIE, rememberedKeys, UNMARKED, { en: 'Account of {name}', es: 'Cuenta de {name}' }, icon('user'));
+    paintMenu(html, toUser, readCookie, SESSION_COOKIE, rememberedKeys, UNMARKED, { en: 'Account of {name}', es: 'Cuenta de {name}' }, { name: UNKNOWN, entry: unknownHtml }, icon('user'));
   } catch {
     // As in the page: what cannot be read is not painted
   }
@@ -350,8 +372,13 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
     show,
     comeBack: () => ofWindow.pageshow.forEach((listener) => listener({ persisted: true })),
     focusWindow: () => ofWindow.focus.forEach((listener) => listener({ persisted: false })),
+    online: () => ofWindow.online.forEach((listener) => listener({ persisted: false })),
     home,
     asked,
+    signOuts: () => signOuts,
+    went,
+    /** What the panel says of a sign-out that failed. */
+    failed: () => ids['account-failed'].textContent,
     askedServer: () => askedServer,
     reloaded,
     width,
@@ -486,7 +513,8 @@ describe('the private panels of two roles', () => {
       assert.deepEqual(named(shown(drawn)), named(menu));
       assert.equal(called(drawn), roles[role].en);
       // And drawn from there in the next page, before anybody answers
-      const next = await draw({ ...site, kept: JSON.stringify(user(role)), keptMenu: kept(role), fails: true });
+      const next = await draw({ ...site, kept: JSON.stringify(user(role)), keptMenu: kept(role), user: user(role) });
+      assert.equal(next.askedServer(), 0);
       assert.deepEqual(named(next.painted.groups), named(menu));
       assert.equal(next.links(), next.painted.links, 'the script leaves it as it is');
       assert.equal(called(next), roles[role].en);
@@ -1046,7 +1074,7 @@ describe('the account entry', () => {
   it('has in its panel who it is and then the way out, and nothing without a visitor', async () => {
     const drawn = await draw({ cookie: SIGNED, user: { ...OWNER, avatar: null } });
     assert.equal(drawn.accountPanel.innerHTML, `<div class="profile"><span class="picture">${icon('user')}</span><div class="about"><div class="name" title="Ana &lt;b&gt;">Ana &lt;b&gt;</div><div class="role">Owner</div></div></div>`
-    + `<form method="post" action="https://moilolon.com/logout"><input type="hidden" name="next" id="account-next"><button type="submit">${icon('out')}Sign out</button></form>`);
+    + `<form method="post" action="https://moilolon.com/logout"><input type="hidden" name="next" id="account-next"><button type="submit">${icon('out')}Sign out</button></form><p class="failed" id="account-failed" role="alert"></p>`);
     assert.equal(drawn.accountPanel.hidden, true);
     assert.equal((await draw()).accountPanel.innerHTML, '');
   });
@@ -1180,9 +1208,10 @@ describe('the remembered account', () => {
     assert.equal(drawn.focused(), drawn.links().find((a) => a.getAttribute('href') === '/groceries/'));
   });
 
-  it('stays when home does not answer', async () => {
+  it('stays, but for who it is, when home does not answer', async () => {
     const drawn = await draw({ cookie: SIGNED, kept, fails: true });
-    assert.match(drawn.account.innerHTML, /class="who"/);
+    assert.match(drawn.first.account, /class="who"/);
+    assert.doesNotMatch(drawn.account.innerHTML, /Ana/);
     assert.match(shown(drawn), /Portfolio/);
     assert.equal(drawn.saved.account, kept);
   });
@@ -1207,6 +1236,7 @@ describe('the remembered account', () => {
     assert.equal('account' in drawn.saved, false);
     const later = await draw({ cookie: SIGNED, user: OWNER });
     later.accountPanel.submit();
+    await answered();
     assert.equal('account' in later.saved, false);
   });
 
@@ -1220,8 +1250,9 @@ describe('the remembered account', () => {
 
   it('writes nothing of its own into the page', async () => {
     const kept = JSON.stringify({ name: '"><img src=x onerror=alert(1)>', avatar: 'javascript:alert(1)', role: '<script>' });
-    const drawn = await draw({ cookie: SIGNED, fails: true, kept });
-    for (const html of [drawn.first.account, drawn.accountPanel.innerHTML]) {
+    let panel = '';
+    const drawn = await draw({ cookie: SIGNED, fails: true, kept, early: ({ accountPanel }) => (panel = accountPanel.innerHTML) });
+    for (const html of [drawn.first.account, panel]) {
       assert.match(html, /&quot;&gt;&lt;img src=x/);
       assert.doesNotMatch(html, /<img|<script|javascript:/);
     }
@@ -1236,6 +1267,322 @@ describe('the remembered account', () => {
       assert.doesNotMatch(drawn.account.innerHTML, /class="who"/);
     } finally {
       settings.embed = false;
+    }
+  });
+});
+
+// Home may not say who is there: with an error, whatever it is, or with no answer. It is not nobody
+describe('a session that home could not tell', () => {
+  const kept = JSON.stringify(OWNER);
+  const OF_A1 = { cookie: 'moilolon-session=a1', kept, keptMark: 'a1' };
+  const isUnknown = (html: string) => /^<button type="button" class="item" id="account-entry"[^>]* aria-label="Account: Your session could not be checked"/.test(html);
+  const everything = (drawn: Awaited<ReturnType<typeof draw>>) => drawn.account.innerHTML + drawn.accountPanel.innerHTML;
+  const turn = (drawn: Awaited<ReturnType<typeof draw>>, visibilityState = 'visible') => {
+    Object.assign(document, { visibilityState });
+    drawn.page.dispatch('visibilitychange');
+  };
+
+  it('is said in the entry and its panel, with the way out and nobody\'s name, picture or role', async () => {
+    for (const options of [{ cookie: SIGNED }, { cookie: SIGNED, kept }, OF_A1, { ...OF_A1, path: '/p/messages/' }]) {
+      const drawn = await draw({ ...options, fails: true });
+      assert.ok(isUnknown(drawn.account.innerHTML), JSON.stringify(options));
+      assert.match(drawn.account.innerHTML, /Account<\/span>.*Cuenta<\/span><\/button>$/);
+      assert.equal(drawn.accountPanel.innerHTML, `<p class="note">Your session could not be checked</p><form method="post" action="https://moilolon.com/logout"><input type="hidden" name="next" id="account-next"><button type="submit">${icon('out')}Sign out</button></form><p class="failed" id="account-failed" role="alert"></p>`);
+      assert.doesNotMatch(everything(drawn), /Ana|<img|Owner|class="role"/);
+      assert.equal(drawn.account.dataset.painted, undefined, 'nor in what the first paint noted');
+      drawn.accountEntry.click();
+      assert.equal(drawn.accountPanel.hidden, false);
+      assert.equal(drawn.askedServer(), 0, 'nothing private is asked for');
+    }
+  });
+
+  it('is said in Spanish in a page in Spanish', async () => {
+    setLanguage('es');
+    try {
+      const drawn = await draw({ ...OF_A1, fails: true });
+      assert.match(drawn.account.innerHTML, /aria-label="Cuenta: No se ha podido comprobar tu sesión"/);
+      assert.match(drawn.accountPanel.innerHTML, /<p class="note">No se ha podido comprobar tu sesión<\/p>.*Salir<\/button>/);
+    } finally {
+      setLanguage('en');
+    }
+  });
+
+  it('is any error of home, and nobody is only what home says', async () => {
+    for (const status of [401, 403, 429, 500, 503]) {
+      assert.ok(isUnknown((await draw({ ...OF_A1, broken: () => new Response('{"user":null}', { status }) })).account.innerHTML), String(status));
+    }
+    assert.ok(isUnknown((await draw({ ...OF_A1, broken: () => new Response('<html>') })).account.innerHTML));
+    assert.match((await draw({ ...OF_A1, user: null })).account.innerHTML, /^<a class="item"/);
+  });
+
+  it('leaves the entries of the menu as they are, and keeps them for the next page', async () => {
+    const drawn = await draw({ ...OF_A1, fails: true });
+    assert.equal(drawn.links(), drawn.painted.links);
+    assert.match(shown(drawn), /messages/);
+    drawn.show('/groceries/');
+    await answered();
+    assert.match(shown(drawn), /messages/);
+    assert.deepEqual(undated(drawn.saved), { account: kept, menu: { role: 'owner', label: ROLES.owner, groups: OWNERS }, session: 'a1', unchecked: 'a1' });
+  });
+
+  it('is what the next page paints from the start, in that session alone', async () => {
+    for (const memory of [{ kept, keptMark: 'a1' }, {}]) {
+      const next = await draw({ cookie: 'moilolon-session=a1', ...memory, unchecked: 'a1', fails: true });
+      assert.ok(isUnknown(next.painted.account));
+      assert.equal(next.accountEntry, next.painted.entry, 'and it is left as it is');
+      assert.doesNotMatch(next.painted.account + next.first.account + everything(next), /Ana/);
+      assert.equal(/messages/.test(next.painted.groups), 'kept' in memory);
+      assert.equal(next.saved.unchecked, 'a1');
+    }
+    for (const [cookie, unchecked] of [['moilolon-session=b2', 'a1'], ['', 'a1']]) {
+      const other = await draw({ cookie, unchecked, user: OWNER });
+      assert.match(other.painted.account, /^<a class="item"/, cookie);
+      assert.equal(other.saved.unchecked, undefined);
+    }
+  });
+
+  it('ends with a good answer, of the same person, of another one or of nobody', async () => {
+    for (const user of [OWNER, { ...OWNER, name: 'Eve' }, null]) {
+      const drawn = await draw({ ...OF_A1, fails: true });
+      drawn.accountEntry.click();
+      drawn.signOut.focus();
+      Object.assign(drawn.home, { broken: undefined, user });
+      turn(drawn);
+      await answered();
+      assert.match(drawn.account.innerHTML, user ? new RegExp(`class="who">${user.name.slice(0, 3)}`) : /^<a class="item"/);
+      assert.doesNotMatch(everything(drawn), /could not be checked/);
+      assert.equal(drawn.accountPanel.hidden, !user);
+      assert.equal(drawn.focused(), user ? drawn.signOut : drawn.accountEntry);
+      assert.equal(drawn.saved.unchecked, undefined);
+    }
+  });
+
+  it('is asked for again when the page is seen or the network is back, and at no other time', async () => {
+    const drawn = await draw({ ...OF_A1, fails: true });
+    let times = 1;
+    for (const comeBack of [() => turn(drawn), () => drawn.online(), () => turn(drawn)]) {
+      turn(drawn, 'hidden');
+      drawn.online();
+      await answered();
+      assert.equal(drawn.asked.length, times, 'not while it is hidden');
+      Object.assign(document, { visibilityState: 'visible' });
+      comeBack();
+      drawn.online();
+      turn(drawn);
+      assert.equal(drawn.asked.length, ++times, 'once, though more comes with the answer on its way');
+      await answered();
+      assert.equal(drawn.asked.length, times);
+    }
+    Object.assign(drawn.home, { broken: undefined, user: OWNER });
+    turn(drawn);
+    await answered();
+    times = drawn.asked.length;
+    turn(drawn);
+    drawn.online();
+    assert.equal(drawn.asked.length, times, 'not once it is known');
+  });
+
+  it('is asked about once when it also changed on another tab', async () => {
+    const drawn = await draw({ ...OF_A1, fails: true });
+    Object.assign(drawn.home, { broken: undefined, user: OWNER, mark: 'b2' });
+    setMarker('b2');
+    turn(drawn);
+    assert.equal(drawn.asked.length, 2);
+    await answered();
+    assert.match(drawn.account.innerHTML, /class="who">Ana/);
+    assert.equal(drawn.asked.length, 2);
+  });
+
+  it('is of nobody when another tab signed out before the error came', async () => {
+    const drawn = await draw({ ...OF_A1, fails: true, early: () => setMarker(null) });
+    assert.match(drawn.account.innerHTML, /^<a class="item"/);
+    assert.deepEqual(drawn.saved, {});
+  });
+
+  it('is one with no answer in ten seconds, until it comes', async (test) => {
+    const drawn = await draw({ ...OF_A1, user: OWNER });
+    let answer = () => {};
+    drawn.home.held = new Promise<void>((done) => (answer = done));
+    test.mock.timers.enable({ apis: ['setTimeout'] });
+    drawn.comeBack();
+    test.mock.timers.tick(9_999);
+    assert.match(drawn.account.innerHTML, /class="who">Ana/);
+    test.mock.timers.tick(1);
+    assert.ok(isUnknown(drawn.account.innerHTML));
+    turn(drawn);
+    assert.equal(drawn.asked.length, 2, 'the same request is waited for');
+    test.mock.timers.reset();
+    answer();
+    await answered();
+    assert.match(drawn.account.innerHTML, /class="who">Ana/);
+    assert.equal(drawn.asked.length, 2);
+  });
+
+  it('is not said of a page left behind, nor after an answer', async (test) => {
+    const drawn = await draw({ ...OF_A1, user: OWNER });
+    test.mock.timers.enable({ apis: ['setTimeout'] });
+    drawn.home.held = new Promise<void>(() => {});
+    drawn.comeBack();
+    drawn.home.held = undefined;
+    drawn.comeBack();
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+    }
+    test.mock.timers.tick(60_000);
+    test.mock.timers.reset();
+    await answered();
+    assert.match(drawn.account.innerHTML, /class="who">Ana/);
+  });
+
+  it('is not taken for known by what the server says later of the role', async () => {
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    const drawn = await draw({ cookie: 'moilolon-session=a1', user: OWNER, server: () => held.then(() => says('owner', OWNERS)) });
+    drawn.home.broken = () => new Response('', { status: 503 });
+    drawn.show('/groceries/');
+    await answered();
+    assert.ok(isUnknown(drawn.account.innerHTML));
+    answer();
+    await answered();
+    assert.ok(isUnknown(drawn.account.innerHTML));
+    assert.equal(drawn.saved.unchecked, 'a1');
+  });
+});
+
+describe('signing out', () => {
+  const kept = JSON.stringify(OWNER);
+  const OF_A1 = { cookie: 'moilolon-session=a1', kept, keptMark: 'a1', user: OWNER };
+  const FAILED = 'Could not sign out. Try again.';
+  const refused = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  // An answer to a redirect that is not followed, which only a browser makes
+  const redirected = () => Object.defineProperty(new Response(), 'type', { value: 'opaqueredirect' });
+
+  it('goes to the summary from a private page and stays on a public one, whether its answer can be read or not', async () => {
+    const unread = () => {
+      setMarker(null);
+      return refused();
+    };
+    for (const logout of [unread, redirected]) {
+      const inside = await draw({ ...OF_A1, path: '/p/messages/', logout });
+      inside.accountPanel.submit();
+      await answered();
+      assert.deepEqual([inside.went, inside.reloaded], [['https://dashboard.moilolon.com/'], []]);
+      const outside = await draw({ ...OF_A1, path: '/groceries/', address: 'https://dashboard.moilolon.com/groceries/?p=milk#list', logout });
+      outside.accountPanel.submit();
+      await answered();
+      assert.deepEqual([outside.went, outside.reloaded], [[], ['loaded']]);
+      for (const drawn of [inside, outside]) {
+        assert.deepEqual(drawn.saved, {});
+        assert.equal(drawn.signOuts(), 1);
+        assert.equal(drawn.failed(), '');
+      }
+    }
+  });
+
+  it('works when the session is unknown', async () => {
+    const drawn = await draw({ ...OF_A1, fails: true });
+    drawn.accountPanel.submit();
+    await answered();
+    assert.deepEqual([drawn.reloaded, drawn.saved], [['loaded'], {}]);
+  });
+
+  it('says in place that it failed, with everything as it was, and can be tried again', async () => {
+    for (const fails of [false, true]) {
+      for (const logout of [refused, () => new Response('', { status: 500 })]) {
+        const drawn = await draw({ ...OF_A1, fails, logout });
+        drawn.accountEntry.click();
+        drawn.signOut.focus();
+        drawn.accountPanel.submit();
+        assert.equal(drawn.signOut.attributes['aria-disabled'], 'true');
+        drawn.accountPanel.submit();
+        await answered();
+        assert.deepEqual([drawn.failed(), drawn.signOuts(), drawn.signOut.attributes['aria-disabled']], [FAILED, 1, undefined]);
+        assert.deepEqual([drawn.accountPanel.hidden, drawn.focused() === drawn.signOut, drawn.went, drawn.reloaded], [false, true, [], []]);
+        assert.equal(drawn.saved.account, kept);
+        drawn.accountPanel.submit();
+        assert.equal(drawn.failed(), '', 'while it is tried again');
+        await answered();
+        assert.deepEqual([drawn.failed(), drawn.signOuts()], [FAILED, 2]);
+      }
+    }
+  });
+
+  it('says that it failed in Spanish in a page in Spanish', async () => {
+    setLanguage('es');
+    try {
+      const drawn = await draw({ ...OF_A1, logout: refused });
+      drawn.accountPanel.submit();
+      await answered();
+      assert.equal(drawn.failed(), 'No se ha podido salir. Inténtalo de nuevo.');
+    } finally {
+      setLanguage('en');
+    }
+  });
+
+  it('says no more that it failed after a good answer, though the person is the same, but does after an error', async () => {
+    const drawn = await draw({ ...OF_A1, logout: refused });
+    drawn.accountEntry.click();
+    drawn.accountPanel.submit();
+    await answered();
+    drawn.home.broken = refused;
+    drawn.show('/groceries/');
+    drawn.accountEntry.click();
+    drawn.accountPanel.submit();
+    await answered();
+    assert.match(drawn.accountPanel.innerHTML, /could not be checked/);
+    assert.equal(drawn.failed(), FAILED);
+    Object.assign(document, { visibilityState: 'visible' });
+    drawn.home.broken = undefined;
+    drawn.online();
+    await answered();
+    assert.deepEqual([drawn.failed(), drawn.accountPanel.hidden], ['', false]);
+    drawn.accountPanel.submit();
+    await answered();
+    assert.equal(drawn.failed(), FAILED);
+    drawn.comeBack();
+    await answered();
+    assert.equal(drawn.failed(), '');
+  });
+
+  it('says no more that it failed once its panel is closed, and says it when that came with it closed', async () => {
+    const drawn = await draw({ ...OF_A1, logout: refused });
+    drawn.accountEntry.click();
+    drawn.accountPanel.submit();
+    drawn.accountEntry.click();
+    await answered();
+    drawn.accountEntry.click();
+    assert.equal(drawn.failed(), FAILED);
+    drawn.accountEntry.click();
+    drawn.accountEntry.click();
+    assert.equal(drawn.failed(), '');
+  });
+
+  it('leaves aside what home says meanwhile, and asks for it again only if it fails', async () => {
+    for (const done of [true, false]) {
+      let end = () => {};
+      const out = new Promise<void>((resolve) => (end = resolve));
+      const drawn = await draw({
+        ...OF_A1,
+        path: '/p/messages/',
+        user: { ...OWNER, name: 'Eve' },
+        logout: async () => {
+          await out;
+          return done ? redirected() : refused();
+        },
+        early: ({ accountPanel }) => accountPanel.submit(),
+      });
+      assert.match(drawn.account.innerHTML, /Ana/);
+      // Home takes the marker away before its answer is read
+      setMarker(done ? null : 'a1');
+      drawn.focusWindow();
+      assert.deepEqual([drawn.asked.length, drawn.reloaded], [1, []], 'the page does not go to the sign-in');
+      end();
+      await answered();
+      assert.deepEqual([drawn.asked.length, drawn.went.length, drawn.reloaded], done ? [1, 1, []] : [2, 0, []]);
+      assert.equal(drawn.failed(), done ? '' : FAILED);
+      assert.match(drawn.account.innerHTML, done ? /Ana/ : /Eve/);
     }
   });
 });
@@ -1261,7 +1608,7 @@ describe('what was kept in another session', () => {
     assert.equal(ofOwner(drawn.painted), false, 'before the script');
     assert.equal(ofOwner(drawn.first), false, 'before home answers');
     assert.equal(ofOwner({ account: drawn.account.innerHTML, groups: shown(drawn) }), false);
-    assert.deepEqual(drawn.saved, {});
+    assert.deepEqual(drawn.saved, { unchecked: 'b2' });
     assert.equal((document.documentElement.dataset as Record<string, string>).visitor, 'unknown', 'the bar keeps room for the answer');
   });
 
@@ -1275,7 +1622,7 @@ describe('what was kept in another session', () => {
     for (const [cookie, keptMark] of [[session('b2'), null], [session('b2'), '1'], [SIGNED, 'a1']] as const) {
       const drawn = await draw({ cookie, kept, keptMark, fails: true });
       assert.equal(ofOwner(drawn.painted) || ofOwner(drawn.first), false, `${keptMark} in ${cookie}`);
-      assert.deepEqual(drawn.saved, {});
+      assert.deepEqual(drawn.saved, { unchecked: sessionMark(cookie) });
     }
   });
 

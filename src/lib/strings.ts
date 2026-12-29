@@ -22,6 +22,9 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'account.in': 'Sign in',
     'account.out': 'Sign out',
     'account.of': 'Account of {name}',
+    'account.title': 'Account',
+    'account.unknown': 'Your session could not be checked',
+    'account.failed': 'Could not sign out. Try again.',
 
     'settings.lang': 'Language',
     'settings.theme': 'Theme',
@@ -126,6 +129,9 @@ export const STRINGS: Record<'en' | 'es', Record<string, Text>> = {
     'account.in': 'Entrar',
     'account.out': 'Salir',
     'account.of': 'Cuenta de {name}',
+    'account.title': 'Cuenta',
+    'account.unknown': 'No se ha podido comprobar tu sesión',
+    'account.failed': 'No se ha podido salir. Inténtalo de nuevo.',
 
     'settings.lang': 'Idioma',
     'settings.theme': 'Tema',

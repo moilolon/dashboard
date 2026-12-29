@@ -123,6 +123,14 @@ describe('the menu of the public pages, as built', { skip: built ? false : 'no b
         assert.ok(entries.innerHTML.includes(`href="${path}"`), path);
       }
       assert.match(entries.innerHTML, new RegExp(`class="item current" href="${path}"`));
+      // While home could not tell the session, the entry names nobody and the menu stays
+      slot.innerHTML = entries.innerHTML = '';
+      kept.unchecked = '1';
+      run('moilolon-session=1');
+      assert.match(slot.innerHTML, /aria-label="Cuenta: No se ha podido comprobar tu sesión"/);
+      assert.doesNotMatch(slot.innerHTML, /Ana|<img/);
+      assert.equal(slot.dataset.painted, 'unknown');
+      assert.match(entries.innerHTML, /class="item current"/);
       // Kept in one session, it is drawn in that one alone
       for (const [mark, drawn] of [['b2', false], ['a1', true]] as const) {
         slot.innerHTML = entries.innerHTML = '';

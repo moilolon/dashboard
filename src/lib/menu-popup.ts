@@ -3,10 +3,14 @@
 
 /**
  * A button of the bottom of the menu and the panel it opens: a click outside closes it, and so
- * only one is open at a time. Escape closes it too and goes back to the button.
+ * only one is open at a time. Escape closes it too and goes back to the button. `closing` hears each
+ * time that an open one closes.
  */
-export function popup(button: HTMLElement, panel: HTMLElement, opening: () => void, signal?: AbortSignal) {
+export function popup(button: HTMLElement, panel: HTMLElement, opening: () => void, signal?: AbortSignal, closing: () => void = () => {}) {
   const open = (show: boolean) => {
+    if (!show && !panel.hidden) {
+      closing();
+    }
     panel.hidden = !show;
     button.setAttribute('aria-expanded', String(show));
     if (show) {

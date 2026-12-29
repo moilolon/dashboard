@@ -348,8 +348,12 @@ dialog .offers { margin: 10px 0; }
 .account .name { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account .role { color: var(--text-3); font-size: 12px; }
 .account form { display: grid; margin: 0; border-top: 1px solid var(--border); padding-top: 6px; }
+.account .note { margin: 0; padding: 6px 8px 12px; color: var(--text); }
+.account .failed { margin: 0; padding: 4px 8px 6px; color: var(--up); font-size: 12px; }
+.account .failed:empty { position: absolute; padding: 0; }
 .account button { display: flex; align-items: center; gap: 10px; font: inherit; color: var(--text-2); background: none; border: 0; border-radius: 6px; padding: 7px 8px; cursor: pointer; }
 .account button:hover { background: var(--active); color: var(--text); }
+.account button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .account button:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
 
 @media (max-width: 800px) {

@@ -350,7 +350,7 @@ describe('/p/messages, as built', { skip }, () => {
   it('has its own empty state', async () => {
     rows = [];
     const { body } = await page(await owner());
-    assert.ok(main(body).includes('No messages yet.'));
+    assert.ok(main(body).includes('No messages to show. If you expected some, sign in again.'));
     assert.ok(!main(body).includes('could not be loaded'));
   });
 
@@ -359,7 +359,7 @@ describe('/p/messages, as built', { skip }, () => {
     const { status, body } = await page(await owner());
     assert.equal(status, 200);
     assert.ok(main(body).includes('The messages could not be loaded.'));
-    assert.ok(!main(body).includes('No messages yet.'));
+    assert.ok(!main(body).includes('No messages to show.'));
     assert.ok(!body.includes('a raw error of the database'));
   });
 

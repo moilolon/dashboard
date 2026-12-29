@@ -11,7 +11,7 @@
 
 import { LOGIN, readCookie, SESSION_COOKIE, UNMARKED } from './home.ts';
 import { entryAt, MENU } from './panels.ts';
-import { rememberedKeys, toUser, type User } from './session.ts';
+import { rememberedKeys, toUser, UNKNOWN, type User } from './session.ts';
 import type { Lang } from './settings.ts';
 import { STRINGS } from './strings.ts';
 
@@ -22,6 +22,7 @@ const ICONS: Record<string, string> = {
   brand: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  unknown: '<circle cx="10" cy="8" r="4"/><path d="M2 21a8 8 0 0 1 11-7.4"/><path d="M16.5 15.5a2.3 2.3 0 1 1 3.4 2c-.8.5-1.1.9-1.1 1.7M18.8 22v.01"/>',
   out: '<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>',
 };
 export const icon = (name: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -107,10 +108,11 @@ export const html = htmlParts();
 // Completes the menu the build wrote, before the first paint: the sign-in that comes back here or,
 // with the session cookie, who was last signed in and the menu of their role, if they were kept in
 // this same session. The menu is only drawn when its role is the one home said. What it draws is noted
-// in data-painted, for menu.ts to take it as it is; what is of another session, menu.ts forgets. With a
-// session but nothing remembered of it, or of its role, <html> says so (data-visitor), and the bar at the
-// top keeps the room of what home may answer.
-export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typeof readCookie, cookie: string, keys: typeof rememberedKeys, unmarked: string, label: Words, userIcon: string) {
+// in data-painted, for menu.ts to take it as it is; what is of another session, menu.ts forgets. When home
+// could not tell the session the last time, the entry says that and names nobody, and the menu is drawn all
+// the same. With a session but nothing remembered of it, or of its role, <html> says so (data-visitor), and
+// the bar at the top keeps the room of what home may answer.
+export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typeof readCookie, cookie: string, keys: typeof rememberedKeys, unmarked: string, label: Words, unknown: { name: string; entry: Words }, userIcon: string) {
   const root = document.documentElement;
   const slot = document.getElementById('account')!;
   if (root.dataset.embed === 'true') {
@@ -123,12 +125,19 @@ export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typ
   }
   const kept = (key: string) => JSON.parse(localStorage.getItem(key) || 'null');
   const user = (localStorage.getItem(keys.session) ?? unmarked) === mark ? readUser(kept(keys.account)) : null;
+  const unchecked = localStorage.getItem(keys.unchecked) === mark;
+  if (unchecked) {
+    slot.innerHTML = unknown.entry[root.lang as Lang];
+    slot.dataset.painted = unknown.name;
+  }
   if (!user) {
     root.dataset.visitor = 'unknown';
     return;
   }
-  slot.innerHTML = parts.account(user, label[root.lang as Lang], userIcon);
-  slot.dataset.painted = JSON.stringify(user);
+  if (!unchecked) {
+    slot.innerHTML = parts.account(user, label[root.lang as Lang], userIcon);
+    slot.dataset.painted = JSON.stringify(user);
+  }
   if (!user.role) {
     return;
   }
@@ -143,8 +152,15 @@ export function paintMenu(parts: typeof html, readUser: typeof toUser, read: typ
   }
 }
 
+// The account entry of a session that home could not tell, in a page in each language
+const unknownIn = (lang: Lang) => {
+  const label = html.esc(`${words('account.title')[lang]}: ${words('account.unknown')[lang]}`);
+  return `<button type="button" class="item" id="account-entry" aria-expanded="false" aria-label="${label}" title="${label}">${icon('unknown')}${html.text(words('account.title'))}</button>`;
+};
+export const unknownHtml: Words = { en: unknownIn('en'), es: unknownIn('es') };
+
 /** The script that goes right after the menu, in every page. */
-export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htmlParts.toString()})(),${toUser.toString()},${readCookie.toString()},${JSON.stringify(SESSION_COOKIE)},${JSON.stringify(rememberedKeys)},${JSON.stringify(UNMARKED)},${JSON.stringify(words('account.of'))},${JSON.stringify(icon('user'))});}catch(e){}})();`;
+export const menuPaintScript = `(function(){try{(${paintMenu.toString()})((${htmlParts.toString()})(),${toUser.toString()},${readCookie.toString()},${JSON.stringify(SESSION_COOKIE)},${JSON.stringify(rememberedKeys)},${JSON.stringify(UNMARKED)},${JSON.stringify(words('account.of'))},${JSON.stringify({ name: UNKNOWN, entry: unknownHtml })},${JSON.stringify(icon('user'))});}catch(e){}})();`;
 
 export const signInHtml = (address: string) => `<a class="item" id="account-entry" href="${html.esc(address)}">${icon('user')}${html.text(words('account.in'))}</a>`;
 
