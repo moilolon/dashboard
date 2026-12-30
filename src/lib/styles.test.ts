@@ -48,6 +48,20 @@ describe('the top bar', () => {
   });
 });
 
+describe('the grids of cards', () => {
+  // Measured in a browser: with a bare minmax(360px, 1fr), groceries was 372px wide in any narrower window
+  it('have no column wider than the page in a window of 320px', () => {
+    const sides = Number(css.match(/@media \(max-width: 800px\) \{[^@]*\n {2}\.page \{ padding: \d+px (\d+)px /)![1]);
+    // The scrollbar takes up to 17px
+    const room = 320 - 17 - 2 * sides;
+    const columns = [...css.matchAll(/^\s*(\S.*?) \{[^}]*repeat\(auto-(?:fit|fill), minmax\((min\((\d+)px, 100%\)|(\d+)px), /gm)];
+    assert.equal(columns.length, css.match(/repeat\(auto-/g)!.length, 'a grid is written in a way that this test does not read');
+    for (const [, grid, least, , bare] of columns) {
+      assert.ok(!bare || Number(bare) <= room, `${grid} asks for ${least}, and the page has ${room}px: min(${least}, 100%)`);
+    }
+  });
+});
+
 describe('the room of what is drawn later', () => {
   it('is as tall as a chart until it is drawn', () => {
     const height = readFileSync('src/lib/charts.ts', 'utf8').match(/options\.height \|\| (\d+)/)![1];

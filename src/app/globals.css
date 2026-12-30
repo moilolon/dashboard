@@ -170,10 +170,11 @@ input.field { min-width: 250px; }
 .card .head .spacer { flex: 1; }
 .card .head a, .link { color: var(--text-3); font-size: 11px; text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font-family: inherit; }
 
+/* A column wider than a narrow phone gives way (100%): it would make the page scroll sideways */
 .grid { display: grid; gap: 10px; }
 .grid.summary { grid-template-columns: repeat(auto-fill, minmax(230px, 250px)); }
 .grid.stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 10px; }
-.grid.two { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-items: start; margin-bottom: 10px; }
+.grid.two { grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); align-items: start; margin-bottom: 10px; }
 
 a.card.summary { display: flex; flex-direction: column; gap: 2px; min-height: 190px; }
 a.card.summary:hover { border-color: var(--text-3); }
@@ -266,7 +267,7 @@ dialog .close { float: right; cursor: pointer; }
 /* Product cards: a product with its offers, one line per store. */
 
 .toolbar label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); cursor: pointer; }
-.grid.products { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); align-items: start; }
+.grid.products { grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); align-items: start; }
 .product { display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
 .product:hover, .product:focus-visible { border-color: var(--text-3); outline: none; }
 .product .top { display: flex; gap: 12px; align-items: flex-start; }
