@@ -389,9 +389,12 @@ dialog .offers { margin: 10px 0; }
 
 /* Signed in, but home has not said yet who it is (the first page after the sign-in): its answer may
    bring what makes the bar need two rows. It has them from the start, and keeps them while the page
-   is there. The bottom of the menu leaves in its row the room of one entry. */
+   is there. The bottom of the menu leaves in its row the room of one entry.
+   Whoever is signed in has them too, and so does a session that home could not tell (both are a button,
+   and the sign-in a link): the name may need the second row where «Account» does not, and one takes
+   the place of the other with the page open. */
 @media (min-width: 431px) and (max-width: 760px) {
-  :root[data-visitor="unknown"] .menu .bottom { flex: 0 0 calc(100% - 200px); justify-content: flex-end; }
+  :root[data-visitor="unknown"] .menu .bottom, .menu .bottom:has(button#account-entry) { flex: 0 0 calc(100% - 200px); justify-content: flex-end; }
 }
 
 /* The narrowest: less air */

@@ -1,7 +1,7 @@
 // Who is visiting, as home says. It only decides what the menu shows: the gate of a private page
 // is its route, on the server.
 
-import { hasSession, LOGOUT, SESSION_API, sessionMark, UNMARKED } from './home.ts';
+import { hasSession, LOGOUT, SESSION_API, UNMARKED } from './home.ts';
 
 export interface User {
   name: string;
@@ -127,19 +127,16 @@ const SIGN_OUT_WAIT = 15_000;
 /**
  * Asks home to sign out, and says whether it did. It is asked from the page and not with the form, so
  * that a failure does not leave it. Home answers a redirect, which is not followed. This page can only
- * read that if home lets it (CORS); otherwise it gets the same error as when home does not answer. Then
- * the marker cookie tells: every sign-out that home does takes it away, with an answer to read or not.
+ * read that because home lets it (CORS); otherwise it gets the same error as when home does not answer.
  */
 export async function signOut(ask: typeof fetch = fetch): Promise<boolean> {
   try {
     const response = await ask(LOGOUT, { method: 'POST', credentials: 'include', redirect: 'manual', signal: AbortSignal.timeout(SIGN_OUT_WAIT) });
-    if (response.type === 'opaqueredirect') {
-      return true;
-    }
+    return response.type === 'opaqueredirect';
   } catch {
     // No answer, or one that this page may not read
+    return false;
   }
-  return sessionMark(document.cookie) === null;
 }
 
 /**

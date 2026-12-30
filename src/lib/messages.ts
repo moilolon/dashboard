@@ -40,7 +40,7 @@ function renderStats(box: HTMLElement, entries: Entry[], filters: Filters) {
     [t('messages.total'), count(stats.total), t(isFiltered(filters) ? 'messages.totalFiltered' : 'messages.totalDetail'), ''],
     [t('messages.recent'), count(stats.recent), t('messages.recentDetail'), ''],
     [t('messages.unsent'), String(stats.failed + stats.pending), more ? t('messages.amongLatest', { shown: entries.length }) : t('messages.unsentDetail'), unsent],
-    [t('messages.last'), stats.last ? ago(dayOf(stats.last)) : '—', stats.last ? fmt.dateTime.format(new Date(stats.last)) : t(entries.length ? 'messages.noMatch' : 'messages.empty'), ''],
+    [t('messages.last'), stats.last ? ago(dayOf(stats.last)) : '—', stats.last ? fmt.dateTime.format(new Date(stats.last)) : entries.length ? t('messages.noMatch') : '', ''],
   ]);
 }
 

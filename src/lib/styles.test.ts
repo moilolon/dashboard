@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import { html, signInHtml, unknownHtml } from './menu-markup.ts';
 
 // The layout needs a browser to be measured; this only guards the rules of the stylesheet. With
 // the menu as a bar, the body is a grid of two rows at least as tall as the window: without
@@ -25,8 +26,15 @@ describe('the top bar', () => {
     assert.doesNotMatch(css, /scrollbar-gutter/, 'it leaves an empty strip on a short page');
   });
 
-  it('has two rows from the start while home has not said who is signed in', () => {
-    assert.match(css, /@media \(min-width: 431px\) and \(max-width: 760px\) \{\n {2}:root\[data-visitor="unknown"\] \.menu \.bottom \{ flex: 0 0 calc\(100% - 200px\); justify-content: flex-end; \}/);
+  // Measured in a browser: with the first selector alone, the bar changed height at some widths between 560
+  // and 710px when the name gave way to «Account», and when it came back
+  it('has two rows from the start with a session, whoever home says it is of and when it cannot tell', () => {
+    assert.match(css, /@media \(min-width: 431px\) and \(max-width: 760px\) \{\n {2}:root\[data-visitor="unknown"\] \.menu \.bottom, \.menu \.bottom:has\(button#account-entry\) \{ flex: 0 0 calc\(100% - 200px\); justify-content: flex-end; \}/);
+    // Whoever has a session has a button for entry, and only they do
+    for (const entry of [html.account({ name: 'Ana', avatar: null, role: null }, '{name}', ''), unknownHtml.en, unknownHtml.es]) {
+      assert.match(entry, /^<button [^>]*id="account-entry"/);
+    }
+    assert.match(signInHtml('/'), /^<a [^>]*id="account-entry"/);
   });
 
   it('leaves the embedded page, which has no menu, on a row of the whole window', () => {

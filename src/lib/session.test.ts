@@ -45,13 +45,7 @@ describe('the session', () => {
 });
 
 describe('the sign-out', () => {
-  const page = (cookie: string) => Object.defineProperty(globalThis, 'document', { value: { cookie }, configurable: true });
-  const refused = (async () => {
-    throw new TypeError('Failed to fetch');
-  }) as typeof fetch;
-
   it('is asked of home with the cookies of the visitor, without following its redirect, for fifteen seconds', async (test) => {
-    page('moilolon-session=1');
     const limit = test.mock.method(AbortSignal, 'timeout');
     const asked: unknown[] = [];
     const ask = (async (url: string, { signal, ...init }: RequestInit) => {
@@ -63,13 +57,16 @@ describe('the sign-out', () => {
     assert.deepEqual(limit.mock.calls.map((call) => call.arguments), [[15_000]]);
   });
 
-  it('is done when the marker is gone, though its answer cannot be read, and failed when it is there', async () => {
-    const error = (async () => new Response('', { status: 500 })) as typeof fetch;
-    for (const ask of [refused, error]) {
-      page('moilolon-lang=en; moilolon-session=1');
-      assert.equal(await signOut(ask), false);
-      page('moilolon-lang=en');
-      assert.equal(await signOut(ask), true);
+  it('has failed without a redirect to read, whatever the marker cookie says', async (test) => {
+    const refused = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+    test.after(() => Reflect.deleteProperty(globalThis, 'document'));
+    for (const cookie of ['moilolon-lang=en; moilolon-session=1', 'moilolon-lang=en']) {
+      Object.defineProperty(globalThis, 'document', { value: { cookie }, configurable: true });
+      for (const ask of [refused, ...[200, 403, 500].map((status) => (async () => new Response('', { status })) as typeof fetch)]) {
+        assert.equal(await signOut(ask), false);
+      }
     }
   });
 });

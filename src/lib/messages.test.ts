@@ -667,8 +667,9 @@ describe('/p/messages, as built', { skip }, () => {
       const note = { dataset: { shown: '1', total: '9' }, textContent: '' };
       const uncounted = { dataset: { shown: '200' }, textContent: '' };
       const time = { dateTime: ROW.created_at, textContent: '' };
+      const stats = { dataset: { total: '0' }, innerHTML: '' };
       const found: Record<string, unknown[]> = { '[data-i18n]': texts, '.truncated': [note, uncounted], '.message time': [time] };
-      const document = { documentElement: { dataset: {}, lang: '' }, cookie: `moilolon-lang=${lang}`, head: {}, title: '', querySelectorAll: (selector: string) => found[selector] ?? [], getElementById: () => null };
+      const document = { documentElement: { dataset: {}, lang: '' }, cookie: `moilolon-lang=${lang}`, head: {}, title: '', querySelectorAll: (selector: string) => found[selector] ?? [], getElementById: (id: string) => (id === 'stats' ? stats : null) };
       const globals = { document, navigator: { language: 'en' }, location: { search: '' }, localStorage: { getItem: () => null }, sessionStorage: { getItem: () => null }, MutationObserver: class { observe() {} } };
       const before = Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
       try {
@@ -692,6 +693,9 @@ describe('/p/messages, as built', { skip }, () => {
       assert.equal(uncounted.textContent, expected.latest);
       assert.equal(document.title, expected.tab);
       assert.match(time.textContent, expected.date);
+      // With no messages, the page has a card that says so: the figures do not say it again beside it
+      assert.ok(stats.innerHTML.includes(`<div class="label">${MESSAGES_STRINGS[lang]['messages.last']}</div><div class="value">—</div><div class="detail"></div>`), stats.innerHTML);
+      assert.ok(!stats.innerHTML.includes(MESSAGES_STRINGS[lang]['messages.empty']));
     });
   }
 });

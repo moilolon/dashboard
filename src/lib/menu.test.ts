@@ -184,11 +184,14 @@ class Element {
 // does to be loaded again, in order.
 const newTab = () => ({ kept: {} as Record<string, string>, type: 'navigate', storage: true, reloaded: [] as string[] });
 
+// An answer to a redirect that is not followed, which only a browser makes
+const redirected = () => Object.defineProperty(new Response(), 'type', { value: 'opaqueredirect' });
+
 // A page with the elements the menu's markup makes, as the build writes it for the given address:
 // the script beside it completes it and then the menu starts. Home answers `user` (it can change
 // with `home.user`); `asked` holds the requests made to it. The server of the site answers the owner's
 // menu as its session says, which is home's unless `server` is given; `askedServer` counts those. A
-// sign-out takes the marker away with an answer that the page may not read, unless `logout` is given. The
+// sign-out takes the marker away and answers a redirect, unless `logout` is given. The
 // private panels and the roles are the ones of the site unless `catalogue` and `roles` are given. A
 // private page is the one of `user`, or of `servedTo` when the server let in another role.
 async function draw({ path = '/' as string, address = `https://dashboard.moilolon.com${path}` as string, cookie = '', user = null as User | null, phone = false, kept = null as string | null, keptMenu = ownerKept() as string | null, keptMark = null as string | null, fails = false, server = undefined as ((signal?: AbortSignal | null) => Response | Promise<Response>) | undefined, held = undefined as Promise<void> | undefined, justIssued = false, unchecked = undefined as string | undefined, broken = (fails ? () => {
@@ -308,7 +311,7 @@ async function draw({ path = '/' as string, address = `https://dashboard.moilolo
         }
         home.user = null;
         setMarker(null);
-        throw new TypeError('Failed to fetch');
+        return redirected();
       }
       asked.push(url);
       const read = { ...home };
@@ -1456,28 +1459,20 @@ describe('signing out', () => {
   const refused = () => {
     throw new TypeError('Failed to fetch');
   };
-  // An answer to a redirect that is not followed, which only a browser makes
-  const redirected = () => Object.defineProperty(new Response(), 'type', { value: 'opaqueredirect' });
 
-  it('goes to the summary from a private page and stays on a public one, whether its answer can be read or not', async () => {
-    const unread = () => {
-      setMarker(null);
-      return refused();
-    };
-    for (const logout of [unread, redirected]) {
-      const inside = await draw({ ...OF_A1, path: '/p/messages/', logout });
-      inside.accountPanel.submit();
-      await answered();
-      assert.deepEqual([inside.went, inside.reloaded], [['https://dashboard.moilolon.com/'], []]);
-      const outside = await draw({ ...OF_A1, path: '/groceries/', address: 'https://dashboard.moilolon.com/groceries/?p=milk#list', logout });
-      outside.accountPanel.submit();
-      await answered();
-      assert.deepEqual([outside.went, outside.reloaded], [[], ['loaded']]);
-      for (const drawn of [inside, outside]) {
-        assert.deepEqual(drawn.saved, {});
-        assert.equal(drawn.signOuts(), 1);
-        assert.equal(drawn.failed(), '');
-      }
+  it('goes to the summary from a private page and stays on a public one', async () => {
+    const inside = await draw({ ...OF_A1, path: '/p/messages/' });
+    inside.accountPanel.submit();
+    await answered();
+    assert.deepEqual([inside.went, inside.reloaded], [['https://dashboard.moilolon.com/'], []]);
+    const outside = await draw({ ...OF_A1, path: '/groceries/', address: 'https://dashboard.moilolon.com/groceries/?p=milk#list' });
+    outside.accountPanel.submit();
+    await answered();
+    assert.deepEqual([outside.went, outside.reloaded], [[], ['loaded']]);
+    for (const drawn of [inside, outside]) {
+      assert.deepEqual(drawn.saved, {});
+      assert.equal(drawn.signOuts(), 1);
+      assert.equal(drawn.failed(), '');
     }
   });
 

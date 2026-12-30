@@ -109,6 +109,8 @@ the process).
   - The bar at the top wraps at the same widths with a scrollbar and without: its last entry has a
     margin that makes up for it. With a session nobody has spoken of yet (`data-visitor="unknown"`,
     set by `paintMenu`) it has two rows from the start, and says nothing of why.
+    From 431 to 760 px it has them too with whoever is signed in and with an unknown session, so that it is
+    as tall with the name as with *Account*; the second one may go when home says that there is nobody.
 - **Going from a panel to another does not load the page again** (`navigation.ts`): a click on a link
   to another public panel goes through Next's router, and the menu stays. The browser follows the
   rest: a link to the same page, and every link when embedded. The prices are kept five minutes for
@@ -171,8 +173,7 @@ the process).
   - *Sign out* is asked for with `fetch` (`signOut`, in `session.ts`), from the submit of a form that is
     also good by itself, so that a failure stays in the page: the panel says so (`role="alert"`) until it
     is closed, tried again or home gives a good answer. It went well when home's redirect can be read,
-    which needs its CORS, or when `moilolon-session` is gone, which every sign-out of home takes away.
-    Otherwise, or with no answer in fifteen seconds, it failed and nothing is forgotten.
+    which home lets this site do (CORS). Otherwise, or with no answer in fifteen seconds, it failed and nothing is forgotten.
   - What is kept (name and menu) belongs to one session: its mark, the value of `moilolon-session`,
     goes beside it (`session` in `localStorage`), and with another mark nothing kept is drawn and it
     is forgotten: before the first paint, at a change of panel, and when the page is brought back, its
