@@ -62,6 +62,14 @@ describe('the grids of cards', () => {
   });
 });
 
+describe('the filters of the messages', () => {
+  // Measured in a browser: in Spanish the four statuses ran into the margin of a window of 300px with a scrollbar
+  it('go to a second row where their buttons do not fit in one', () => {
+    const messages = readFileSync('src/app/p/messages/messages.css', 'utf8').replaceAll('\r\n', '\n');
+    assert.match(messages, /@media \(max-width: 500px\) \{\n[^@]*\.filters \.button-group \{[^}]*flex-wrap: wrap;/);
+  });
+});
+
 describe('the room of what is drawn later', () => {
   it('is as tall as a chart until it is drawn', () => {
     const height = readFileSync('src/lib/charts.ts', 'utf8').match(/options\.height \|\| (\d+)/)![1];
