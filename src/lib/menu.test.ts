@@ -185,7 +185,7 @@ class Element {
 const newTab = () => ({ kept: {} as Record<string, string>, type: 'navigate', storage: true, reloaded: [] as string[] });
 
 // An answer to a redirect that is not followed, which only a browser makes
-const redirected = () => Object.defineProperty(new Response(), 'type', { value: 'opaqueredirect' });
+const redirected = () => Object.defineProperties(new Response(), { type: { value: 'opaqueredirect' }, status: { value: 0 }, ok: { value: false } });
 
 // A page with the elements the menu's markup makes, as the build writes it for the given address:
 // the script beside it completes it and then the menu starts. Home answers `user` (it can change
@@ -1552,6 +1552,22 @@ describe('signing out', () => {
     drawn.accountEntry.click();
     drawn.accountEntry.click();
     assert.equal(drawn.failed(), '');
+  });
+
+  it('shows nobody when home did it with an answer that cannot be read, and empties a private page', async () => {
+    const logout = () => {
+      setMarker(null);
+      return refused();
+    };
+    const outside = await draw({ ...OF_A1, path: '/groceries/', logout });
+    outside.accountPanel.submit();
+    await answered();
+    assert.match(outside.account.innerHTML, /Sign in/);
+    assert.deepEqual([outside.accountPanel.hidden, outside.accountPanel.innerHTML, outside.saved, outside.reloaded], [true, '', {}, []]);
+    const inside = await draw({ ...OF_A1, path: '/p/messages/', logout });
+    inside.accountPanel.submit();
+    await answered();
+    assert.deepEqual([inside.reloaded, inside.went, inside.saved], [['emptied', 'loaded'], [], {}]);
   });
 
   it('leaves aside what home says meanwhile, and asks for it again only if it fails', async () => {

@@ -50,7 +50,7 @@ describe('the sign-out', () => {
     const asked: unknown[] = [];
     const ask = (async (url: string, { signal, ...init }: RequestInit) => {
       asked.push([url, init, signal === limit.mock.calls[0].result]);
-      return Object.defineProperty(new Response(), 'type', { value: 'opaqueredirect' });
+      return Object.defineProperties(new Response(), { type: { value: 'opaqueredirect' }, status: { value: 0 }, ok: { value: false } });
     }) as typeof fetch;
     assert.equal(await signOut(ask), true);
     assert.deepEqual(asked, [['https://moilolon.com/logout', { method: 'POST', credentials: 'include', redirect: 'manual' }, true]]);

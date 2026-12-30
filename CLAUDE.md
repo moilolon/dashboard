@@ -173,7 +173,8 @@ the process).
   - *Sign out* is asked for with `fetch` (`signOut`, in `session.ts`), from the submit of a form that is
     also good by itself, so that a failure stays in the page: the panel says so (`role="alert"`) until it
     is closed, tried again or home gives a good answer. It went well when home's redirect can be read,
-    which home lets this site do (CORS). Otherwise, or with no answer in fifteen seconds, it failed and nothing is forgotten.
+    which home lets this site do (CORS). Otherwise, or with no answer in fifteen seconds, it failed and
+    nothing is forgotten, unless the mark of the session is gone or is another one by then.
   - What is kept (name and menu) belongs to one session: its mark, the value of `moilolon-session`,
     goes beside it (`session` in `localStorage`), and with another mark nothing kept is drawn and it
     is forgotten: before the first paint, at a change of panel, and when the page is brought back, its

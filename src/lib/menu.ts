@@ -420,8 +420,9 @@ export function startMenu(path: string) {
       return;
     }
     leaving = false;
-    // What was asked before the sign-out may no longer be so: it is asked anew
-    if (skipped || waiting) {
+    // What was asked before the sign-out may no longer be so: it is asked anew. So it is when home did sign
+    // out, with an answer that this page may not read
+    if (skipped || waiting || isChanged()) {
       ask();
     }
     failed = true;
