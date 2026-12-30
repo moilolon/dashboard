@@ -79,6 +79,20 @@ describe('a button and its panel', () => {
     assert.deepEqual(state(), [false, 'false', 1]);
   });
 
+  it('say each time that they close, and not when they were closed', () => {
+    let closings = 0;
+    const open = popup(as(button), as(panel), () => {}, undefined, () => closings++);
+    happen('click', new Part());
+    open(false);
+    assert.equal(closings, 0);
+    for (const close of [() => happen('click', button), () => happen('click', new Part()), () => happen('keydown', page, { key: 'Escape' }), () => open(false)]) {
+      const before: number = closings;
+      open(true);
+      close();
+      assert.equal(closings, before + 1);
+    }
+  });
+
   it('hear nothing more once their signal ends', () => {
     const drawn = new AbortController();
     const open = start(drawn.signal);

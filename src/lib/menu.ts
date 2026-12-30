@@ -9,7 +9,7 @@ import { renderAccount } from './menu-account.ts';
 import { html, icon, PUBLIC_MENU, type RoleMenu, type Words } from './menu-markup.ts';
 import { startSettings } from './menu-settings.ts';
 import { entryAt } from './panels.ts';
-import { forgetOthers, readRoleMenu, readSession, rememberedMenu, rememberedUser, rememberUser, type User } from './session.ts';
+import { forgetOthers, isUnchecked, readRoleMenu, readSession, rememberedMenu, rememberedUser, rememberUnchecked, rememberUser, signOut, UNKNOWN, type User } from './session.ts';
 
 // The entry of the page shown. Only a private page knows that it is one, and says which panel it is of
 // (PrivateMenu.tsx): its address may be one under the path of the panel.
@@ -102,6 +102,9 @@ const DAY = 24 * 60 * 60 * 1000;
 // Of a clock that was put back, the moment it said so may be still to come
 const isFresh = ({ at }: RoleMenu) => Math.abs(Date.now() - at) < DAY;
 
+// A session of which home has said nothing by then could not be told, until its answer comes
+const SESSION_WAIT = 10_000;
+
 /** Starts the menu of the page at `path`, and returns what tells it that another page is shown. */
 export function startMenu(path: string) {
   setup();
@@ -169,7 +172,9 @@ export function startMenu(path: string) {
 
   // What home said last time in this session is in the menu already; its answer corrects it. What it
   // said in another one is not, and is forgotten
+  let unknown = isUnchecked(mark);
   forgetOthers(mark);
+  // While the session is unknown this is who was there before: their entries stay, and nothing names them
   let user = mark === null ? null : rememberedUser();
 
   // What the server says of a role, its menu and how it is called, is only of that role: when home says
@@ -177,7 +182,10 @@ export function startMenu(path: string) {
   // (PrivateMenu.tsx). The rest is what this tab was told, or what any tab kept in this session: from
   // there the menu of a public page was drawn before the first paint
   const entries = document.getElementById('entries')!;
-  const paintedUser = document.getElementById('account')!.dataset.painted;
+  const slot = document.getElementById('account')!;
+  const paintedUser = slot.dataset.painted;
+  // It has their name, which does not stay in the page when the session turns out to be unknown
+  delete slot.dataset.painted;
   const painted = entries.dataset.painted;
   const ofPage = entry?.private ? html.toRoleMenu({ role: entries.dataset.role, label: JSON.parse(entries.dataset.label ?? 'null'), at: Date.now(), groups: JSON.parse(painted ?? 'null') }) : null;
   let known: RoleMenu | null = null;
@@ -230,37 +238,58 @@ export function startMenu(path: string) {
   let account: AbortController | undefined;
   let openAccount: ReturnType<typeof renderAccount>;
   let label: Words | null = null;
+  // Signing out: `leaving` while home is asked to and once it has, and `failed` when it could not, which
+  // the panel says until it closes, it is tried again or home answers who is there
+  let leaving = false;
+  let failed = false;
+  const accountPanel = document.getElementById('account-panel')!;
+  const showSignOut = () => {
+    const button = accountPanel.querySelector('button');
+    // Not `disabled`, which would take the keyboard from it
+    if (leaving) {
+      button?.setAttribute('aria-disabled', 'true');
+    } else {
+      button?.removeAttribute('aria-disabled');
+    }
+    const said = document.getElementById('account-failed');
+    if (said) {
+      said.textContent = failed ? t('account.failed') : '';
+    }
+  };
   const drawAccount = (isPainted: boolean) => {
     account?.abort();
     account = new AbortController();
     label = menuOf(user?.role)?.label ?? null;
-    openAccount = renderAccount(user, label, () => logoutNext(entry, location.href), account.signal, isPainted);
+    openAccount = renderAccount(unknown ? UNKNOWN : user, label, () => logoutNext(entry, location.href), account.signal, isPainted, () => {
+      failed = false;
+      showSignOut();
+    });
+    showSignOut();
   };
-  drawAccount(user ? paintedUser === JSON.stringify(user) : paintedUser === undefined);
-
-  // Signing out forgets before the form posts, and an answer still on its way is left aside
-  let leaving = false;
-  document.getElementById('account-panel')!.addEventListener('submit', () => {
-    leaving = true;
-    rememberUser(null);
-  });
+  drawAccount(paintedUser === (unknown ? UNKNOWN : user ? JSON.stringify(user) : undefined));
 
   const draw = (next: User | null) => {
-    const same = sameUser(next, user);
+    const same = !unknown && sameUser(next, user);
+    unknown = false;
     user = next;
     const now = menuOf(user?.role)?.label ?? null;
     if (!same || now?.en !== label?.en || now?.es !== label?.es) {
       // The entry says nothing of the role: only its panel is drawn again for it
       drawAccount(same);
     }
+    showSignOut();
     renderEntries();
   };
 
   // Home is asked once per page shown. The server of this site, only for a visitor with a role of which
   // nothing is known in this session, or for over a day: it is known too that a role has no private
-  // panel. Only what home answers the last page counts, and without an answer the menu stays as it was
-  // drawn
+  // panel. Only what home answers the last page counts. Without an answer the entries stay as they were
+  // drawn, and the account says that the session could not be checked
   let asked = 0;
+  // Whether the answer to the last one is still on its way
+  let waiting = false;
+  // Whether something was left aside for a sign-out, to be asked for if it fails
+  let skipped = false;
   // What the server is being asked, which the pages shown in the meantime wait for too
   let asking: { of: string; answer: Promise<unknown> } | undefined;
   const askRole = (role: string) => {
@@ -275,8 +304,15 @@ export function startMenu(path: string) {
     return asking.answer;
   };
   const ask = async (): Promise<void> => {
+    if (leaving) {
+      skipped = true;
+      return;
+    }
     const turn = ++asked;
-    const late = () => leaving || turn !== asked;
+    waiting = true;
+    const late = () => turn !== asked;
+    // A good answer ends what is said of a sign-out that failed before it was asked for
+    const told = failed;
     // Another tab may have changed the session since the menu was drawn: what it shows is of the other
     const before = sessionMark(document.cookie);
     if (before !== mark) {
@@ -286,11 +322,29 @@ export function startMenu(path: string) {
       if (entry?.private && change()) {
         return;
       }
+      failed = false;
       draw(null);
     }
+    // It is not given up: its answer may bring a renewed session, and a late one still counts
+    const slow = setTimeout(() => {
+      if (leaving) {
+        skipped = true;
+      } else if (!late()) {
+        doubt();
+      }
+    }, SESSION_WAIT);
     const answer = await readSession(document.cookie);
-    if (answer === undefined || late()) {
+    clearTimeout(slow);
+    if (late()) {
       return;
+    }
+    waiting = false;
+    if (leaving) {
+      skipped = true;
+      return;
+    }
+    if (answer === undefined) {
+      return doubt();
     }
     // Another tab may also sign out while an answer is on its way, or somebody else sign in there: the
     // answer is of a session that is gone, and this starts anew. Only a cookie from before the marks may
@@ -304,6 +358,7 @@ export function startMenu(path: string) {
     const show = (visitor: User | null) => {
       const own = menuOf(visitor?.role);
       rememberUser(visitor, mark, own && JSON.stringify(own));
+      failed &&= !told;
       draw(visitor);
       return own;
     };
@@ -313,8 +368,12 @@ export function startMenu(path: string) {
     }
     const said = html.toRoleMenu(await askRole(answer.role));
     // The session may be of somebody else by then, or their role another one: an answer for a role that is
-    // not the one home said is left aside
-    if (leaving || mark !== now || said?.role !== answer.role || user?.role !== answer.role) {
+    // not the one home said is left aside, and so is any if home could not tell the session since
+    if (leaving) {
+      skipped = true;
+      return;
+    }
+    if (unknown || mark !== now || said?.role !== answer.role || user?.role !== answer.role) {
       return;
     }
     if (sessionMark(document.cookie) !== mark) {
@@ -324,15 +383,70 @@ export function startMenu(path: string) {
     known = said;
     show(user);
   };
+  // Home did not say whose the session is
+  const doubt = (): Promise<void> | undefined => {
+    if (sessionMark(document.cookie) !== mark) {
+      // It is another one by now
+      return ask();
+    }
+    rememberUnchecked(mark);
+    if (!unknown) {
+      unknown = true;
+      drawAccount(false);
+    }
+  };
   ask();
+
+  // Home is asked from the page, to stay in it and say so when it fails. What the browser keeps is
+  // forgotten once it is done, and an answer still on its way is left aside
+  accountPanel.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (leaving) {
+      return;
+    }
+    leaving = true;
+    failed = false;
+    skipped = false;
+    showSignOut();
+    if (await signOut()) {
+      rememberUser(null);
+      const next = logoutNext(entry, location.href);
+      if (next === location.href) {
+        // Going to the address of the page would not load it again when it has a hash
+        location.reload();
+      } else {
+        location.assign(next);
+      }
+      return;
+    }
+    leaving = false;
+    // What was asked before the sign-out may no longer be so: it is asked anew. So it is when home did sign
+    // out, with an answer that this page may not read
+    if (skipped || waiting || isChanged()) {
+      ask();
+    }
+    failed = true;
+    showSignOut();
+  });
+
   // Back or Forward can bring this page as it was left, with whoever was signed in then
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) {
       leaving = false;
+      failed = false;
       ask();
     }
   });
   whenChanged(ask);
+  // An unknown session is asked for again when the visitor comes back to the page or to the network, and
+  // at no other time. If it also changed, the line above has just asked
+  const askAgain = () => {
+    if (unknown && !waiting && document.visibilityState === 'visible') {
+      ask();
+    }
+  };
+  document.addEventListener('visibilitychange', askAgain);
+  window.addEventListener('online', askAgain);
 
   const openSettings = startSettings();
 

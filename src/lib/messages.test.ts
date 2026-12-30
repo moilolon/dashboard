@@ -350,7 +350,7 @@ describe('/p/messages, as built', { skip }, () => {
   it('has its own empty state', async () => {
     rows = [];
     const { body } = await page(await owner());
-    assert.ok(main(body).includes('No messages yet.'));
+    assert.ok(main(body).includes('No messages to show. If you expected some, sign in again.'));
     assert.ok(!main(body).includes('could not be loaded'));
   });
 
@@ -359,7 +359,7 @@ describe('/p/messages, as built', { skip }, () => {
     const { status, body } = await page(await owner());
     assert.equal(status, 200);
     assert.ok(main(body).includes('The messages could not be loaded.'));
-    assert.ok(!main(body).includes('No messages yet.'));
+    assert.ok(!main(body).includes('No messages to show.'));
     assert.ok(!body.includes('a raw error of the database'));
   });
 
@@ -667,8 +667,9 @@ describe('/p/messages, as built', { skip }, () => {
       const note = { dataset: { shown: '1', total: '9' }, textContent: '' };
       const uncounted = { dataset: { shown: '200' }, textContent: '' };
       const time = { dateTime: ROW.created_at, textContent: '' };
+      const stats = { dataset: { total: '0' }, innerHTML: '' };
       const found: Record<string, unknown[]> = { '[data-i18n]': texts, '.truncated': [note, uncounted], '.message time': [time] };
-      const document = { documentElement: { dataset: {}, lang: '' }, cookie: `moilolon-lang=${lang}`, head: {}, title: '', querySelectorAll: (selector: string) => found[selector] ?? [], getElementById: () => null };
+      const document = { documentElement: { dataset: {}, lang: '' }, cookie: `moilolon-lang=${lang}`, head: {}, title: '', querySelectorAll: (selector: string) => found[selector] ?? [], getElementById: (id: string) => (id === 'stats' ? stats : null) };
       const globals = { document, navigator: { language: 'en' }, location: { search: '' }, localStorage: { getItem: () => null }, sessionStorage: { getItem: () => null }, MutationObserver: class { observe() {} } };
       const before = Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
       try {
@@ -692,6 +693,9 @@ describe('/p/messages, as built', { skip }, () => {
       assert.equal(uncounted.textContent, expected.latest);
       assert.equal(document.title, expected.tab);
       assert.match(time.textContent, expected.date);
+      // With no messages, the page has a card that says so: the figures do not say it again beside it
+      assert.ok(stats.innerHTML.includes(`<div class="label">${MESSAGES_STRINGS[lang]['messages.last']}</div><div class="value">—</div><div class="detail"></div>`), stats.innerHTML);
+      assert.ok(!stats.innerHTML.includes(MESSAGES_STRINGS[lang]['messages.empty']));
     });
   }
 });

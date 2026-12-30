@@ -1,7 +1,7 @@
 // Who is visiting, as home says. It only decides what the menu shows: the gate of a private page
 // is its route, on the server.
 
-import { hasSession, SESSION_API, UNMARKED } from './home.ts';
+import { hasSession, LOGOUT, SESSION_API, UNMARKED } from './home.ts';
 
 export interface User {
   name: string;
@@ -9,11 +9,15 @@ export interface User {
   role: string | null;
 }
 
+/** A visitor with a session of which home could not say whose it is, which is not nobody. */
+export const UNKNOWN = 'unknown';
+
 // Where the last answer of home is kept, and what the server of this site said of its role. In
 // localStorage, so that a new tab and the next visit have it too. The mark of the session they belong
 // to goes beside them: they are only read in that session, and forgotten when a page is next opened
-// in another one or in none.
-export const rememberedKeys = { account: 'account', menu: 'menu', session: 'session' };
+// in another one or in none. `unchecked` is the mark of the session that home could not tell the last
+// time it was asked, if it could not: until it can, nothing says who the visitor is.
+export const rememberedKeys = { account: 'account', menu: 'menu', session: 'session', unchecked: 'unchecked' };
 
 // What home answers and what was kept are both read through this: only what the menu shows, or
 // nobody when it does not have that shape. It is also written inline in the page (menu-markup.ts):
@@ -40,10 +44,35 @@ export function rememberedUser(): User | null {
 export function forgetOthers(mark: string | null) {
   try {
     if ((localStorage.getItem(rememberedKeys.session) ?? UNMARKED) !== mark) {
+      const unchecked = isUnchecked(mark);
       rememberUser(null);
+      if (unchecked) {
+        rememberUnchecked(mark);
+      }
     }
   } catch {
     // No storage: nothing was kept
+  }
+}
+
+/** Whether home could not tell the session of `mark` the last time that any tab asked. */
+export function isUnchecked(mark: string | null) {
+  try {
+    return mark !== null && localStorage.getItem(rememberedKeys.unchecked) === mark;
+  } catch {
+    // No storage: nothing was kept
+    return false;
+  }
+}
+
+/** Keeps that home could not tell the session of `mark`. What was kept of the visitor stays for when it can. */
+export function rememberUnchecked(mark: string | null) {
+  try {
+    if (mark !== null) {
+      localStorage.setItem(rememberedKeys.unchecked, mark);
+    }
+  } catch {
+    // No storage: every page finds it out by itself
   }
 }
 
@@ -59,11 +88,11 @@ export function rememberedMenu(mark: string | null): unknown {
 
 /**
  * Keeps who the visitor is, the mark of their session and what is known of their role, if anything; or
- * forgets it all with null.
+ * forgets it all with null. Either way nothing says any more that home could not tell the session.
  */
 export function rememberUser(user: User | null, mark: string | null = null, menu: string | null = null) {
   try {
-    for (const [key, value] of [[rememberedKeys.account, user && JSON.stringify(user)], [rememberedKeys.menu, menu], [rememberedKeys.session, user && mark]] as const) {
+    for (const [key, value] of [[rememberedKeys.account, user && JSON.stringify(user)], [rememberedKeys.menu, menu], [rememberedKeys.session, user && mark], [rememberedKeys.unchecked, null]] as const) {
       if (value) {
         localStorage.setItem(key, value);
       } else {
@@ -77,7 +106,7 @@ export function rememberUser(user: User | null, mark: string | null = null, menu
 
 /**
  * The visitor's session: who they are, null when there is nobody, or undefined when home could
- * not say. Home is only asked when the cookie of the session says there may be one, as nav.js
+ * not say, whatever its error. Home is only asked when the cookie of the session says there may be one, as nav.js
  * does: a visitor without one causes no request. The menu asks once per page shown.
  */
 export async function readSession(cookie: string, ask: typeof fetch = fetch): Promise<User | null | undefined> {
@@ -86,12 +115,27 @@ export async function readSession(cookie: string, ask: typeof fetch = fetch): Pr
   }
   try {
     const response = await ask(SESSION_API, { credentials: 'include' });
-    if (response.status === 401 || response.status === 403) {
-      return null;
-    }
     return response.ok ? toUser((await response.json()).user) : undefined;
   } catch {
     return undefined;
+  }
+}
+
+// A sign-out with no answer by then has failed, and can be tried again
+const SIGN_OUT_WAIT = 15_000;
+
+/**
+ * Asks home to sign out, and says whether it did. It is asked from the page and not with the form, so
+ * that a failure does not leave it. Home answers a redirect, which is not followed. This page can only
+ * read that because home lets it (CORS); otherwise it gets the same error as when home does not answer.
+ */
+export async function signOut(ask: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const response = await ask(LOGOUT, { method: 'POST', credentials: 'include', redirect: 'manual', signal: AbortSignal.timeout(SIGN_OUT_WAIT) });
+    return response.type === 'opaqueredirect';
+  } catch {
+    // No answer, or one that this page may not read
+    return false;
   }
 }
 

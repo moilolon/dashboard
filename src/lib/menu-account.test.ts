@@ -3,7 +3,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { setLanguage } from './format.ts';
 import { renderAccount } from './menu-account.ts';
 import { icon } from './menu-markup.ts';
-import type { User } from './session.ts';
+import { UNKNOWN, type User } from './session.ts';
 
 // Only what the account entry touches, without the rest of the menu (menu.test.ts starts it whole). How a
 // button opens its panel is in menu-popup.test.ts
@@ -59,8 +59,8 @@ describe('the account entry by itself', () => {
   const USER: User = { name: 'Ana <b>', avatar: 'https://example.com/a.png', role: 'any' };
   const LABEL = { en: 'Reader <i>', es: 'Lectora' };
   const NEXT = 'https://dashboard.example.com/after';
-  const draw = ({ user = USER as User | null, label = null as typeof LABEL | null, next = (): string => NEXT, painted = false, drawn = new AbortController() } = {}) =>
-    renderAccount(user, label, next, drawn.signal, painted);
+  const draw = ({ user = USER as User | typeof UNKNOWN | null, label = null as typeof LABEL | null, next = (): string => NEXT, painted = false, drawn = new AbortController(), closed = () => {} } = {}) =>
+    renderAccount(user, label, next, drawn.signal, painted, closed);
 
   it('is a link to the sign-in for nobody, with nothing in its panel', () => {
     ids['account-panel'].innerHTML = 'somebody';
@@ -96,8 +96,34 @@ describe('the account entry by itself', () => {
     }
   });
 
+  it('names nobody when home could not tell the session, and has the same way out', () => {
+    ids['account-entry'].inside = ids['account-panel'].inside = {};
+    for (const [lang, entry, note, out] of [['en', 'Account', 'Your session could not be checked', 'Sign out'], ['es', 'Cuenta', 'No se ha podido comprobar tu sesión', 'Salir']] as const) {
+      setLanguage(lang);
+      try {
+        draw({ user: UNKNOWN });
+      } finally {
+        setLanguage('en');
+      }
+      assert.ok(ids.account.innerHTML.startsWith(`<button type="button" class="item" id="account-entry" aria-expanded="false" aria-label="${entry}: ${note}" title="${entry}: ${note}">${icon('unknown')}`));
+      assert.match(ids['account-panel'].innerHTML, new RegExp(`^<p class="note">${note}</p><form method="post" action="https://moilolon.com/logout">.*${out}</button></form>`));
+      assert.doesNotMatch(ids['account-panel'].innerHTML, /profile|class="role"/);
+    }
+  });
+
+  it('has a place for what a screen reader reads at once, empty, and says when its panel closes', () => {
+    let times = 0;
+    const open = draw({ closed: () => times++ })!;
+    assert.ok(ids['account-panel'].innerHTML.endsWith('<p class="failed" id="account-failed" role="alert"></p>'));
+    open(false);
+    assert.equal(times, 0, 'it was not open');
+    open(true);
+    open(false);
+    assert.equal(times, 1);
+  });
+
   it('leaves as it is an entry that is painted, and draws its panel all the same', () => {
-    for (const user of [null, USER]) {
+    for (const user of [null, USER, UNKNOWN] as const) {
       ids.account.innerHTML = 'painted';
       draw({ user, painted: true });
       assert.equal(ids.account.innerHTML, 'painted');

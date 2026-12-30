@@ -6,7 +6,7 @@ export const MESSAGES_STRINGS = {
   en: {
     'messages.pageTitle': 'Messages · Dashboards',
     'messages.title': 'Contact messages',
-    'messages.empty': 'No messages yet.',
+    'messages.empty': 'No messages to show. If you expected some, sign in again.',
     'messages.loadError': 'The messages could not be loaded.',
     'messages.status.pending': 'Email pending',
     'messages.status.sent': 'Email sent',
@@ -53,7 +53,7 @@ export const MESSAGES_STRINGS = {
   es: {
     'messages.pageTitle': 'Mensajes · Dashboards',
     'messages.title': 'Mensajes de contacto',
-    'messages.empty': 'Todavía no hay mensajes.',
+    'messages.empty': 'No hay mensajes que mostrar. Si esperabas alguno, vuelve a iniciar sesión.',
     'messages.loadError': 'No se han podido cargar los mensajes.',
     'messages.status.pending': 'Aviso pendiente',
     'messages.status.sent': 'Aviso enviado',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { readRoleMenu, readSession } from './session.ts';
+import { readRoleMenu, readSession, signOut } from './session.ts';
 
 const OWNER = { name: 'Ana', avatar: null, role: 'owner' };
 
@@ -28,17 +28,46 @@ describe('the session', () => {
   });
 
   it('is nobody when home says so, or answers with something else than a user', async () => {
-    for (const { ask } of [home(null), home({ name: 1 }), home(OWNER, 401)]) {
+    for (const { ask } of [home(null), home({ name: 1 })]) {
       assert.equal(await readSession('moilolon-session=1', ask), null);
     }
   });
 
   it('is not known when home fails', async () => {
-    assert.equal(await readSession('moilolon-session=1', home(OWNER, 500).ask), undefined);
+    for (const status of [401, 403, 500, 503]) {
+      assert.equal(await readSession('moilolon-session=1', home(null, status).ask), undefined, String(status));
+    }
     const down = (async () => {
       throw new TypeError('fetch failed');
     }) as typeof fetch;
     assert.equal(await readSession('moilolon-session=1', down), undefined);
+  });
+});
+
+describe('the sign-out', () => {
+  it('is asked of home with the cookies of the visitor, without following its redirect, for fifteen seconds', async (test) => {
+    const limit = test.mock.method(AbortSignal, 'timeout');
+    const asked: unknown[] = [];
+    const ask = (async (url: string, { signal, ...init }: RequestInit) => {
+      asked.push([url, init, signal === limit.mock.calls[0].result]);
+      return Object.defineProperties(new Response(), { type: { value: 'opaqueredirect' }, status: { value: 0 }, ok: { value: false } });
+    }) as typeof fetch;
+    assert.equal(await signOut(ask), true);
+    assert.deepEqual(asked, [['https://moilolon.com/logout', { method: 'POST', credentials: 'include', redirect: 'manual' }, true]]);
+    assert.deepEqual(limit.mock.calls.map((call) => call.arguments), [[15_000]]);
+  });
+
+  it('has failed without a redirect to read, whatever the marker cookie says', async (test) => {
+    const refused = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+    test.after(() => Reflect.deleteProperty(globalThis, 'document'));
+    for (const cookie of ['moilolon-lang=en; moilolon-session=1', 'moilolon-lang=en']) {
+      Object.defineProperty(globalThis, 'document', { value: { cookie }, configurable: true });
+      for (const ask of [refused, ...[200, 403, 500].map((status) => (async () => new Response('', { status })) as typeof fetch)]) {
+        assert.equal(await signOut(ask), false);
+      }
+    }
   });
 });
 

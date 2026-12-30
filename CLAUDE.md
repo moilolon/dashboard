@@ -103,11 +103,14 @@ the process).
   `builtGroceries`); `PagePaint` ends the page with a small script (how long ago the update was, and
   in Spanish the options) and holds the first paint until then. What is only drawn in the browser (the
   charts, the products) has its room kept in `globals.css`. What still moves:
-  *Settings* slides when the name of who has just signed in takes the place of *Sign in*; a reload of
+  *Settings* slides when the name of who has just signed in takes the place of *Sign in*, and when an
+  unknown session takes it or gives it back; a reload of
   groceries with filters opens with the figures of none; and the notice that the prices did not come.
   - The bar at the top wraps at the same widths with a scrollbar and without: its last entry has a
     margin that makes up for it. With a session nobody has spoken of yet (`data-visitor="unknown"`,
     set by `paintMenu`) it has two rows from the start, and says nothing of why.
+    From 431 to 760 px it has them too with whoever is signed in and with an unknown session, so that it is
+    as tall with the name as with *Account*; the second one may go when home says that there is nobody.
 - **Going from a panel to another does not load the page again** (`navigation.ts`): a click on a link
   to another public panel goes through Next's router, and the menu stays. The browser follows the
   rest: a link to the same page, and every link when embedded. The prices are kept five minutes for
@@ -140,6 +143,8 @@ the process).
   row-level policy that lets only the owner read them (migrations and login live in home).
   The server writes each message as a card; the search, the filters and the figures
   (`messages.ts`, `messages-view.ts`) work in the browser on those cards.
+  A session that has ended elsewhere reads no rows, with no error, until its token runs out: that is why
+  the text of an empty list says to sign in again.
   `enterPanel` is the gate, with the roles of its entry (`owner` alone). Its texts are
   only in `messages-strings.ts`, plain strings: the page writes the English ones from there and sends
   them all to its script as a property. Its title is only written for the owner.
@@ -150,13 +155,26 @@ the process).
     every read of every private page: only a panel of the owner alone may ask for the messages.
 - The account entry is dashboard's own, after *Settings* in the menu (`src/lib/menu-account.ts`
   draws it, when `menu.ts` says): the sign-in of home, or who is signed in and *Sign out*, which
-  goes back to the page, or to the summary from a private one. It asks home's `/api/session` once
+  goes back to the page, or to the summary from a private one; or, when the session is unknown, that it
+  could not be checked and the same *Sign out*. It asks home's `/api/session` once
   per page shown, only with the `moilolon-session` cookie (`readSession`, in `src/lib/session.ts`;
   the address and the cookie are in `src/lib/home.ts`); the private entries are asked for after its
   answer, when they are not kept. The last answer (name, avatar and role) stays in `localStorage`,
   and the menu is drawn from it until home answers. It is forgotten without the cookie, on *Sign
-  out* and when home says there is nobody; when home does not answer, or says that it cannot know
-  (a 503, as for a renewal the hook refuses), it stays.
+  out* and when home says there is nobody; when the session is unknown, it stays.
+  - **An unknown session is not nobody.** It is unknown when home answers with an error, whatever it is
+    (a 503, as for a renewal the hook refuses), cannot be reached, or has said nothing in ten seconds; an
+    answer that comes later still counts. Then the entry and its panel say so, as home's `nav.js` does,
+    with no name, picture or role, while the entries of the menu stay as they were and nothing private is
+    asked for. Only a good answer brings the person back: the mark of the session is kept meanwhile
+    (`unchecked` in `localStorage`), and the next page says so from its first paint. It is asked for
+    again at each page shown and, only while it is unknown, when the page is seen again or the network is
+    back: never with a timer.
+  - *Sign out* is asked for with `fetch` (`signOut`, in `session.ts`), from the submit of a form that is
+    also good by itself, so that a failure stays in the page: the panel says so (`role="alert"`) until it
+    is closed, tried again or home gives a good answer. It went well when home's redirect can be read,
+    which home lets this site do (CORS). Otherwise, or with no answer in fifteen seconds, it failed and
+    nothing is forgotten, unless the mark of the session is gone or is another one by then.
   - What is kept (name and menu) belongs to one session: its mark, the value of `moilolon-session`,
     goes beside it (`session` in `localStorage`), and with another mark nothing kept is drawn and it
     is forgotten: before the first paint, at a change of panel, and when the page is brought back, its
