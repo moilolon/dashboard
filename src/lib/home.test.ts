@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { hasSession, isOfHome, LOGIN, LOGOUT, NAV_SCRIPT, NO_ACCESS_PATH, readCookie, SESSION_API, SESSION_COOKIE, sessionMark, SETTING_COOKIES, sharedCookie, UNMARKED } from './home.ts';
+import { hasSession, isOfHome, LOGIN, LOGOUT, NAV_SCRIPT, readCookie, SESSION_API, SESSION_COOKIE, sessionMark, SETTING_COOKIES, sharedCookie, UNMARKED } from './home.ts';
 
 // The tests write the addresses and the cookies by hand, here and in the other files: they say what
 // home really has, and a slip in home.ts turns them red.
 describe('what is known of home', () => {
   it('has its addresses', () => {
-    assert.deepEqual([LOGIN, LOGOUT, SESSION_API, NAV_SCRIPT, NO_ACCESS_PATH], [
+    assert.deepEqual([LOGIN, LOGOUT, SESSION_API, NAV_SCRIPT], [
       'https://moilolon.com/login',
       'https://moilolon.com/logout',
       'https://moilolon.com/api/session',
       'https://moilolon.com/nav.js',
-      '/no-access',
     ]);
   });
 
@@ -102,7 +101,7 @@ describe('the addresses and the cookies of home', () => {
 
   it('are written once there', () => {
     const text = readFileSync('src/lib/home.ts', 'utf8');
-    for (const once of ['moilolon.com', SESSION_COOKIE, ...Object.values(SETTING_COOKIES), '/login', '/logout', '/api/session', '/nav.js', '/no-access', '(?:^|; )', 'domain=']) {
+    for (const once of ['moilolon.com', SESSION_COOKIE, ...Object.values(SETTING_COOKIES), '/login', '/logout', '/api/session', '/nav.js', '(?:^|; )', 'domain=']) {
       assert.equal(text.split(once).length - 1, 1, once);
     }
   });

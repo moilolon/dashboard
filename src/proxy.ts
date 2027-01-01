@@ -1,7 +1,6 @@
 // With its .js, for messages.test.ts to import this file in Node
 import { type NextRequest, NextResponse } from 'next/server.js';
-import { createRouteClient, safeNext, updateSession } from '@moilolon/auth';
-import { LOGIN, NO_ACCESS_PATH } from './lib/home.ts';
+import { loginUrl, noAccessUrl, sessionOf, updateSession } from '@moilolon/auth';
 import { mayEnter } from './lib/private-menu.ts';
 
 // Runs on what hangs from /p, where every private page is: Next writes the matcher in a file that
@@ -18,40 +17,16 @@ export async function proxy(request: NextRequest) {
   if (/^\/p\/menu\/?$/.test(request.nextUrl.pathname)) {
     return response;
   }
-  const role = await verifiedRole(request, response);
-  if (mayEnter(role, request.nextUrl.pathname)) {
+  const session = await sessionOf(request, response);
+  if (mayEnter(session?.role, request.nextUrl.pathname)) {
     return response;
   }
-  const login = new URL(process.env.AUTH_LOGIN_URL?.trim() || LOGIN);
-  const next = safeNext(request.nextUrl.href);
-  if (role === undefined && next) {
-    login.searchParams.set('next', next);
-  }
-  const away = NextResponse.redirect(role === undefined ? login : new URL(NO_ACCESS_PATH, login));
+  const away = NextResponse.redirect(session ? noAccessUrl() : loginUrl(request.nextUrl.href));
   away.headers.set('Cache-Control', 'private, no-store');
   away.headers.set('Vary', 'Cookie');
   // What the renewal changed in the cookies goes along
   response.headers.getSetCookie().forEach((cookie) => away.headers.append('Set-Cookie', cookie));
   return away;
-}
-
-// The headers with which the page would run, as updateSession left them in its response: the cookies
-// after the renewal, and whether Supabase was out of reach or refused it. The redirect takes none of
-// them: the cookies go in it as Set-Cookie
-const FORWARDED = 'x-middleware-request-';
-
-/** The role in a token whose signature was verified (null without one), or undefined without a session. */
-async function verifiedRole(request: NextRequest, response: NextResponse): Promise<string | null | undefined> {
-  const headers = new Headers([...response.headers].filter(([name]) => name.startsWith(FORWARDED)).map(([name, value]): [string, string] => [name.slice(FORWARDED.length), value]));
-  if (headers.has('x-moilolon-auth-unreachable')) {
-    return undefined;
-  }
-  try {
-    const { data } = await createRouteClient(new Request(request.url, { headers }), response).auth.getClaims();
-    return data?.claims.sub ? (data.claims.user_role as string | undefined) || null : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 // Next.js reads the matcher without running the file, so it is written out.
