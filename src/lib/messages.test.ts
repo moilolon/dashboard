@@ -98,11 +98,14 @@ describe('the proxy', () => {
     });
     const address = 'https://dashboard.example.com/p/messages/';
     const viewer = cookie(await sign(key, { user_role: 'viewer' }));
+    // A token that does not say whose it is, with a text, is no session
+    const unnamed = cookie(await sign(key, { user_role: 'viewer', sub: 5 }));
     const location = async (headers: Record<string, string>) => (await proxy(new NextRequest(address, { headers }))).headers.get('location');
     for (const [variable, site] of [['https://preview.example.com/login', 'https://preview.example.com'], [' ', 'https://moilolon.com'], [undefined, 'https://moilolon.com']]) {
       process.env = { ...before, SUPABASE_URL: 'http://127.0.0.1:9', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', AUTH_ALLOWED_HOSTS: 'dashboard.example.com', AUTH_COOKIE_DOMAIN: '', AUTH_LOGIN_URL: variable };
       assert.equal(await location({}), `${site}/login?next=${encodeURIComponent(address)}`, variable);
       assert.equal(await location({ cookie: viewer }), `${site}/no-access`, variable);
+      assert.equal(await location({ cookie: unnamed }), `${site}/login?next=${encodeURIComponent(address)}`, variable);
     }
   });
 
