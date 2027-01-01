@@ -14,8 +14,6 @@ export const LOGOUT = `${HOME}/logout`;
 export const SESSION_API = `${HOME}/api/session`;
 /** The switcher of the sites. */
 export const NAV_SCRIPT = `${HOME}/nav.js`;
-/** Where whoever is signed in and may not see a page goes: a path of the site that has the sign-in. */
-export const NO_ACCESS_PATH = '/no-access';
 
 /** The cookie that says there is a session, and which one. */
 export const SESSION_COOKIE = 'moilolon-session';
