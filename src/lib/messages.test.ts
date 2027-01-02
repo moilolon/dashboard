@@ -552,6 +552,30 @@ describe('/p/messages, as built', { skip }, () => {
     }
   });
 
+  // The package says who is visiting by an older copy of the session when Supabase refuses the renewal of the newest
+  // one for no reason of the session. No client has a session then, so the read goes with the key alone
+  it('lets the owner in on an older copy of the session, with no token for the read, unless it is over', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const copy = (iat: number, exp: number) => sign(key, { user_role: 'owner', session_id: '22222222-2222-4222-8222-222222222222', iat: now + iat, exp: now + exp });
+    const [newest, older] = [await copy(-400, -30), await copy(-3000, 60)];
+    const visit = async () => {
+      const response = await fetch(`${BASE}/p/messages/`, { redirect: 'manual', headers: { cookie: `sb-127-auth-token=base64-${b64({ ...session(newest), expires_at: now - 30 })}; sb-127-auth-token-kept-0123456789abcdef=${older}.before` } });
+      return { status: response.status, location: response.headers.get('location'), cache: response.headers.get('cache-control') };
+    };
+    // The signing keys have to be in the process by then: a visit before leaves them
+    await page(await owner());
+    asked = [];
+    refusal = { status: 500, body: { code: 'unexpected_failure', message: 'an error of Supabase' } };
+    const { status, cache } = await visit();
+    assert.equal(status, 200);
+    assert.match(cache!, /private.*no-store/);
+    assert.deepEqual(asked.map(({ authorization }) => authorization), ['Bearer sb_publishable_test']);
+    asked = [];
+    refusal = { status: 400, body: { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' } };
+    assert.equal((await visit()).location, login());
+    assert.equal(asked.length, 0);
+  });
+
   // The tests above go through the proxy, which sends away whoever is not the owner before the page
   // runs. Here the built page answers by itself, as if the proxy let everybody through: its own gate
   // is what has to stop them (rule 1 of docs/plan.md)
