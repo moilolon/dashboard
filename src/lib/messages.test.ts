@@ -146,6 +146,9 @@ describe('/p/messages, as built', { skip }, () => {
   // What Supabase refuses a renewal with, and how many it was asked for
   let refusal: { status: number; body: unknown };
   let renewals: number;
+  // What Supabase says of a token it is asked about, and how many times it was asked
+  let user: { status: number; body: unknown } | 'hang';
+  let users: number;
   // Every request but those of the session, whatever it asks for
   let asked: { url: string; body: string; apikey: unknown; authorization: unknown; prefer: unknown }[] = [];
   // Whether one asks for a table or a function, also from inside another (`?select=id,contact_messages(*)`)
@@ -190,7 +193,10 @@ describe('/p/messages, as built', { skip }, () => {
           answer(refusal.status, refusal.body);
         }
       } else {
-        answer(401, { code: 'bad_jwt', message: 'invalid JWT' });
+        users += request.url === '/auth/v1/user' ? 1 : 0;
+        if (user !== 'hang') {
+          answer(user.status, user.body);
+        }
       }
     });
     // As in built-site.ts: it never closes a connection that the site may be about to use
@@ -214,6 +220,8 @@ describe('/p/messages, as built', { skip }, () => {
     refresh = undefined;
     refusal = { status: 400, body: { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' } };
     renewals = 0;
+    user = { status: 401, body: { code: 'bad_jwt', message: 'invalid JWT' } };
+    users = 0;
     asked = [];
   });
 
@@ -574,6 +582,54 @@ describe('/p/messages, as built', { skip }, () => {
     refusal = { status: 400, body: { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' } };
     assert.equal((await visit()).location, login());
     assert.equal(asked.length, 0);
+  });
+
+  // A sign-out of this browser noted the session as ended, and the copy read first has run out: Supabase is asked
+  // about the other copy, which has a token still good, before it says who is visiting
+  it('asks Supabase about another copy of a signed-out session before it lets the owner in by it', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const id = '33333333-3333-4333-8333-333333333333';
+    const copy = (iat: number, exp: number) => sign(key, { user_role: 'owner', session_id: id, iat: now + iat, exp: now + exp });
+    const [newest, older] = [await copy(-400, -30), await copy(-3000, 600)];
+    const headers = { cookie: `sb-127-auth-token-signed-out=${id}; sb-127-auth-token=base64-${b64({ ...session(newest), expires_at: now - 30 })}; sb-127-auth-token-kept-0123456789abcdef=${older}.before` };
+    const visit = async (path: string) => {
+      users = 0;
+      asked = [];
+      const start = Date.now();
+      const response = await fetch(BASE + path, { redirect: 'manual', headers });
+      await response.text();
+      return { status: response.status, location: response.headers.get('location'), cookies: response.headers.getSetCookie(), users, took: Date.now() - start };
+    };
+    const signIn = `https://moilolon.com/login?next=${encodeURIComponent(`${BASE}/p/messages/`)}`;
+    // The signing keys have to be in the process by then: a visit before leaves them
+    await page(await owner());
+
+    user = { status: 200, body: { id: '11111111-1111-4111-8111-111111111111', aud: 'authenticated' } };
+    const [shown, menu] = [await visit('/p/messages/'), await visit('/p/menu/')];
+    assert.deepEqual([shown.status, shown.users, menu.status, menu.users], [200, 5, 200, 2]);
+
+    for (const answer of [
+      { status: 403, body: { code: 'session_not_found', message: 'Session from session_id claim in JWT does not exist' } },
+      { status: 500, body: { code: 'unexpected_failure', message: 'an error of Supabase' } },
+      { status: 429, body: { code: 'over_request_rate_limit', message: 'too many requests' } },
+      'hang',
+    ] as const) {
+      user = answer;
+      const what = answer === 'hang' ? answer : String(answer.status);
+      const [away, none] = [await visit('/p/messages/'), await visit('/p/menu/')];
+      assert.deepEqual([away.status, away.location, none.status], [307, signIn, 401], what);
+      assert.deepEqual(asked, [], what);
+      // Only a session that Supabase says is over loses its cookies
+      const over = answer !== 'hang' && answer.status === 403;
+      assert.equal(away.cookies.some((c) => c.startsWith('sb-127-auth-token=;')), over, what);
+      if (!over) {
+        assert.deepEqual([...away.cookies, ...none.cookies], [], what);
+      }
+      // The package gives Supabase 5 seconds
+      if (answer === 'hang') {
+        assert.ok(away.took >= 4500 && none.took >= 4500, `${away.took} ms, ${none.took} ms`);
+      }
+    }
   });
 
   // The tests above go through the proxy, which sends away whoever is not the owner before the page
