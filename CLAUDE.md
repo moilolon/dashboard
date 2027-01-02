@@ -145,6 +145,11 @@ the process).
   (`messages.ts`, `messages-view.ts`) work in the browser on those cards.
   A session that has ended elsewhere reads no rows, with no error, until its token runs out: that is why
   the text of an empty list says to sign in again.
+  When the newest copy of a session has run out and its renewal fails, the package may still let the
+  page in on an older copy: the read then has no session, which the database gives nothing, and the
+  page says that the messages could not be loaded. Who it takes a visitor for, and what it asks
+  Supabase at a visit or a renewal, are in the
+  [package's README](https://github.com/moilolon/auth#readme).
   `enterPanel` is the gate, with the roles of its entry (`owner` alone). Its texts are
   only in `messages-strings.ts`, plain strings: the page writes the English ones from there and sends
   them all to its script as a property. Its title is only written for the owner.
