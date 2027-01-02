@@ -149,6 +149,12 @@ the process).
   than the session (an error of its own, a hook), the package may let the page in on an older copy in
   its last 90 seconds: the read then has no session, to which the database gives nothing, and the page
   says that the messages could not be loaded. With no answer in time, the visitor goes to the sign-in.
+  For about an hour after a sign-out, a browser that still has the signed-out session in another copy
+  than the one read first has Supabase asked before that copy says who is visiting (since
+  `@moilolon/auth` 0.3.4). Unless Supabase says that the session is valid, it lets nobody in:
+  `/p/messages` goes to the sign-in and `/p/menu/` answers 401, also for a valid one when Supabase
+  answers with an error, or not in 5 seconds. When Supabase says that it is over and the browser has
+  another session of the same person, the visit goes on with that one.
   Who it takes a visitor for, and what it asks Supabase at a visit or a renewal, are in the
   [package's README](https://github.com/moilolon/auth#readme).
   `enterPanel` is the gate, with the roles of its entry (`owner` alone). Its texts are
