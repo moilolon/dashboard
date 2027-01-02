@@ -18,9 +18,9 @@
 
 ## ✨ What this is
 
-A Next.js site with **dashboards that draw data from home**. Its public pages are made in the
-build, with no server code: what is on `main` is the site. Their data is not edited here by hand:
-n8n writes it from the NAS at home, and each dashboard reads it when it loads.
+A Next.js site with **dashboards that draw data from home**. An automation at
+home (n8n, on the NAS) writes the prices in this repo, and the public dashboards read them
+when they load.
 
 <table>
   <thead>
@@ -33,7 +33,7 @@ n8n writes it from the NAS at home, and each dashboard reads it when it loads.
   </tbody>
 </table>
 
-🌐 Public: anyone with the address can open it. 🔒 Private: only I can, signed in, and it is served per request.
+🌐 Public: anyone with the address can open it. 🔒 Private: only I can, signed in.
 
 ---
 
@@ -74,12 +74,12 @@ n8n writes it from the NAS at home, and each dashboard reads it when it loads.
 
 | Area | What it holds |
 |---|---|
-| `src/app/` | The pages (the summary, groceries and the private messages), their layout and the styles with the themes (light and dark) |
-| `src/lib/` | What the pages share: settings, menu, formats, charts and every text in English and Spanish, with its tests |
-| `groceries/prices.json` | The price history that n8n writes; the build serves it at `/groceries/prices.json` |
-| `.github/` | The workflows (checks, labels, versions and releases) and their scripts (one validates `prices.json`), Dependabot, the issue forms, how to contribute and the code owners |
-| `assets/` | `draw-images.ps1`, which draws the cover, the icon and the social preview; `screenshots.json` and `screenshots/`, the captures of the real interface |
-| `public/` | `robots.txt`, which asks search engines not to index the site, and `favicon.svg`, the site icon |
+| `src/app/` | The pages, their layout and the styles, with the light and dark themes |
+| `src/lib/` | What the pages share (settings, menu, formats, charts, texts in English and Spanish), with its tests |
+| `groceries/prices.json` | The price history that n8n writes |
+| `.github/` | The automatic checks and releases, the Dependabot settings, the issue forms, how to contribute and the code owners |
+| `assets/` | The screenshots of the interface, and the script that draws the cover, the icon and the social preview |
+| `public/` | The site icon and `robots.txt` |
 
 ---
 
@@ -107,37 +107,34 @@ flowchart LR
     JSON --> WEB
 ```
 
-- **Publishing.** Vercel builds `main` and serves the result. Every commit is live in under
-  a minute as a rule, including the ones n8n makes after each reading of the prices
-  (`Prices: N changes`).
-- **One dashboard per page**, with its script and its data file. The charts are hand-written
-  SVG: no charting libraries to update.
-- **The private panel.** `/p/messages` asks for the session of moilolon.com
-  ([`@moilolon/auth`](https://github.com/moilolon/auth)): without one it goes to the sign-in,
-  and the database lets only the owner's session read. The other pages come from the build;
-  only the menu of whoever is signed in asks the server, for the entries of their role.
-- **Settings** (language, theme, light or dark, menu, width) are saved in each visitor's
-  browser. Language and mode are shared with the other moilolon.com sites through two
-  cookies of the domain.
-- **Embedding.** `?embed=1` hides the menu, to show a dashboard inside another page such
-  as a Home Assistant view; the same address can fix its language and mode. Embedded, a link
-  to a store opens in the whole window, not in a new tab, so the page that embeds it has to
-  allow that (in Home Assistant, `allow_open_top_navigation: true` on the webpage card).
+- **Publishing.** Vercel builds the site from `main` and serves it. Every commit is usually live in
+  under a minute, including the ones n8n makes after each reading of the prices.
+- **Dashboards.** Each one is a page of its own, with its own script.
+- **Charts.** They are hand-written SVG, with no charting libraries to update.
+- **Private panel.** Messages uses the sign-in of moilolon.com
+  ([`@moilolon/auth`](https://github.com/moilolon/auth)). The database lets only the owner
+  read the messages.
+- **Settings.** You choose the language, the theme, light or dark mode, where the menu goes and the
+  width. Your browser keeps them. The language and the mode are shared with the other
+  moilolon.com sites.
+- **Embedding.** Add `?embed=1` to show a dashboard inside another page, such as a Home
+  Assistant view. The menu is hidden, and a link to a store opens in the whole window.
 
 ---
 
 ## 🔐 What is public
 
-This repo and its site are **public**, so only what each store already shows of an
-article gets here: its name, code, photo and prices, with its name, unit and category in
-the catalogue. The quantities, the suggestions and the rest of the catalogue stay in the
-private repo. Whatever is published stays in the history even if it is deleted later, so
-each new piece of data is decided before it is added.
+This repo and its site are **public**. They hold what each store already shows of an
+article: its name, code, photo and prices. They also hold the name, unit and category it has
+in my shopping catalogue. The rest of that catalogue, with the quantities and the
+suggestions, stays in a private repo. What is published stays in the history, so each new
+piece of data is decided before it is added.
 
-The contact messages are not public: they are in neither the repo nor the build. They stay in
-the database and are read when the owner opens the panel.
+The contact messages are not public. They are in neither the repo nor the build: they stay
+in the database, and are read when the owner opens the panel.
 
-The pages ask search engines not to index them, but anyone with the address can see them.
+The public pages ask search engines not to index them, but anyone with the address can
+open them.
 
 ---
 
@@ -146,13 +143,12 @@ The pages ask search engines not to index them, but anyone with the address can 
 | Setting | Where | Values |
 |---|---|---|
 | `embed` | Address of a page | `?embed=1` hides the menu; `?embed=0` undoes it |
-| `lang`, `theme`, `mode`, `width` | Address of a page, with `embed` | `en` or `es`; `cool` or `warm`; `auto`, `light` or `dark`; `narrow` or `full`. They fix that frame only, without saving |
-| Saved settings | The browser (`localStorage`) | The visitor's choices, per browser |
-| `moilolon-lang`, `moilolon-theme` | Cookies of `.moilolon.com` | Language and mode shared with the other moilolon.com sites; they win over the saved settings |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_MOISES` | Secret and variable of the `telegram` environment | Only for the checks workflow, to report a failure on `main` on Telegram |
-| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Vercel, or `.env.local` | Where the private panel reads; the other pages need neither |
-| `AUTH_COOKIE_DOMAIN` | Vercel, Production only | `.moilolon.com`, so the session is the one of the other sites |
-| `next dev` | Local use | The dashboards need the Next.js server to read `prices.json` (see Getting started) |
+| `lang`, `theme`, `mode`, `width` | Address of a page, with `embed` | `lang`: `en` or `es`. `theme`: `cool` or `warm`. `mode`: `auto`, `light` or `dark`. `width`: `narrow` or `full`. Only for that frame, without saving |
+| `allow_open_top_navigation` | The webpage card of Home Assistant | `true`, so that the links to the stores open from an embedded dashboard |
+| Saved settings | The browser (`localStorage`) | The visitor's choices |
+| `moilolon-lang`, `moilolon-theme` | Cookies of `.moilolon.com` | Language and light or dark mode, shared by all moilolon.com sites |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Vercel, or `.env.local` | Address and publishable key of the database that the private panel reads. The public pages need neither |
+| `AUTH_COOKIE_DOMAIN` | Vercel, Production only | `.moilolon.com`, to share the session with the other sites |
 
 ---
 
@@ -165,7 +161,8 @@ npm install
 npm run dev
 ```
 
-Then open `http://localhost:3000/`. `npm run lint`, `npm test` and `npm run build` are the checks.
+Then open `http://localhost:3000/`. The checks are `npm run lint`, `npm run build` and
+`npm test`.
 
 ---
 

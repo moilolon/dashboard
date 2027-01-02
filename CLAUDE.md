@@ -122,7 +122,7 @@ the process).
 - Each dashboard is a folder of `src/app/` with its `page.tsx` and a script in `src/lib/`; its JSON
   stays where n8n writes it, at the root of the repo (`groceries/prices.json`), and
   `src/app/groceries/prices.json/route.ts` serves it in the build on `/groceries/prices.json`,
-  where the page reads it.
+  where the page reads it: locally, the dashboards need the Next.js server (`npm run dev`) for that.
 - **Private panels hang from `/p/`.** Next publishes the matcher of `src/proxy.ts` in a manifest that
   anybody can download, so it says only `/p/:path*`: no panel is named there, and a new one needs no
   change in it. The proxy renews the session and sends whoever may not enter (`mayEnter`, from
@@ -271,8 +271,9 @@ holds until the next point.
   validator and the tests read: its name (one word with no accents, as the keys have it in lower
   case), its colour (one of `s1` to `s4` of `src/app/globals.css`) and its link. It also needs its
   name in `README.md`, which names the stores.
-- Each commit of n8n is a build on Vercel (under a minute, one at a time on Hobby), so the prices
-  take a little longer to show.
+- n8n commits after each reading of the prices, also when none has changed (`Prices: no changes`:
+  the date of `updated` moves). Each commit is a build on Vercel (under a minute, one at a time on
+  Hobby), so the prices take a little longer to show.
 - **Public repo:** only what the stores already show (name, code, photo, prices) plus the
   catalogue name, unit and category. Anything else stays in the private repo.
 - **Private data never comes into the repo or the build:** the contact messages (name, email,
