@@ -18,9 +18,9 @@
 
 ## ✨ What this is
 
-A Next.js site with **dashboards that draw data from home**. n8n, on the NAS at home, writes
-the price data, and the public dashboards read it when they load. The public pages are made
-in the build, so what is on `main` is the site.
+A Next.js site with **dashboards that draw data from home**. An automation at
+home (n8n, on the NAS) writes the prices in this repo, and the public dashboards read them
+when they load.
 
 <table>
   <thead>
@@ -77,8 +77,8 @@ in the build, so what is on `main` is the site.
 | `src/app/` | The pages, their layout and the styles, with the light and dark themes |
 | `src/lib/` | What the pages share (settings, menu, formats, charts, texts in English and Spanish), with its tests |
 | `groceries/prices.json` | The price history that n8n writes |
-| `.github/` | Workflows and their scripts, Dependabot, issue forms, how to contribute and code owners |
-| `assets/` | The script that draws the cover, the icon and the social preview, and the screenshots of the interface |
+| `.github/` | The automatic checks and releases, the Dependabot settings, the issue forms, how to contribute and the code owners |
+| `assets/` | The screenshots of the interface, and the script that draws the cover, the icon and the social preview |
 | `public/` | The site icon and `robots.txt` |
 
 ---
@@ -107,29 +107,28 @@ flowchart LR
     JSON --> WEB
 ```
 
-- **Publishing.** Vercel builds `main` and serves the result. Every commit is usually live in
-  under a minute, including the ones n8n makes when prices change.
+- **Publishing.** Vercel builds the site from `main` and serves it. Every commit is usually live in
+  under a minute, including the ones n8n makes after each reading of the prices.
 - **Dashboards.** Each one is a page of its own, with its own script.
 - **Charts.** They are hand-written SVG, with no charting libraries to update.
 - **Private panel.** Messages uses the sign-in of moilolon.com
   ([`@moilolon/auth`](https://github.com/moilolon/auth)). The database lets only the owner
   read the messages.
-- **Settings.** Language, theme, light or dark, menu and width are saved in your browser.
-  Language and light or dark are shared with the other moilolon.com sites.
+- **Settings.** You choose the language, the theme, light or dark mode, where the menu goes and the
+  width. Your browser keeps them. The language and the mode are shared with the other
+  moilolon.com sites.
 - **Embedding.** Add `?embed=1` to show a dashboard inside another page, such as a Home
-  Assistant view. It hides the menu, and links to a store open in the whole window. The page
-  that embeds it has to allow that: in Home Assistant, set
-  `allow_open_top_navigation: true` on the webpage card.
+  Assistant view. The menu is hidden, and a link to a store opens in the whole window.
 
 ---
 
 ## 🔐 What is public
 
-This repo and its site are **public**. Of each article, only what its store already shows
-gets here: name, code, photo and prices. The catalogue adds its name, unit and category.
-The quantities, the suggestions and the rest of the catalogue stay in a private repo.
-Whatever is published stays in the history, even if it is deleted later, so each new piece
-of data is decided before it is added.
+This repo and its site are **public**. They hold what each store already shows of an
+article: its name, code, photo and prices. They also hold the name, unit and category it has
+in my shopping catalogue. The rest of that catalogue, with the quantities and the
+suggestions, stays in a private repo. What is published stays in the history, so each new
+piece of data is decided before it is added.
 
 The contact messages are not public. They are in neither the repo nor the build: they stay
 in the database, and are read when the owner opens the panel.
@@ -144,10 +143,11 @@ open them.
 | Setting | Where | Values |
 |---|---|---|
 | `embed` | Address of a page | `?embed=1` hides the menu; `?embed=0` undoes it |
-| `lang`, `theme`, `mode`, `width` | Address of a page, with `embed` | `en` or `es`; `cool` or `warm`; `auto`, `light` or `dark`; `narrow` or `full`. For that frame only, without saving |
+| `lang`, `theme`, `mode`, `width` | Address of a page, with `embed` | `lang`: `en` or `es`. `theme`: `cool` or `warm`. `mode`: `auto`, `light` or `dark`. `width`: `narrow` or `full`. Only for that frame, without saving |
+| `allow_open_top_navigation` | The webpage card of Home Assistant | `true`, so that the links to the stores open from an embedded dashboard |
 | Saved settings | The browser (`localStorage`) | The visitor's choices |
-| `moilolon-lang`, `moilolon-theme` | Cookies of `.moilolon.com` | Language and light or dark for all moilolon.com sites; they win over the saved settings |
-| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Vercel, or `.env.local` | The database of the private panel; the public pages need neither |
+| `moilolon-lang`, `moilolon-theme` | Cookies of `.moilolon.com` | Language and light or dark mode, shared by all moilolon.com sites |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Vercel, or `.env.local` | Address and publishable key of the database that the private panel reads. The public pages need neither |
 | `AUTH_COOKIE_DOMAIN` | Vercel, Production only | `.moilolon.com`, to share the session with the other sites |
 
 ---
